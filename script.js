@@ -3334,6 +3334,16 @@
    * - السيرفر هو المرجع: /dailyCheckinStatus بيرجّع الحالة والمكافآت، و/dailyCheckin بيستلّم مكافأة اليوم.
    * - بتظهر تلقائياً أول ما المستخدم يدخل (مرة واحدة في اليوم لو قفلها بزرار ✕)، وتتفتح دايماً من حسابي ← تسجيل يومي.
    * =================================================================== */
+  /* مكافآت التسجيل اليومي الافتراضية (نسخة احتياطية في التطبيق؛ السيرفر هو المرجع لو رجّع بيانات) */
+  var CK_DEFAULT_REWARDS = [
+    { day: 1, type: "frame",    name: "إطار الحضور",              days: 5, imageUrl: "https://cdn.imagetourls.com/image/vF6LeFyw.png" },
+    { day: 2, type: "entrance", name: "دخولية عربية",             days: 4, imageUrl: "https://cdn.imagetourls.com/image/6M4KO1UL.gif" },
+    { day: 3, type: "coins",    amount: 1000 },
+    { day: 4, type: "entrance", name: "دخولية عربية بنفسجي",      days: 3, imageUrl: "https://cdn.imagetourls.com/image/nvrYcg6E.gif" },
+    { day: 5, type: "coins",    amount: 2000 },
+    { day: 6, type: "coins",    amount: 5000 },
+    { day: 7, type: "entrance", name: "دخولية عربية بنفسجي أحمر", days: 2, imageUrl: "https://cdn.imagetourls.com/image/dhDSReyk.gif" }
+  ];
   var CK_SLOTS = [
     [12.76, 34.81, 20.19, 13.24], [40.14, 34.81, 19.95, 13.24], [67.15, 34.81, 20.14, 13.24],
     [12.76, 52.68, 20.19, 13.37], [40.14, 52.68, 19.95, 13.37], [67.15, 52.68, 20.14, 13.37],
@@ -3359,7 +3369,7 @@
     var list = CK.data.history || [];
     if (!list.length) { box.innerHTML = '<div class="meta">لسه ماستلمتش أي مكافأة يومية — افتح 📅 تسجيل يومي وابدأ 🎁</div>'; return; }
     box.innerHTML = list.map(function (r) {
-      var ic = r.type === "coins" ? "🪙" : ((r.imageUrl && efOkUrl(r.imageUrl)) ? '<img src="' + esc(r.imageUrl) + '" alt="" loading="lazy">' : (r.type === "frame" ? "👑" : "🚗"));
+      var ic = r.type === "coins" ? "🪙" : ((r.imageUrl && efOkUrl(r.imageUrl)) ? '<img src="' + esc(r.imageUrl) + '" alt="" referrerpolicy="no-referrer" loading="lazy">' : (r.type === "frame" ? "👑" : "🚗"));
       var when = "";
       try { when = new Date(Number(r.t)).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }); } catch (e) { when = new Date(Number(r.t)).toLocaleString(); }
       var d = Number(r.days || 0);
@@ -3379,10 +3389,11 @@
     var d = CK.data, box = $("ck-slots"), btn = $("ck-claim"); if (!d || !box || !btn) return;
     var rewards = d.rewards || [];
     box.innerHTML = CK_SLOTS.map(function (pos, i) {
-      var r = rewards[i]; if (!r) return "";
+      var r = rewards[i] || CK_DEFAULT_REWARDS[i]; if (!r) return "";
+      if (r.type !== "coins" && !r.imageUrl && CK_DEFAULT_REWARDS[i]) r = Object.assign({}, r, { imageUrl: CK_DEFAULT_REWARDS[i].imageUrl });
       var day = i + 1, st = day <= d.streak ? "st-claimed" : (!d.claimedToday && day === d.streak + 1 ? "st-today" : "st-locked");
       var vis = r.type === "coins" ? '<span class="ck-coin">\ud83e\ude99</span>'
-        : (efOkUrl(r.imageUrl) ? '<img src="' + esc(r.imageUrl) + '" alt="" draggable="false" onerror="this.outerHTML=&quot;<span class=ck-coin>' + (r.type === "frame" ? "\ud83d\udc51" : "\ud83d\ude97") + '</span>&quot;">' : '<span class="ck-coin">' + (r.type === "frame" ? "\ud83d\udc51" : "\ud83d\ude97") + '</span>');
+        : (efOkUrl(r.imageUrl) ? '<img src="' + esc(r.imageUrl) + '" alt="" referrerpolicy="no-referrer" draggable="false" onerror="this.outerHTML=&quot;<span class=ck-coin>' + (r.type === "frame" ? "\ud83d\udc51" : "\ud83d\ude97") + '</span>&quot;">' : '<span class="ck-coin">' + (r.type === "frame" ? "\ud83d\udc51" : "\ud83d\ude97") + '</span>');
       return '<div class="ck-slot ' + st + (CK.popDay === day ? " ck-pop" : "") + '" style="left:' + pos[0] + '%;top:' + pos[1] + '%;width:' + pos[2] + '%;height:' + pos[3] + '%">' +
         '<span class="ck-day">' + day + '</span><div class="ck-vis">' + vis + '</div><div class="ck-cap">' + ckCaption(r) + '</div><span class="ck-tick">\u2713</span></div>';
     }).join("");
