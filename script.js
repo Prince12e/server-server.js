@@ -13,10 +13,10 @@
     appId: "1:1051527775983:web:ae3794c162184fd56b7d1a"
   };
 
-  var RTC_TOKEN_ENDPOINT = "https://realvoice-server-production-dbc79a9c.up.railway.app/rtc-token";
-  var FALLBACK_TOKEN_URL = "https://realvoice-server-production-dbc79a9c.up.railway.app/rtc-token";
-  var ECONOMY_API_BASE = "https://realvoice-server-production-dbc79a9c.up.railway.app";
-  var FUNCTIONS_BASE = "https://realvoice-server-production-dbc79a9c.up.railway.app"; /* luckySend دلوقتي على Railway */
+  var RTC_TOKEN_ENDPOINT = "https://realvoice-server-production-bd63dd30.up.railway.app/rtc-token";
+  var FALLBACK_TOKEN_URL = "https://realvoice-server-production-bd63dd30.up.railway.app/rtc-token";
+  var ECONOMY_API_BASE = "https://realvoice-server-production-bd63dd30.up.railway.app";
+  var FUNCTIONS_BASE = "https://us-central1-real-voice-aec71.cloudfunctions.net";
 
   var CONFIG = {
     storageKeyPrefix: "rv_state_v27_",
@@ -46,14 +46,11 @@
 
   var GIFT_COIN_PRICES = { heart: 10, rose: 25, crown: 150, car: 300, rocket: 500, diamond: 800, vip: 1500, castle: 3000 };
   var DEFAULT_GIFTS = [];
-  /* تنسيق العملات: 1500 -> 1.5k ، 10000 -> 10k ، 1000000 -> 1m */
+  /* تنسيق العملات: أرقام كاملة */
   function fmtCoins(n) {
-    n = Number(n) || 0; var a = Math.abs(n), sign = n < 0 ? "-" : "";
-    function t(x) { return String(Math.floor(x * 10) / 10); }
-    if (a >= 1e9) return sign + t(a / 1e9) + "b";
-    if (a >= 1e6) return sign + t(a / 1e6) + "m";
-    if (a >= 1e3) return sign + t(a / 1e3) + "k";
-    return sign + String(Math.floor(a));
+    /* أرقام كاملة بدون اختصار (1000 تفضل 1000 مش 1k) */
+    n = Number(n) || 0; var sign = n < 0 ? "-" : "";
+    return sign + String(Math.floor(Math.abs(n)));
   }
 
   /* \u0643\u062a\u0627\u0644\u0648\u062c \u0647\u062f\u0627\u064a\u0627 \u0627\u0644\u062d\u0638 \u0627\u0644\u0640 10 \u0627\u0644\u062b\u0627\u0628\u062a\u0629 \u0628\u0627\u0644\u062a\u0631\u062a\u064a\u0628 \u0627\u0644\u0645\u0639\u062a\u0645\u062f \u0648\u0623\u0635\u0648\u0644 SVG \u0645\u062d\u0644\u064a\u0629 \u0642\u0627\u0628\u0644\u0629 \u0644\u0644\u0627\u0633\u062a\u0628\u062f\u0627\u0644 */
@@ -1541,6 +1538,7 @@
     onDb("app", cloud.db.ref("app_settings"), "value", function (snap) {
       var st = snap.val() || {};
       S.appSettings = Object.assign({ luckyGiftsEnabled: false, allowCreateRoom: true, giftsEnabled: true }, st);
+      try { sysMaybeWelcome(); } catch (e) { /* */ }
       var mBanner = $("maintenance-banner");
       if (mBanner) {
         if (st.maintenanceMode) {
@@ -1739,6 +1737,8 @@
         }
       });
     });
+
+    try { sysAttach(myId); } catch (e) { /* */ }
 
     onDb("app", cloud.db.ref("banners"), "value", function (bs) {
       var bv = bs.val();
@@ -2372,9 +2372,27 @@
     if (cup && cup.classList.contains("open")) { cup.classList.remove("open"); return true; }
     var usp = $("us-page"); if (usp && usp.classList.contains("open")) { closeUserSearch(); return true; }
     if (UI.dmId) { closeDM(); return true; }
-    if (UI.roomId) { minimizeRoom(); return true; }
+    if ($("rv-exit-dlg")) { rvExitClose(); return true; }
+    if (UI.roomId) { rvExitAsk(); return true; }
     if (UI.page && UI.page !== "home") { showPage("home"); return true; }
     return false;
+  }
+  /* نافذة زر الرجوع داخل الغرفة: خروج نهائي أو تصغير */
+  function rvExitClose() { var d = $("rv-exit-dlg"); if (!d) return; d.classList.add("out"); setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 180); }
+  function rvExitAsk() {
+    if ($("rv-exit-dlg")) return;
+    var d = document.createElement("div"); d.id = "rv-exit-dlg";
+    d.innerHTML = "<div class='rvx-card'><div class='rvx-title'>إيه اللي تحب تعمله؟</div><div class='rvx-row'>" +
+      "<button type='button' class='rvx-btn rvx-leave' data-a='leave'><span class='rvx-ring'><span class='rvx-ic'>✕</span></span><span class='rvx-lb'>خروج من الغرفة</span></button>" +
+      "<button type='button' class='rvx-btn rvx-min' data-a='min'><span class='rvx-ring'><span class='rvx-ic'>⧉</span></span><span class='rvx-lb'>تصغير الغرفة</span></button>" +
+      "</div><button type='button' class='rvx-cancel' data-a='no'>إلغاء</button></div>";
+    d.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-a]"), act = b ? b.getAttribute("data-a") : (e.target === d ? "no" : "");
+      if (!act) return;
+      rvExitClose();
+      if (act === "leave") leaveRoom(true); else if (act === "min") minimizeRoom();
+    });
+    document.body.appendChild(d);
   }
   var backInit = false, exitArmed = false, exitTimer = null;
   function initBackButton() {
@@ -2430,6 +2448,7 @@
     if (b) { b.textContent = unread; b.classList.toggle("hidden", !unread); }
     var mb = $("msg-badge"), tot = 0;
     Object.keys(S.unread || {}).forEach(function (k) { tot += Number(S.unread[k]) || 0; });
+    try { tot += sysUnread(); } catch (e) { /* */ }
     if (mb) { mb.textContent = tot; mb.classList.toggle("hidden", !tot); }
     var fb = $("friends-badge");
     if (fb) { fb.textContent = (S.requests || []).length; fb.classList.toggle("hidden", !(S.requests || []).length); }
@@ -2490,9 +2509,43 @@
     else if (UI.filter === "friends") list = list.filter(function (r) { return isFriendWith(r.owner) || getRoomParticipantIds(r).some(isFriendWith); });
     else if (UI.filter === "vip") list = list.filter(function (r) { return r.vip || r.cat === "vip"; });
     else if (UI.filter === "games") list = list.filter(function (r) { return r.cat === "games"; });
+    renderFlagStrip(list);
+    if (UI.country) list = list.filter(function (r) { return roomCountryCode(r) === UI.country; });
+    var fi = $("home-flag-info");
+    if (fi) {
+      if (UI.country) { fi.style.display = ""; fi.innerHTML = "<span>" + flagEmoji(UI.country) + " غرف " + esc(countryName(UI.country)) + " <b>" + list.length + "</b></span><button type='button' id='hf-clear'>✕ عرض الكل</button>"; var hc = $("hf-clear"); if (hc) hc.onclick = function () { UI.country = ""; renderHome(); }; }
+      else fi.style.display = "none";
+    }
     fillRooms("home-rooms", list);
+    if (UI.country && !list.length) { var hr = $("home-rooms"); if (hr) hr.innerHTML = "<div class='hf-empty'><div>" + flagEmoji(UI.country) + "</div>مفيش غرف من " + esc(countryName(UI.country)) + " دلوقتي</div>"; }
     updateMyRoomCard();
     renderHomeBanners();
+  }
+
+  /* شريط الأعلام: بيعرض الدول اللي فيها غرف (بعددها) ثم الدول الشائعة، والضغط على علم بيفلتر الغرف */
+  var FLAG_DEFAULTS = ["EG", "SA", "IQ", "JO", "KW", "AE", "QA", "BH", "OM", "LB", "SY", "PS", "MA", "DZ", "TN", "LY", "SD", "YE"];
+  function renderFlagStrip(list) {
+    var box = $("home-flags"); if (!box) return;
+    var cnt = {};
+    (S.rooms || []).forEach(function (r) { if (r.priv) return; var c = roomCountryCode(r); if (c && c !== "WW") cnt[c] = (cnt[c] || 0) + 1; });
+    var codes = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
+    FLAG_DEFAULTS.forEach(function (c) { if (codes.indexOf(c) < 0) codes.push(c); });
+    if (UI.country && codes.indexOf(UI.country) < 0) codes.unshift(UI.country);
+    var total = 0; Object.keys(cnt).forEach(function (k) { total += cnt[k]; });
+    var h = "<button type='button' class='hf-chip hf-all" + (!UI.country ? " on" : "") + "' data-cc=''><span class='hf-fl'>🌍</span><span class='hf-n'>" + total + "</span></button>";
+    codes.forEach(function (c) {
+      h += "<button type='button' class='hf-chip" + (UI.country === c ? " on" : "") + (cnt[c] ? "" : " dim") + "' data-cc='" + c + "' title='" + esc(countryName(c)) + "'><span class='hf-fl'>" + flagEmoji(c) + "</span>" + (cnt[c] ? "<span class='hf-n'>" + cnt[c] + "</span>" : "") + "</button>";
+    });
+    var sc = box.scrollLeft; box.innerHTML = h; box.scrollLeft = sc;
+    if (!box._hf) {
+      box._hf = 1;
+      box.addEventListener("click", function (e) {
+        var b = e.target.closest(".hf-chip"); if (!b) return;
+        var c = b.getAttribute("data-cc") || "";
+        UI.country = (UI.country === c) ? "" : c;
+        renderHome();
+      });
+    }
   }
 
   function renderRooms() {
@@ -2736,14 +2789,74 @@
     h("us-unblk", function () { confirmUnblockUserSheet(id, renderCurrentPage); });
   }
 
+  /* ===== 🔔 إشعارات النظام (شحن / ترحيب / تنبيهات من الإدارة) ===== */
+  var SYS = { mine: {}, bc: {}, welcomed: false };
+  var SYS_ICON = { topup: "💰", welcome: "👋", alert: "⚠️", info: "🔔" };
+  function sysSeenKey() { return "rv_sys_seen_" + (S && S.me ? S.me.id : ""); }
+  function sysSeen() { try { return Number(global.localStorage.getItem(sysSeenKey())) || 0; } catch (e) { return 0; } }
+  function sysList() {
+    var out = [];
+    [SYS.mine, SYS.bc].forEach(function (m, i) {
+      Object.keys(m || {}).forEach(function (k) {
+        var v = m[k]; if (!v || typeof v !== "object" || !(v.title || v.body)) return;
+        out.push({ id: (i ? "b_" : "m_") + k, title: String(v.title || ""), body: String(v.body || ""), type: String(v.type || "info"), t: Number(v.createdAt) || 0 });
+      });
+    });
+    out.sort(function (a, b) { return b.t - a.t; });
+    return out;
+  }
+  function sysUnread() { var s = sysSeen(); return sysList().filter(function (x) { return x.t > s; }).length; }
+  function sysTime(ts) {
+    if (!ts) return "";
+    try { return new Date(ts).toLocaleString("ar-EG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; }
+  }
+  function sysRefreshUi() {
+    try { renderTop(); } catch (e) { /* */ }
+    try { if (UI.page === "messages") renderMessages(); } catch (e) { /* */ }
+    try { if ($("sys-page")) sysRenderPage(); } catch (e) { /* */ }
+  }
+  function sysMaybeWelcome() {
+    if (SYS.welcomed || !cloud.on || !cloud.db || UI.isGuest || !S || !S.me) return;
+    var w = S.appSettings && S.appSettings.welcomeMessage;
+    if (!w || !w.enabled || !(w.title || w.body)) return;
+    SYS.welcomed = true;
+    if (SYS.mine && SYS.mine.welcome) return;
+    cloud.db.ref("systemMessages/" + S.me.id + "/welcome").set({ title: String(w.title || "أهلاً بيك 👋").slice(0, 80), body: String(w.body || "").slice(0, 500), type: "welcome", createdAt: Date.now() }).catch(function () { /* */ });
+  }
+  function sysAttach(myId) {
+    onDb("sys_mine", cloud.db.ref("systemMessages/" + myId), "value", function (snap) { SYS.mine = snap.val() || {}; sysMaybeWelcome(); sysRefreshUi(); }, function () { /* */ });
+    onDb("sys_bc", cloud.db.ref("systemBroadcast").orderByChild("createdAt").limitToLast(30), "value", function (snap) { SYS.bc = snap.val() || {}; sysRefreshUi(); }, function () { /* */ });
+  }
+  function sysRenderPage() {
+    var pg = $("sys-page"); if (!pg) return;
+    var list = sysList(), seen = pg.getAttribute("data-seen") ? Number(pg.getAttribute("data-seen")) : 0;
+    pg.querySelector(".sysp-body").innerHTML = list.length ? list.map(function (m) {
+      return '<div class="sysp-msg' + (m.t > seen ? " new" : "") + ' t-' + esc(m.type) + '"><div class="sysp-ic">' + (SYS_ICON[m.type] || "🔔") + '</div><div class="sysp-main"><div class="sysp-h"><b>' + esc(m.title) + '</b><span>' + esc(sysTime(m.t)) + '</span></div><div class="sysp-t">' + esc(m.body) + '</div></div></div>';
+    }).join("") : '<div class="sysp-empty">لا توجد إشعارات حتى الآن</div>';
+  }
+  function sysOpenPage() {
+    var old = $("sys-page"); if (old) old.remove();
+    var pg = document.createElement("div"); pg.id = "sys-page"; pg.setAttribute("data-seen", String(sysSeen()));
+    pg.innerHTML = '<div class="sysp-top"><button type="button" class="sysp-back" aria-label="رجوع">›</button><div class="sysp-title">🔔 إشعارات النظام</div></div><div class="sysp-body"></div>';
+    document.body.appendChild(pg);
+    pg.querySelector(".sysp-back").onclick = function () { pg.remove(); };
+    sysRenderPage();
+    var newest = sysList()[0]; if (newest) { try { global.localStorage.setItem(sysSeenKey(), String(Math.max(newest.t, Date.now() - 1000))); } catch (e) { /* */ } }
+    renderTop(); if (UI.page === "messages") renderMessages();
+  }
+
   function renderMessages() {
     var box = $("dm-list"); if (!box || !S) return;
     var ids = Object.keys(S.dms || {}).filter(function (k) { return (S.dms[k] || []).length && !isBlockedEitherWay(k); });
     ids.sort(function (a, b) { var x = S.dms[a], y = S.dms[b]; return (y[y.length - 1].t || 0) - (x[x.length - 1].t || 0); });
-    box.innerHTML = ids.length ? ids.map(function (id) {
+    var sl = sysList(), su = sysUnread(), top = sl[0];
+    var sysCard = '<div class="glass sys-card" id="sys-open"><div class="sys-ic">🔔</div><div style="flex:1;min-width:0"><b>إشعارات النظام</b><div class="meta">' +
+      (top ? esc(String(top.title || top.body).slice(0, 44)) : "لا توجد إشعارات بعد") + '</div></div><div class="sys-side">' + (top ? '<span class="sys-time">' + esc(sysTime(top.t)) + '</span>' : "") + (su ? '<span class="sys-dot">' + su + '</span>' : "") + '</div></div>';
+    box.innerHTML = sysCard + (ids.length ? ids.map(function (id) {
       var m = S.dms[id][S.dms[id].length - 1], n = S.unread[id] || 0;
-      return personRow(id, esc(String(m.text || "\ud83d\udcf7").slice(0, 40)) + (n ? " \ud83d\udd34 " + n : ""));
-    }).join("") : '<div class="gift-showcase-empty">\u0644\u0627 \u062a\u0648\u062c\u062f \u0631\u0633\u0627\u0626\u0644 \u0628\u0639\u062f</div>';
+      return personRow(id, esc(String(m.text || "📷").slice(0, 40)) + (n ? " 🔴 " + n : ""));
+    }).join("") : '<div class="gift-showcase-empty">لا توجد رسائل بعد</div>');
+    var so = $("sys-open"); if (so) so.onclick = sysOpenPage;
     var rows = box.querySelectorAll("[data-user]");
     for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { openDM(this.getAttribute("data-user")); };
   }
@@ -3145,7 +3258,16 @@
       var id = m.uid || m.from, u = id ? resolveLiveUser(id) : null;
       if (id && isBlockedEitherWay(id)) return "";
       var body2 = m.img ? '<br><img class="rv-msg-img" src="' + esc(m.img) + '" alt="">' : (m.type === "sticker" ? '<span class="rv-sticker">' + esc(m.text || "") + "</span>" : esc(m.text || ""));
-      return '<div class="room-msg' + (m.type === "gift" ? " gift" : "") + '"><b>' + (u ? esc(u.name) : "") + "</b> " + body2 + "</div>";
+      if (!u) return '<div class="room-msg sys">' + body2 + "</div>";
+      var lvl = Math.max(1, Number(u.level) || computeLevelFromXp(Number(u.xp) || 0) || 1), vipN = getEffectiveVip(u);
+      var lvlCls = lvl >= 60 ? "lv-high" : (lvl >= 30 ? "lv-mid" : (lvl >= 10 ? "lv-low" : "lv-new"));
+      var av = u.photo ? '<img src="' + esc(u.photo) + '" alt="" loading="lazy" onerror="this.style.display=\'none\';">' : '<span>' + esc(initials(u.name)) + '</span>';
+      return '<div class="room-msg rv-chatrow' + (m.type === "gift" ? " gift" : "") + '" data-uid="' + esc(id) + '">' +
+        '<div class="rv-ch-av">' + av + '</div>' +
+        '<div class="rv-ch-main"><div class="rv-ch-head"><span class="rv-ch-name">' + esc(u.name) + '</span>' +
+        '<span class="rv-lvl ' + lvlCls + '" title="\u0627\u0644\u0645\u0633\u062a\u0648\u0649 ' + lvl + '">Lv.' + lvl + '</span>' +
+        (vipN > 0 ? '<span class="rv-vipb">VIP' + vipN + '</span>' : '') + '</div>' +
+        '<div class="rv-ch-body">' + body2 + '</div></div></div>';
     }).join("");
     if (tab === "gifts" && !body) body = '<div class="rv-card rv-row">\ud83c\udf81 \u0644\u0627 \u062a\u0648\u062c\u062f \u0645\u0643\u0627\u0641\u0622\u062a \u0628\u0639\u062f</div>';
     box.innerHTML = head + body;
@@ -3293,11 +3415,61 @@
     var d = Number(r.days || 0);
     return "\u062a\u0645 \u0627\u0633\u062a\u0644\u0627\u0645 " + (r.type === "frame" ? "\u0625\u0637\u0627\u0631" : "\u062f\u062e\u0648\u0644\u064a\u0629") + " \u00ab" + (r.name || "") + "\u00bb" + (d ? " \u0644\u0645\u062f\u0629 " + d + " \u0623\u064a\u0627\u0645" : "") + " \ud83c\udf81 \u0647\u062a\u0644\u0627\u0642\u064a\u0647\u0627 \u0641\u064a \ud83c\udf92 \u0627\u0644\u062d\u0642\u064a\u0628\u0629";
   }
+  /* ===== بديل مباشر على Firebase: بيشتغل لو سيرفر Railway رجّع خطأ 5xx أو مفيش اتصال ===== */
+  function ckDayKey(ms) { try { return new Date(ms).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
+  function ckPrevKey(k) { var d = new Date(k + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
+  async function ckClaimDirect() {
+    var u = cloud && cloud.auth && cloud.auth.currentUser; if (!u || !cloud.db) return { ok: false, error: "Firebase غير متصل" };
+    var uid = u.uid, today = ckDayKey(Date.now()), rewards = (CK.data && CK.data.rewards) || [];
+    var ref = cloud.db.ref("users/" + uid + "/dailyCheckin"), claimed = false, prev = null, day = 0;
+    var tx = await ref.transaction(function (cur) {
+      claimed = false; prev = cur; day = 0;
+      var st = (cur && typeof cur === "object") ? cur : {}, last = String(st.lastDay || ""), streak = Math.min(7, Math.max(0, Math.floor(Number(st.streak) || 0)));
+      if (last === today) return;
+      if (!(last === ckPrevKey(today) && streak < 7)) streak = 0;
+      day = streak + 1; claimed = true;
+      return { streak: day, lastDay: today, lastAt: Date.now(), total: (Number(cur && cur.total) || 0) + 1 };
+    });
+    if (!tx.committed || !claimed) return { ok: false, code: "ALREADY", error: "استلمت مكافأة النهارده بالفعل" };
+    var reward = rewards[day - 1];
+    try {
+      if (!reward) throw new Error("no reward");
+      var balance;
+      if (reward.type === "coins") {
+        var wr = await cloud.db.ref("economy/wallets/" + uid).transaction(function (w) {
+          var o = (w && typeof w === "object") ? w : { balance: Number(w || 0) };
+          var b = Math.max(0, Number(o.balance != null ? o.balance : (o.coins || 0)) || 0);
+          var n = Object.assign({}, o, { balance: b + Number(reward.amount || 0) }); delete n.coins; return n;
+        });
+        if (!wr.committed) throw new Error("wallet");
+        balance = Number((wr.snapshot.val() || {}).balance) || 0;
+      } else {
+        var col = reward.type === "frame" ? "profileFrames" : "entrances";
+        var id = String(reward.id || ("daily_" + reward.type + "_d" + day)).replace(/[.#$\[\]\/]/g, "_");
+        var gref = cloud.db.ref("users/" + uid + "/" + col + "/" + id), old = (await gref.once("value")).val(), now = Date.now(), add = Number(reward.days || 0) * 86400000, exp = 0;
+        if (add) { var oe = old && Number(old.expiresAt) > now ? Number(old.expiresAt) : now; exp = oe + add; }
+        var g = { id: id, name: String(reward.name || ""), imageUrl: String(reward.imageUrl || ""), expiresAt: exp, grantedAt: now, source: "daily_checkin", price: 0 };
+        if (reward.type === "entrance") { g.soundUrl = String(reward.soundUrl || ""); g.durationSec = 5; }
+        await gref.set(g);
+      }
+      var logRow = { day: day, type: reward.type, name: reward.name || null, days: reward.days || null, amount: reward.amount || null, imageUrl: reward.imageUrl || null, t: Date.now() };
+      Object.keys(logRow).forEach(function (k) { if (logRow[k] == null) delete logRow[k]; });
+      try { cloud.db.ref("checkinLogs/" + uid).push(logRow).catch(function () { /* */ }); } catch (e) { /* */ }
+      return { ok: true, day: day, reward: reward, balance: balance, streak: day, claimedToday: true, nextDay: null, direct: true };
+    } catch (err) {
+      try { await ref.set(prev == null ? null : prev); } catch (e2) { /* */ }
+      try { console.error("[checkin direct]", err); } catch (e3) { /* */ }
+      return { ok: false, error: "تعذر منح المكافأة (Firebase): " + String((err && (err.code || err.message)) || err) };
+    }
+  }
   async function ckClaim() {
     if (CK.busy || !CK.data || CK.data.claimedToday) return;
     CK.busy = true; ckRender();
     var r;
     try { r = await callEconomyApi("dailyCheckin", {}); } catch (e) { r = null; }
+    if (!(r && r.ok) && !(r && r.code === "ALREADY") && (!r || r.network || /HTTP 5\d\d/.test(String(r.error || "")))) {
+      try { r = await ckClaimDirect(); } catch (e) { r = { ok: false, error: "تعذر تسجيل الحضور" }; }
+    }
     CK.busy = false;
     if (r && r.ok) {
       CK.data.streak = r.day; CK.data.claimedToday = true; CK.data.nextDay = null; CK.popDay = r.day;
@@ -3338,7 +3510,6 @@
       if (UI.dmId) closeDM();
       showPage(this.getAttribute("data-page"));
     });
-    tabsOf("home-tabs", "data-filter", function (v) { UI.filter = v; renderHome(); });
     tabsOf("rooms-tabs", "data-rfilter", function (v) { UI.rfilter = v; renderRooms(); });
     tabsOf("friends-tabs", "data-ftab", function (v) { UI.ftab = v; renderFriends(); });
     tabsOf("profile-subtabs", "data-pftab", function (v) { UI.pftab = v; renderProfile(); });
@@ -3386,7 +3557,7 @@
       readImageFileAsDataUrl(f, 256, 0.7).then(function (d) { UI.onboardPhoto = d; renderOnboardPreview(); })
         .catch(function (e) { toast(e && e.message ? e.message : "تعذر قراءة الصورة"); });
     }, "change");
-    on("room-back", function () { handleBack(); });
+    on("room-back", function () { rvExitAsk(); });
     on("room-leave-top", function () { leaveRoom(true); });
     on("room-send", sendRoomMsg);
     on("room-input", function (e) { if (e.key === "Enter") sendRoomMsg(); }, "keydown");
@@ -3436,10 +3607,161 @@
     updateOverlayLock(); renderFloatingOrb(); renderRoom();
   }
 
+  /* ===== 🌄 خلفية الغرفة (7000 عملة / 15 يوم — للمالك فقط) ===== */
+  var RBG = { roomId: "", data: null, timer: null };
+  function rbgApply() {
+    var layer = $("room-bg-layer"); if (!layer) return;
+    clearTimeout(RBG.timer);
+    var d = RBG.data, ok = !!(d && d.image && Number(d.expiresAt) > Date.now());
+    if (ok) {
+      layer.style.backgroundImage = 'url("' + String(d.image).replace(/"/g, "") + '")';
+      layer.classList.add("on");
+      var left = Number(d.expiresAt) - Date.now();
+      RBG.timer = setTimeout(rbgApply, Math.min(left + 500, 2147000000));
+    } else { layer.classList.remove("on"); layer.style.backgroundImage = ""; }
+  }
+  function rbgWatch(roomId) {
+    offDb("roomBg"); RBG.roomId = roomId || ""; RBG.data = null; rbgApply();
+    if (!roomId || !cloud.on || !cloud.db) return;
+    onDb("roomBg", cloud.db.ref("roomBackgrounds/" + roomId), "value", function (snap) { RBG.data = snap.val(); rbgApply(); }, function (err) {
+      try { console.error("[roomBg]", err); } catch (x) { /* */ }
+      if (!RBG.warned) { RBG.warned = true; toast("تعذر قراءة خلفية الغرفة — راجع قواعد Firebase (roomBackgrounds)"); }
+    });
+  }
+  /* ===== كل شي هنا بيشتغل مباشرة على Firebase (من غير سيرفر Railway) ===== */
+  var RBG_DEFAULT_PRICE = 7000, RBG_DEFAULT_DAYS = 15;
+  function rbgSettings() {
+    return cloud.db.ref("app_settings/roomBackground").once("value").then(function (s) {
+      var v = s.val() || {};
+      return { price: Math.max(0, Math.floor(Number(v.price != null ? v.price : RBG_DEFAULT_PRICE) || 0)), days: Math.max(1, Math.floor(Number(v.days) || RBG_DEFAULT_DAYS)) };
+    }).catch(function () { return { price: RBG_DEFAULT_PRICE, days: RBG_DEFAULT_DAYS }; });
+  }
+  /* خصم من المحفظة (الرصيد ثم رصيد المكافآت) داخل transaction */
+  function rbgSpend(price) {
+    if (!(price > 0)) return Promise.resolve({ ok: true, main: 0, bonus: 0 });
+    var enough = true, usedMain = 0, usedBonus = 0;
+    return cloud.db.ref("economy/wallets/" + S.me.id).transaction(function (w) {
+      enough = true; usedMain = 0; usedBonus = 0;
+      if (w === null) return null;
+      var o = (typeof w === "object") ? w : { balance: Number(w || 0) };
+      var b = Math.max(0, Number(o.balance != null ? o.balance : (o.coins || 0)) || 0), sb = Math.max(0, Number(o.senderBonusBalance || 0) || 0);
+      if (b + sb < price) { enough = false; return; }
+      usedMain = Math.min(b, price); usedBonus = price - usedMain;
+      var n = Object.assign({}, o, { balance: b - usedMain, senderBonusBalance: sb - usedBonus }); delete n.coins; return n;
+    }).then(function (r) {
+      if (!r.committed || !enough || !r.snapshot.exists()) return { ok: false };
+      var v = r.snapshot.val(); return { ok: true, main: usedMain, bonus: usedBonus, balance: Math.max(0, Number(v && v.balance) || 0) };
+    });
+  }
+  function rbgSetBalance(b) { if (typeof b === "number" && S && S.me) { S.me.coins = b; saveLocal(); renderTop(); } }
+
+  async function rbgUpload(file) {
+    var r = getRoom(UI.roomId); if (!r || !file) return;
+    if (r.owner !== S.me.id) { toast("خلفية الغرفة لمالك الغرفة فقط"); return; }
+    var st = await rbgSettings();
+    if (!global.confirm("رفع صورة خاصة للغرفة بـ " + st.price + " عملة. الصورة بتتراجع من الإدارة قبل ما تظهر، ولو اترفضت العملات بترجعلك. تكمل؟")) return;
+    try {
+      toast("جاري رفع الصورة...");
+      var data = await readImageFileAsDataUrl(file, 1080, 0.8);
+      if (data.length > 800000) data = await readImageFileAsDataUrl(file, 900, 0.65);
+      if (data.length > 900000) { toast("حجم الصورة كبير — اختار صورة أصغر"); return; }
+      var prev = (await cloud.db.ref("roomBgRequests").orderByChild("roomId").equalTo(r.id).once("value")).val() || {};
+      if (Object.keys(prev).some(function (k) { return prev[k] && prev[k].status === "pending"; })) { toast("عندك طلب خلفية قيد المراجعة بالفعل — استنى رد الإدارة"); return; }
+      var ref = cloud.db.ref("roomBgRequests").push(), id = ref.key;
+      await cloud.db.ref("roomBgShots/" + id).set(data);
+      await ref.set({ roomId: r.id, roomName: String(r.name || ""), uid: S.me.id, name: String(S.me.name || ""), specialId: String(S.me.specialId || ""),
+        price: st.price, days: st.days, heldMain: 0, heldBonus: 0, status: "pending", createdAt: Date.now() });
+      var sp = await rbgSpend(st.price);
+      if (!sp.ok) {
+        await ref.remove().catch(function () { /* */ }); await cloud.db.ref("roomBgShots/" + id).remove().catch(function () { /* */ });
+        toast("رصيدك غير كافٍ — خلفية الغرفة بـ " + st.price + " عملة"); return;
+      }
+      await ref.update({ heldMain: sp.main, heldBonus: sp.bonus });
+      rbgSetBalance(sp.balance);
+      toast("تم إرسال الصورة للمراجعة ✅ — هتظهر في الغرفة أول ما الإدارة توافق");
+      rbgCloseSheet();
+    } catch (e) { toast((e && e.message) || "تعذر إرسال الصورة — راجع قواعد Firebase"); }
+  }
+  async function rbgBuyCatalog(it) {
+    var r = getRoom(UI.roomId); if (!r || !it) return;
+    if (r.owner !== S.me.id) { toast("لمالك الغرفة فقط"); return; }
+    if (!global.confirm("تطبيق خلفية «" + it.name + "» على الغرفة بـ " + it.price + " عملة لمدة " + it.days + " يوم؟")) return;
+    try {
+      var sp = await rbgSpend(it.price);
+      if (!sp.ok) { toast("رصيدك غير كافٍ — الخلفية بـ " + it.price + " عملة"); return; }
+      var now = Date.now();
+      await cloud.db.ref("roomBackgrounds/" + r.id).set({ image: it.image, by: S.me.id, boughtAt: now, expiresAt: now + it.days * 86400000, price: it.price, source: "catalog", bgId: it.id });
+      rbgSetBalance(sp.balance);
+      toast("تم تغيير خلفية الغرفة ✅"); rbgCloseSheet();
+    } catch (e) { toast((e && e.message) || "تعذر تغيير الخلفية — راجع قواعد Firebase"); }
+  }
+  function rbgCloseSheet() { ["rbg-sheet", "rbg-page", "rbg-prev"].forEach(function (id) { var o = $(id); if (o) o.remove(); }); }
+  function rbgCoinChip(it) { return '<span class="rbg-coin">🪙</span><span>' + fmtCoins(it.price) + ' / ' + it.days + ' أيام</span>'; }
+  function rbgBalanceHtml() { return '<span class="rbg-bal-n">' + fmtCoins((S && S.me && S.me.coins) || 0) + '</span><span class="rbg-bal-c">🪙</span>'; }
+  /* صفحة المعاينة قبل الشراء */
+  function rbgOpenPreview(it) {
+    var old = $("rbg-prev"); if (old) old.remove();
+    var live = RBG.data && Number(RBG.data.expiresAt) > Date.now() && RBG.data.bgId === it.id;
+    var p = document.createElement("div"); p.id = "rbg-prev";
+    p.innerHTML = '<button type="button" class="rbgp-x" aria-label="إغلاق">✕</button><div class="rbgp-title">' + esc(it.name) + '</div>' +
+      '<div class="rbgp-frame"><img src="' + esc(it.image) + '" alt=""></div>' +
+      '<div class="rbgp-meta">' + rbgCoinChip(it) + '</div>' +
+      '<button type="button" class="rbgp-buy">' + (live ? "مستخدمة حالياً" : "شراء") + '</button>';
+    document.body.appendChild(p);
+    p.querySelector(".rbgp-x").onclick = function () { p.remove(); };
+    var bb = p.querySelector(".rbgp-buy"); bb.disabled = !!live;
+    bb.onclick = function () { rbgBuyCatalog(it); };
+  }
+  /* صفحة معرض الخلفيات الكاملة */
+  async function rbgOpenSheet() {
+    var r = getRoom(UI.roomId); if (!r || r.owner !== S.me.id) { toast("لمالك الغرفة فقط"); return; }
+    rbgCloseSheet();
+    var pg = document.createElement("div"); pg.id = "rbg-page";
+    pg.innerHTML = '<div class="rbgg-top"><button type="button" class="rbgg-back" aria-label="رجوع">›</button><div class="rbgg-title">خلفية الغرفة</div></div>' +
+      '<div class="rbgg-tabs"><span class="on">خلفية الروم</span></div>' +
+      '<div class="rbgg-body"><div class="meta" style="text-align:center;padding:30px 0">جاري التحميل...</div></div>' +
+      '<div class="rbgg-bal" id="rbgg-bal">' + rbgBalanceHtml() + '</div>';
+    document.body.appendChild(pg);
+    pg.querySelector(".rbgg-back").onclick = rbgCloseSheet;
+    var body = pg.querySelector(".rbgg-body"), st, items = [], last = null;
+    try {
+      st = await rbgSettings();
+      var cat = (await cloud.db.ref("roomBackgroundCatalog").once("value")).val() || {};
+      items = Object.keys(cat).map(function (id) { return Object.assign({ id: id }, cat[id]); }).filter(function (x) { return x && x.active !== false && x.image; })
+        .sort(function (a, b) { return (Number(a.order) || 0) - (Number(b.order) || 0) || (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0); })
+        .map(function (x) { return { id: x.id, name: String(x.name || "خلفية"), image: x.image, price: Math.max(0, Number(x.price) || 0), days: Math.max(1, Number(x.days) || RBG_DEFAULT_DAYS), createdAt: Number(x.createdAt) || 0 }; });
+      var rq = (await cloud.db.ref("roomBgRequests").orderByChild("roomId").equalTo(r.id).once("value")).val() || {};
+      last = Object.keys(rq).map(function (k) { return rq[k]; }).sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); })[0] || null;
+    } catch (e) { body.innerHTML = '<div class="meta" style="text-align:center;padding:30px 12px">تعذر تحميل المعرض — راجع قواعد Firebase (' + esc((e && e.code) || (e && e.message) || "") + ')</div>'; return; }
+    if (!pg.isConnected) return;
+    RBG.items = items;
+    var live = RBG.data && Number(RBG.data.expiresAt) > Date.now() ? RBG.data : null;
+    var note = last && last.status === "pending" ? '<div class="rbgg-note">⏳ صورتك قيد المراجعة من الإدارة</div>'
+      : (last && last.status === "rejected" ? '<div class="rbgg-note bad">❌ آخر صورة اترفضت' + (last.reason ? " (" + esc(last.reason) + ")" : "") + " — العملات رجعتلك</div>" : "");
+    if (live) note += '<div class="rbgg-note ok">✅ الخلفية الحالية بتنتهي بعد ' + Math.max(1, Math.ceil((Number(live.expiresAt) - Date.now()) / 86400000)) + ' يوم <button type="button" class="rbgg-rm">إزالة</button></div>';
+    var emptyN = Math.max(0, 5 - items.length), empties = "";
+    for (var ei = 0; ei < emptyN; ei++) empties += '<div class="rbgg-card rbgg-empty" data-empty="1"><span class="rbgg-eic">🖼️</span><span class="rbgg-enm">قريباً</span></div>';
+    var nowMs = Date.now();
+    body.innerHTML = '<div class="rbgg-hero"><b>خلّي غرفتك مميزة ✨</b><span>اختار خلفية من المعرض أو ارفع صورتك الخاصة</span></div>' + note + '<div class="rbgg-grid">' +
+      '<button type="button" class="rbgg-card rbgg-custom"><span class="rbgg-chip">' + rbgCoinChip({ price: st.price, days: st.days }) + '</span><span class="rbgg-plus">+</span><span class="rbgg-nm">خلفية غرفة مخصصة</span></button>' +
+      items.map(function (it, i) {
+        var cur = live && live.bgId === it.id, isNew = it.createdAt && nowMs - it.createdAt < 3 * 86400000;
+        return '<button type="button" class="rbgg-card" data-i="' + i + '"><img src="' + esc(it.image) + '" alt="" loading="lazy"><span class="rbgg-chip">' + rbgCoinChip(it) + '</span>' + (isNew ? '<span class="rbgg-new">جديد</span>' : "") + (cur ? '<span class="rbgg-cur">✓</span>' : '') + '<span class="rbgg-nm">' + esc(it.name) + '</span></button>';
+      }).join("") + empties + '</div>';
+    body.querySelector(".rbgg-custom").onclick = function () {
+      if (last && last.status === "pending") { toast("عندك صورة قيد المراجعة بالفعل — استنى رد الإدارة"); return; }
+      $("room-bg-input").click();
+    };
+    var rm = body.querySelector(".rbgg-rm");
+    if (rm) rm.onclick = function () { cloud.db.ref("roomBackgrounds/" + r.id).remove().then(function () { toast("تم إزالة الخلفية"); rbgCloseSheet(); }, function () { toast("تعذر الإزالة"); }); };
+    body.querySelectorAll(".rbgg-empty").forEach(function (b) { b.onclick = function () { toast("خلفيات جديدة هتتضاف قريباً ✨"); }; });
+    body.querySelectorAll(".rbgg-card[data-i]").forEach(function (b) { b.onclick = function () { rbgOpenPreview(RBG.items[Number(b.getAttribute("data-i"))]); }; });
+  }
+
   async function openRoom(id) {
     var r = getRoom(id);
     if (!r) { toast("\u0627\u0644\u063a\u0631\u0641\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629"); return; }
-    if (UI.floatingRoomId === id) { UI.roomId = id; UI.floatingRoomId = null; showRoomView(); return; }
+    if (UI.floatingRoomId === id) { UI.roomId = id; UI.floatingRoomId = null; showRoomView(); if (RBG.roomId !== id) rbgWatch(id); return; }
     if (UI.roomId || UI.floatingRoomId) await leaveRoom(true);
     var me = S.me.id;
     if ((r.bans || []).indexOf(me) >= 0) { toast("\u0623\u0646\u062a \u0645\u062d\u0638\u0648\u0631 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u063a\u0631\u0641\u0629"); return; }
@@ -3450,6 +3772,7 @@
     }
     UI.roomId = id; UI.roomSessionStart = now();
     showRoomView();
+    rbgWatch(id);
     if (cloud.on && cloud.db) {
       var lr = roomRef(id).child("listeners/" + me);
       lr.set(true).catch(function () { toast("\u062a\u0639\u0630\u0631 \u0627\u0644\u062f\u062e\u0648\u0644 \u0644\u0644\u063a\u0631\u0641\u0629 \u2014 \u0631\u0627\u062c\u0639 \u0642\u0648\u0627\u0639\u062f Firebase"); });
@@ -3473,7 +3796,7 @@
   async function leaveRoom(full) {
     if (!full) { minimizeRoom(); return; }
     var id = UI.roomId || UI.floatingRoomId, r = id ? getRoom(id) : null, me = S.me.id;
-    UI.roomId = null; UI.floatingRoomId = null; offDb("giftFx"); offDb("entryFx"); efReset(); ytDestroy();
+    rbgWatch(""); UI.roomId = null; UI.floatingRoomId = null; offDb("giftFx"); offDb("entryFx"); efReset(); ytDestroy();
     $("room-view").classList.remove("open");
     updateOverlayLock(); renderFloatingOrb(); renderCurrentPage();
     if (id && cloud.on && cloud.db) {
@@ -3502,6 +3825,7 @@
     if (!r) { if (UI.roomId) leaveRoom(true); return; }
     $("room-title").textContent = r.name || "REAL VOICE";
     $("room-right-id").textContent = roomDisplayId(r);
+    var bgb = $("room-bg-btn"); if (bgb) bgb.classList.toggle("hidden", r.owner !== S.me.id);
     var fc = $("room-flag-chip"); if (fc) { fc.textContent = flagEmoji(roomCountryCode(r)); fc.title = "دولة الغرفة: " + countryName(roomCountryCode(r)); }
     $("room-online-count").textContent = count(r);
     var tp = $("room-topic"); if (tp) tp.textContent = r.desc || r.topic || "\u0627\u0633\u062a\u0645\u0639 \u0625\u0644\u0649 \u0627\u0644\u0623\u063a\u0627\u0646\u064a \u0648\u062a\u062d\u062f\u062b \u0645\u0639\u064b\u0627";
@@ -4940,6 +5264,8 @@
       readImageFileAsDataUrl(f, 520, 0.6).then(function (d) { pushRoomMsg(r, { uid: S.me.id, from: S.me.id, text: "\ud83d\udcf7", img: d, type: "image" }); inp.value = ""; }).catch(function () { toast("\u062a\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0635\u0648\u0631\u0629"); });
     }, "change");
     on("room-photo-btn", function () { var r = getRoom(UI.roomId); if (r && isRoomModOrOwner(r, S.me.id)) $("room-photo-input").click(); else toast("\u0644\u0644\u0645\u0634\u0631\u0641\u064a\u0646 \u0641\u0642\u0637"); });
+    on("room-bg-btn", rbgOpenSheet);
+    on("room-bg-input", function () { var f = this.files && this.files[0]; this.value = ""; if (f) rbgUpload(f); }, "change");
     on("room-photo-input", function () {
       var f = this.files && this.files[0], r = getRoom(UI.roomId); if (!f || !r) return;
       readImageFileAsDataUrl(f, 800, 0.85).then(function (d) { roomRef(r.id).child("roomPhoto").set(d); toast("\u062a\u0645 \u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u063a\u0644\u0627\u0641 \u2705"); });

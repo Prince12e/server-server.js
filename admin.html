@@ -201,6 +201,60 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
       <div class="card"><h3>الدخوليات الممنوحة قديماً (إجبارية)</h3><div class="scroll"><table><thead><tr><th>المستخدم</th><th>الدخولية</th><th>الصلاحية</th><th></th></tr></thead><tbody id="en-grants"></tbody></table></div></div>
     </section>
 
+    <section data-sec="notif" class="hidden">
+      <div class="card"><h2>🔔 إشعارات النظام</h2>
+        <p class="mut">الرسائل دي بتظهر للمستخدمين في <b>الرسائل الخاصة ← إشعارات النظام</b> مع عدّاد للغير مقروء. الشحن من «المستخدمون» ومن طلبات الشحن بيبعت إشعار تلقائي.</p>
+      </div>
+      <div class="card"><h3>📨 إرسال لمستخدم محدد</h3>
+        <div class="row"><label class="grow">ID المستخدم (7 أرقام)<input id="nf-u" type="text" inputmode="numeric" autocomplete="off" placeholder="مثال: 1000001"></label>
+          <label style="width:140px">النوع<select id="nf-ty"><option value="info">🔔 عام</option><option value="welcome">👋 ترحيب</option><option value="topup">💰 شحن</option><option value="alert">⚠️ تنبيه</option></select></label></div>
+        <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0"><button class="btn ghost sm" data-nf-tpl="welcome" data-nf-pre="nf">👋 قالب ترحيب</button><button class="btn ghost sm" data-nf-tpl="topup" data-nf-pre="nf">💰 قالب شحن</button><button class="btn ghost sm" data-nf-tpl="alert" data-nf-pre="nf">⚠️ قالب تنبيه</button></div>
+        <label>العنوان<input id="nf-t" type="text" maxlength="80"></label>
+        <label>نص الرسالة<textarea id="nf-b" rows="3" maxlength="500" style="width:100%"></textarea></label>
+        <button class="btn ok" id="nf-send" type="button">📨 إرسال</button>
+      </div>
+      <div class="card"><h3>📢 إرسال لكل المستخدمين</h3>
+        <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0"><button class="btn ghost sm" data-nf-tpl="welcome" data-nf-pre="bc">👋 قالب ترحيب</button><button class="btn ghost sm" data-nf-tpl="alert" data-nf-pre="bc">⚠️ قالب تنبيه</button></div>
+        <label>النوع<select id="bc-ty"><option value="info">🔔 عام</option><option value="alert">⚠️ تنبيه</option><option value="welcome">👋 ترحيب</option></select></label>
+        <label>العنوان<input id="bc-t" type="text" maxlength="80"></label>
+        <label>نص الرسالة<textarea id="bc-b" rows="3" maxlength="500" style="width:100%"></textarea></label>
+        <button class="btn ok" id="bc-send" type="button">📢 إرسال للجميع</button>
+        <div class="scroll" style="margin-top:12px"><table><thead><tr><th>آخر الرسائل الجماعية</th><th></th></tr></thead><tbody id="bc-body"></tbody></table></div>
+      </div>
+      <div class="card"><h3>👋 رسالة الترحيب التلقائية</h3>
+        <p class="mut">لو شغّلتها، كل مستخدم جديد بتوصله الرسالة دي تلقائياً أول ما يدخل التطبيق (مرة واحدة).</p>
+        <label style="display:flex;gap:8px;align-items:center"><input id="wl-on" type="checkbox" style="width:auto"> تفعيل الترحيب التلقائي</label>
+        <label>العنوان<input id="wl-t" type="text" maxlength="80"></label>
+        <label>نص الرسالة<textarea id="wl-b" rows="3" maxlength="500" style="width:100%"></textarea></label>
+        <button class="btn ok" id="wl-save" type="button">💾 حفظ</button>
+      </div>
+    </section>
+
+    <section data-sec="roombg" class="hidden">
+      <div class="card"><h2>🛡️ مراجعة صور خلفيات الغرف</h2>
+        <p class="mut">أي صورة يرفعها مالك غرفة <b>مش بتظهر</b> غير بعد موافقتك. اضغط «معاينة» وراجع الصورة (ممنوع المحتوى الجنسي/المسيء)، بعدها «موافق» أو «رفض» — الرفض بيرجّع العملات للمستخدم تلقائياً.</p>
+        <div class="scroll"><table><thead><tr><th>المستخدم / الغرفة</th><th>السعر</th><th>الوقت</th><th>الحالة</th><th></th></tr></thead><tbody id="rb-body"></tbody></table></div>
+      </div>
+      <div class="card"><h3>🎯 تغيير خلفية غرفة بالـ ID</h3>
+        <p class="mut">اكتب ID الغرفة (أو ID مالكها اللي ظاهر في الغرفة) وحط صورة. بتظهر فوراً ومجاناً بدون مراجعة.</p>
+        <div class="row"><label class="grow">ID الغرفة<input id="rb-room" type="text" autocomplete="off" placeholder="مثال: 1000001"></label>
+          <label style="width:130px">المدة (أيام)<input id="rb-days" type="number" min="1" value="15"></label></div>
+        <label>رابط الصورة (https مباشر)<input id="rb-url" type="url" dir="ltr" placeholder="https://..."></label>
+        <label>أو اختار صورة من الجهاز<input id="rb-file" type="file" accept="image/*"></label>
+        <div class="row"><button class="btn ok" id="rb-set" type="button">✅ تطبيق الخلفية</button><button class="btn bad" id="rb-clear" type="button">🗑️ مسح خلفية الغرفة</button></div>
+      </div>
+      <div class="card"><h3>🖼️ معرض الخلفيات (خلفيات جاهزة للبيع)</h3>
+        <p class="mut">الخلفيات هنا بتظهر لأصحاب الغرف في المعرض ويشتروها فوراً بدون مراجعة (انت اللي أضفتها).</p>
+        <div class="row"><label class="grow">اسم الخلفية<input id="rbc-name" type="text" maxlength="40"></label>
+          <label style="width:130px">السعر (عملة)<input id="rbc-price" type="number" min="0" value="7000"></label>
+          <label style="width:110px">المدة (أيام)<input id="rbc-days" type="number" min="1" value="15"></label></div>
+        <label>رابط الصورة (https مباشر)<input id="rbc-url" type="url" dir="ltr" placeholder="https://..."></label>
+        <label>أو اختار صورة من الجهاز<input id="rbc-file" type="file" accept="image/*"></label>
+        <button class="btn ok" id="rbc-add" type="button">➕ إضافة للمعرض</button>
+        <div class="scroll" style="margin-top:12px"><table><thead><tr><th>الصورة</th><th>الاسم</th><th>السعر</th><th>المدة</th><th></th></tr></thead><tbody id="rbc-body"></tbody></table></div>
+      </div>
+    </section>
+
     <section data-sec="topup" class="hidden">
       <div class="card"><h2>💳 طلبات شحن العملات</h2>
         <p class="mut">المستخدم بيحوّل ويرفع سكرين. اضغط «السكرين» للمعاينة، وبعدها «موافق» عشان العملات توصله أو «رفض».</p>
@@ -356,13 +410,13 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=n=>Number(n||0).toLocaleString("en-US");
 let TH={},P={},W={},R={},G={},B=[],RP={},SET={},editId=null,FR={},SN={};
-function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",3200)}
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",5000)}
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
-function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup()}
+function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
 
 $("login-btn").onclick=async()=>{
@@ -452,6 +506,7 @@ function coins(uid,sign){
       if(nb<0)return;return Object.assign({},cur,{balance:nb})});
     if(!r.committed)return toast("الرصيد لا يكفي للخصم");
     const nb=r.snapshot.val().balance;await audit({action:sign>0?"grantCoins":"deductCoins",targetUid:uid,delta:sign*amt,newBalance:nb});
+    if(sign>0)db.ref("systemMessages/"+uid).push({type:"topup",title:"تم شحن رصيدك 💰",body:"تم إضافة "+num(amt)+" عملة إلى حسابك. رصيدك الحالي "+num(nb)+" عملة.",createdAt:Date.now()}).catch(e=>toast("⚠️ العملات اتضافت لكن الإشعار فشل: "+(e&&e.code||e.message)+" — انشر القواعد الجديدة"));
     $("c_"+uid).value="";toast("تم — الرصيد الجديد "+num(nb));
   });
 }
@@ -862,7 +917,7 @@ $("rp-body").onclick=e=>{const s=e.target.closest("[data-rs]"),d=e.target.closes
   if(s)run(()=>db.ref("reports/"+s.dataset.rs+"/status").set("resolved"));if(d)run(()=>db.ref("reports/"+d.dataset.rd).remove())};
 
 /* ===== الشحن + الماسات + متجر الإطارات ===== */
-const ECON="https://realvoice-server-production-dbc79a9c.up.railway.app";
+const ECON="https://realvoice-server-production-bd63dd30.up.railway.app";
 let TP={};
 async function callApi(path,body){
   const t=await auth.currentUser.getIdToken();
@@ -870,6 +925,172 @@ async function callApi(path,body){
   let d=null;try{d=await r.json()}catch(e){}
   if(!d||!r.ok||!d.ok)throw new Error((d&&d.error)||("HTTP "+r.status));
   return d;
+}
+
+/* ===== 🌄 خلفيات الغرف: مراجعة + تغيير بالـ ID + معرض (مباشرة على Firebase) ===== */
+let RBG_ADM={requests:[],catalog:[]};
+const RB_LABEL={pending:"⏳ قيد المراجعة",approved:"✅ تمت الموافقة",rejected:"❌ مرفوضة"};
+function rbFileToDataUrl(file,max,q){return new Promise((ok,no)=>{
+  if(!file||file.type.indexOf("image/")!==0)return no(new Error("اختار صورة صحيحة"));
+  const fr=new FileReader();fr.onerror=()=>no(new Error("تعذر قراءة الصورة"));
+  fr.onload=()=>{const im=new Image();im.onerror=()=>no(new Error("صورة غير صالحة"));im.onload=()=>{
+    let w=im.width,h=im.height;if(w>h){if(w>max){h=Math.round(h*max/w);w=max}}else if(h>max){w=Math.round(w*max/h);h=max}
+    const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);ok(c.toDataURL("image/jpeg",q))};im.src=fr.result};
+  fr.readAsDataURL(file)})}
+async function rbPickImage(urlId,fileId){
+  const f=$(fileId).files[0],u=$(urlId).value.trim();
+  if(f){let d=await rbFileToDataUrl(f,1080,.8);if(d.length>800000)d=await rbFileToDataUrl(f,900,.65);return d}
+  if(/^https:\/\//.test(u))return u;
+  throw new Error("حط رابط https أو اختار صورة");
+}
+async function rbLoad(){
+  try{
+    const [rq,cat]=await Promise.all([db.ref("roomBgRequests").limitToLast(100).once("value"),db.ref("roomBackgroundCatalog").once("value")]);
+    const r=rq.val()||{},c=cat.val()||{};
+    RBG_ADM.requests=Object.keys(r).map(id=>Object.assign({id},r[id])).sort((a,b)=>(a.status==="pending"?0:1)-(b.status==="pending"?0:1)||(b.createdAt||0)-(a.createdAt||0));
+    RBG_ADM.catalog=Object.keys(c).map(id=>Object.assign({id},c[id])).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+    rbRender();
+  }catch(e){toast("تعذر تحميل خلفيات الغرف — راجع قواعد Firebase")}
+}
+function rbRender(){
+  $("rb-body").innerHTML=(RBG_ADM.requests||[]).map(t=>'<tr><td>'+esc(t.name||"مستخدم")+' <span class="mut">#'+esc(t.specialId||"")+'</span><div class="mut">'+esc(t.roomName||t.roomId)+'</div></td><td>🪙 '+num(t.price)+'<div class="mut">'+esc(t.days)+' يوم</div></td><td>'+new Date(t.createdAt||0).toLocaleString("ar-EG")+'</td><td>'+(RB_LABEL[t.status]||esc(t.status))+(t.reason?'<div class="mut">'+esc(t.reason)+'</div>':'')+'</td><td>'+
+    (t.status==="pending"?'<button class="btn ghost sm" data-rb-view="'+esc(t.id)+'">معاينة</button> <button class="btn ok sm" data-rb-ok="'+esc(t.id)+'">موافق</button> <button class="btn bad sm" data-rb-no="'+esc(t.id)+'">رفض</button>':'')+'</td></tr>').join("")||'<tr><td colspan="5" class="mut">لا توجد طلبات</td></tr>';
+  $("rbc-body").innerHTML=(RBG_ADM.catalog||[]).map(c=>'<tr><td><img src="'+esc(c.image)+'" style="width:48px;height:76px;object-fit:cover;border-radius:8px" loading="lazy"></td><td>'+esc(c.name)+(c.active===false?' <span class="mut">(موقوفة)</span>':'')+'</td><td>🪙 '+num(c.price)+'</td><td>'+esc(c.days)+' يوم</td><td><button class="btn ghost sm" data-rbc-tg="'+esc(c.id)+'">'+(c.active===false?'تفعيل':'إيقاف')+'</button> <button class="btn bad sm" data-rbc-del="'+esc(c.id)+'">حذف</button></td></tr>').join("")||'<tr><td colspan="5" class="mut">المعرض فاضي</td></tr>';
+}
+function rbShow(img){const o=document.createElement("div");o.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+  const im=document.createElement("img");im.src=img;im.style.cssText="max-width:100%;max-height:100%;border-radius:10px";o.appendChild(im);o.onclick=()=>o.remove();document.body.appendChild(o)}
+const rbLive=(roomId,image,days,extra)=>{const now=Date.now();return db.ref("roomBackgrounds/"+roomId).set(Object.assign({image,by:auth.currentUser.uid,boughtAt:now,expiresAt:now+days*86400000},extra||{}))};
+/* يلاقي الغرفة من ID الغرفة أو من ID مالكها (اللي ظاهر في الغرفة) */
+async function rbFindRoom(input){
+  input=String(input||"").trim();if(!input)return null;
+  const k=input.replace(/[.#$\[\]\/]/g,"");
+  if(k){const d=(await db.ref("rooms/"+k).once("value")).val();if(d)return{id:k,name:d.name||""}}
+  for(const v of [input,Number(input)]){
+    if(typeof v==="number"&&!isFinite(v))continue;
+    const us=(await db.ref("users").orderByChild("specialId").equalTo(v).limitToFirst(1).once("value")).val();
+    const uid=us&&Object.keys(us)[0];
+    if(uid){const rs=(await db.ref("rooms").orderByChild("owner").equalTo(uid).limitToFirst(1).once("value")).val();const rid=rs&&Object.keys(rs)[0];if(rid)return{id:rid,name:rs[rid].name||""}}
+  }
+  return null;
+}
+/* نافذة تأكيد داخل الصفحة (confirm/prompt الأصلية ممكن المتصفح يقفلها فيبان إن الزرار مش شغال) */
+function rbAsk(msg,withInput){return new Promise(res=>{
+  const o=document.createElement("div");o.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:10000;display:flex;align-items:center;justify-content:center;padding:18px";
+  o.innerHTML='<div style="background:#1b1a33;border:1px solid #3d3b6b;border-radius:16px;padding:18px;max-width:380px;width:100%;color:#fff;direction:rtl"><div data-m style="font-weight:800;margin-bottom:12px;line-height:1.7"></div>'+(withInput?'<input id="rb-ask-in" type="text" placeholder="اكتب هنا (اختياري)" style="width:100%;margin-bottom:12px">':'')+'<div style="display:flex;gap:8px"><button class="btn ok" style="flex:1" data-y>تأكيد</button><button class="btn ghost" style="flex:1" data-n>إلغاء</button></div></div>';
+  o.querySelector("[data-m]").textContent=msg;document.body.appendChild(o);
+  const done=v=>{o.remove();res(v)};
+  o.querySelector("[data-y]").onclick=()=>done(withInput?(o.querySelector("#rb-ask-in").value||""):true);
+  o.querySelector("[data-n]").onclick=()=>done(null);
+})}
+async function rbDecide(id,approve,reason){
+  const snap=(await db.ref("roomBgRequests/"+id).once("value")).val();
+  if(!snap||snap.status!=="pending")throw new Error("الطلب اتحسم قبل كده");
+  let rq=null;
+  const tx=await db.ref("roomBgRequests/"+id).transaction(cur=>{
+    if(cur===null)return null;/* أول استدعاء من الكاش — Firebase يعيد بالقيمة الحقيقية */if(cur.status!=="pending"){rq=null;return;}rq=cur;
+    return Object.assign({},cur,{status:approve?"approved":"rejected",decidedBy:auth.currentUser.uid,decidedAt:Date.now(),reason:approve?"":(reason||"")});
+  });
+  if(!tx.committed||!rq)throw new Error("الطلب اتحسم قبل كده");
+  try{
+    if(approve){
+      const image=(await db.ref("roomBgShots/"+id).once("value")).val();
+      if(!image)throw new Error("صورة الطلب مفقودة");
+      await rbLive(rq.roomId,image,rq.days||15,{price:rq.price||0,source:"upload",approvedBy:auth.currentUser.uid});
+    }else{
+      const cap=Math.max(0,Number(rq.price)||0);let main=Math.min(Math.max(0,Number(rq.heldMain)||0),cap);const bonus=Math.min(Math.max(0,Number(rq.heldBonus)||0),cap-main);
+      if(main+bonus>0)await db.ref("economy/wallets/"+rq.uid).transaction(w=>{
+        const o=(w&&typeof w==="object")?w:{balance:Number(w||0)};
+        const n=Object.assign({},o,{balance:Math.max(0,Number(o.balance!=null?o.balance:(o.coins||0))||0)+main,senderBonusBalance:Math.max(0,Number(o.senderBonusBalance||0)||0)+bonus});delete n.coins;return n});
+      db.ref("roomBgShots/"+id).remove().catch(()=>{});
+    }
+    audit({action:approve?"approveRoomBg":"rejectRoomBg",targetUid:rq.uid,note:rq.roomId}).catch(()=>{});
+  }catch(e){
+    await db.ref("roomBgRequests/"+id).update({status:"pending",decidedBy:null,decidedAt:null,reason:null}).catch(()=>{});
+    throw e;
+  }
+}
+$("rb-body").onclick=async e=>{
+  const v=e.target.closest("[data-rb-view]"),ok=e.target.closest("[data-rb-ok]"),no=e.target.closest("[data-rb-no]");
+  try{
+    if(v){const img=(await db.ref("roomBgShots/"+v.dataset.rbView).once("value")).val();if(!img)return toast("مفيش صورة");return rbShow(img)}
+    if(ok){
+      if(!await rbAsk("الموافقة على الصورة؟ هتظهر فوراً لكل اللي في الغرفة."))return;
+      ok.disabled=true;toast("جاري التنفيذ...");
+      const id=ok.dataset.rbOk,rq=(RBG_ADM.requests||[]).find(x=>x.id===id)||{};
+      await rbDecide(id,true);
+      const chk=(await db.ref("roomBackgrounds/"+rq.roomId).once("value")).val();
+      toast(chk&&chk.image?"✅ تمت الموافقة والخلفية اتفعّلت في الغرفة":"⚠️ اتسجلت الموافقة لكن الخلفية ما اتكتبتش — راجع قواعد Firebase");
+      rbLoad();
+    }
+    if(no){
+      const r=await rbAsk("رفض الصورة؟ العملات هترجع للمستخدم.",true);if(r===null)return;
+      no.disabled=true;toast("جاري التنفيذ...");await rbDecide(no.dataset.rbNo,false,r);toast("تم الرفض ورجوع العملات");rbLoad();
+    }
+  }catch(err){toast("❌ تعذر التنفيذ: "+(err.message||err.code));rbLoad()}
+};
+$("rb-set").onclick=async()=>{try{
+  const room=await rbFindRoom($("rb-room").value);if(!room)return toast("مفيش غرفة بالـ ID ده");
+  const image=await rbPickImage("rb-url","rb-file");
+  await rbLive(room.id,image,Number($("rb-days").value)||15,{source:"admin",price:0});
+  audit({action:"setRoomBg",note:room.id}).catch(()=>{});
+  toast("تم تغيير خلفية «"+(room.name||room.id)+"» ✅");$("rb-file").value="";
+}catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}};
+$("rb-clear").onclick=async()=>{try{
+  const room=await rbFindRoom($("rb-room").value);if(!room)return toast("مفيش غرفة بالـ ID ده");if(!await rbAsk("مسح خلفية الغرفة؟"))return;
+  await db.ref("roomBackgrounds/"+room.id).remove();toast("تم مسح الخلفية من «"+(room.name||"الغرفة")+"»");
+}catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}};
+$("rbc-add").onclick=async()=>{try{
+  const image=await rbPickImage("rbc-url","rbc-file");
+  await db.ref("roomBackgroundCatalog").push({name:($("rbc-name").value.trim()||"خلفية جديدة").slice(0,40),price:Math.max(0,Math.floor(Number($("rbc-price").value)||0)),days:Math.max(1,Math.floor(Number($("rbc-days").value)||15)),image,active:true,order:0,createdAt:Date.now()});
+  toast("تمت الإضافة للمعرض ✅");$("rbc-file").value="";$("rbc-url").value="";$("rbc-name").value="";rbLoad();
+}catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}};
+$("rbc-body").onclick=async e=>{
+  const tg=e.target.closest("[data-rbc-tg]"),del=e.target.closest("[data-rbc-del]");
+  try{
+    if(tg){const c=(RBG_ADM.catalog||[]).find(x=>x.id===tg.dataset.rbcTg);await db.ref("roomBackgroundCatalog/"+tg.dataset.rbcTg+"/active").set(!!(c&&c.active===false));rbLoad()}
+    if(del){if(!await rbAsk("حذف الخلفية من المعرض؟"))return;await db.ref("roomBackgroundCatalog/"+del.dataset.rbcDel).remove();rbLoad()}
+  }catch(err){toast("تعذر التنفيذ: "+(err.message||err.code))}
+};
+
+/* ===== 🔔 إشعارات النظام ===== */
+const NF_TPL={
+  welcome:{type:"welcome",title:"أهلاً بيك في REAL VOICE 👋",body:"نورتنا! استمتع بالغرف الصوتية وتعرّف على أصدقاء جدد. لو احتجت أي مساعدة تواصل مع الإدارة."},
+  topup:{type:"topup",title:"تم شحن رصيدك 💰",body:"تم إضافة رصيد إلى حسابك بنجاح. استمتع بالهدايا والمتجر!"},
+  alert:{type:"alert",title:"تنبيه من الإدارة ⚠️",body:"يرجى الالتزام بقوانين التطبيق وعدم نشر محتوى مخالف."}
+};
+function nfResolve(v){v=String(v||"").trim();if(!v)return null;if(P[v])return v;return Object.keys(P).find(u=>String((P[u]||{}).specialId)===v)||null}
+document.querySelector('[data-sec="notif"]').addEventListener("click",e=>{
+  const t=e.target.closest("[data-nf-tpl]");if(!t)return;
+  const tp=NF_TPL[t.dataset.nfTpl],pre=t.dataset.nfPre;if(!tp)return;
+  $(pre+"-t").value=tp.title;$(pre+"-b").value=tp.body;if($(pre==="nf"?"nf-ty":"bc-ty"))$(pre==="nf"?"nf-ty":"bc-ty").value=tp.type;
+});
+$("nf-send").onclick=async()=>{try{
+  const uid=nfResolve($("nf-u").value);if(!uid)return toast("مفيش مستخدم بالـ ID ده");
+  const title=$("nf-t").value.trim(),body=$("nf-b").value.trim();if(!title&&!body)return toast("اكتب عنوان أو نص الرسالة");
+  await db.ref("systemMessages/"+uid).push({type:$("nf-ty").value,title:title.slice(0,80),body:body.slice(0,500),createdAt:Date.now(),by:auth.currentUser.uid});
+  audit({action:"sendSystemMessage",targetUid:uid,note:title}).catch(()=>{});
+  toast("✅ اتبعتت لـ "+((P[uid]||{}).name||uid));$("nf-t").value="";$("nf-b").value="";
+}catch(e){toast("❌ تعذر الإرسال: "+(e.message||e.code))}};
+$("bc-send").onclick=async()=>{try{
+  const title=$("bc-t").value.trim(),body=$("bc-b").value.trim();if(!title&&!body)return toast("اكتب عنوان أو نص الرسالة");
+  if(!await rbAsk("إرسال الرسالة لكل المستخدمين؟"))return;
+  await db.ref("systemBroadcast").push({type:$("bc-ty").value,title:title.slice(0,80),body:body.slice(0,500),createdAt:Date.now(),by:auth.currentUser.uid});
+  audit({action:"sendBroadcast",note:title}).catch(()=>{});
+  toast("✅ اتبعتت للجميع");$("bc-t").value="";$("bc-b").value="";nfLoad();
+}catch(e){toast("❌ تعذر الإرسال: "+(e.message||e.code))}};
+$("wl-save").onclick=async()=>{try{
+  await db.ref("app_settings/welcomeMessage").set({enabled:$("wl-on").checked,title:$("wl-t").value.trim().slice(0,80),body:$("wl-b").value.trim().slice(0,500)});
+  toast("✅ تم حفظ رسالة الترحيب");
+}catch(e){toast("❌ تعذر الحفظ: "+(e.message||e.code))}};
+$("bc-body").onclick=async e=>{const d=e.target.closest("[data-bc-del]");if(!d)return;
+  try{if(!await rbAsk("حذف الرسالة الجماعية؟"))return;await db.ref("systemBroadcast/"+d.dataset.bcDel).remove();nfLoad()}catch(err){toast("❌ "+(err.message||err.code))}};
+async function nfLoad(){
+  try{
+    const [b,w]=await Promise.all([db.ref("systemBroadcast").orderByChild("createdAt").limitToLast(20).once("value"),db.ref("app_settings/welcomeMessage").once("value")]);
+    const bv=b.val()||{};
+    $("bc-body").innerHTML=Object.keys(bv).map(id=>Object.assign({id},bv[id])).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0)).map(m=>'<tr><td><b>'+esc(m.title||"")+'</b><div class="mut">'+esc(m.body||"")+'</div><div class="mut">'+new Date(m.createdAt||0).toLocaleString("ar-EG")+'</div></td><td><button class="btn bad sm" data-bc-del="'+esc(m.id)+'">حذف</button></td></tr>').join("")||'<tr><td colspan="2" class="mut">لا توجد رسائل جماعية</td></tr>';
+    const wv=w.val()||{};$("wl-on").checked=!!wv.enabled;$("wl-t").value=wv.title||"";$("wl-b").value=wv.body||"";
+  }catch(e){toast("تعذر تحميل الإشعارات — راجع قواعد Firebase")}
 }
 const TP_LABEL={pending:"⏳ قيد المراجعة",approved:"✅ تم الشحن",rejected:"❌ مرفوض"};
 function topupRows(){

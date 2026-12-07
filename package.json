@@ -1,25 +1,13 @@
 {
-  "name": "realvoice-server",
+  "name": "real-voice-app",
   "version": "1.0.0",
   "private": true,
-  "description": "REAL VOICE — Railway server + Capacitor Android build",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "engines": { "node": ">=18" },
   "dependencies": {
-    "agora-token": "^2.0.5",
-    "cors": "^2.8.5",
-    "express": "^4.19.2",
-    "firebase-admin": "^12.7.0",
-    "@capacitor/android": "^6.2.0",
-    "@capacitor/app": "^6.0.2",
-    "@capacitor/core": "^6.2.0",
-    "@capacitor-firebase/authentication": "^6.3.1",
-    "firebase": "^10.14.1"
-  },
-  "devDependencies": {
-    "@capacitor/cli": "^6.2.0"
+    "@capacitor-firebase/authentication": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/app": "^6.0.0",
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/core": "^6.0.0",
+    "firebase": "^10.12.0"
   }
 }
