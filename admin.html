@@ -269,6 +269,22 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
       </div>
     </section>
 
+    <section data-sec="agents" class="hidden">
+      <div class="card"><h2>🧑‍💼 وكلاء الشحن</h2>
+        <p class="mut">الوكيل بيستلم رصيد منك وبيبعته للمستخدمين اللي عايزين يشتروا عملات. مايقدرش يبعت أكتر من رصيده، والرصيد مايتضافش غير من هنا.</p>
+        <div class="row"><label class="grow">ID المستخدم (الـ ID الخاص)<input id="ag-user" type="text" inputmode="numeric" /></label>
+          <label class="grow">كمية العملات<input id="ag-amt" type="number" min="1" /></label></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ok" id="ag-on" type="button">➕ تعيين كوكيل</button>
+          <button class="btn ok" id="ag-fund" type="button">💰 إرسال عملات للوكيل</button>
+          <button class="btn bad" id="ag-take" type="button">↩️ سحب عملات من الوكيل</button>
+          <button class="btn bad" id="ag-off" type="button">🚫 إلغاء الوكالة</button>
+        </div>
+      </div>
+      <div class="card"><h3>قائمة الوكلاء</h3>
+        <div class="scroll"><table><thead><tr><th>الوكيل</th><th>ID</th><th>الرصيد 🪙</th><th>استلم</th><th>أرسل</th><th>الحالة</th></tr></thead><tbody id="ag-body"></tbody></table></div>
+      </div>
+    </section>
     <section data-sec="store" class="hidden">
       <div class="card"><h2 style="margin:0">🛍️ إدارة المتجر</h2>
         <p class="mut" style="margin:6px 0 0">كل قسم له لوحة تحكم مستقلة — اللي بتضيفه هنا بيظهر للمستخدمين في «البروفايل ← المتجر»، وبعد الشراء بيروح على «🎒 حقيبتي» والمستخدم هو اللي يفعّله أو يوقّفه.</p>
@@ -414,9 +430,9 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
-function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad()}
+function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
 
 $("login-btn").onclick=async()=>{
@@ -926,6 +942,22 @@ async function callApi(path,body){
   if(!d||!r.ok||!d.ok)throw new Error((d&&d.error)||("HTTP "+r.status));
   return d;
 }
+
+/* ===== 🧑‍💼 وكلاء الشحن ===== */
+async function agLoad(){
+  try{
+    const d=await callApi("/admin/agentList");
+    $("ag-body").innerHTML=(d.agents||[]).map(a=>`<tr><td>${esc(a.name||"—")}</td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.balance)}</td><td>${num(a.totalIn)}</td><td>${num(a.totalOut)}</td><td>${a.active?"✅ مفعّل":"🚫 ملغي"}</td></tr>`).join("")||`<tr><td colspan="6" class="mut">مفيش وكلاء لسه</td></tr>`;
+  }catch(e){toast(e.message||"تعذر تحميل الوكلاء")}
+}
+(function(){
+  const act=async(path,body,msg)=>{try{const d=await callApi(path,body);toast(msg(d));agLoad()}catch(e){toast(e.message||"تعذر التنفيذ")}};
+  const u=()=>$("ag-user").value.trim(),n=()=>Math.floor(Number($("ag-amt").value)||0);
+  $("ag-on").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");act("/admin/agentSet",{user:u(),active:true},()=>"تم تعيينه وكيل ✅")};
+  $("ag-off").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");if(confirm("إلغاء وكالة هذا المستخدم؟ رصيده هيفضل محفوظ."))act("/admin/agentSet",{user:u(),active:false},()=>"تم إلغاء الوكالة")};
+  $("ag-fund").onclick=()=>{if(!u()||n()<1)return toast("اكتب ID وكمية");if(confirm("إرسال "+num(n())+" عملة لرصيد الوكيل؟"))act("/admin/agentFund",{user:u(),amount:n()},d=>"تم ✅ رصيد الوكيل: "+num(d.balance))};
+  $("ag-take").onclick=()=>{if(!u()||n()<1)return toast("اكتب ID وكمية");if(confirm("سحب "+num(n())+" عملة من رصيد الوكيل؟"))act("/admin/agentFund",{user:u(),amount:-n()},d=>"تم ✅ رصيد الوكيل: "+num(d.balance))};
+})();
 
 /* ===== 🌄 خلفيات الغرف: مراجعة + تغيير بالـ ID + معرض (مباشرة على Firebase) ===== */
 let RBG_ADM={requests:[],catalog:[]};

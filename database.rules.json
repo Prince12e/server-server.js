@@ -192,6 +192,9 @@
         },
         "$field": {
           ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('isAdmin').val() === true)"
+        },
+        "isAgent": {
+          ".write": false
         }
       }
     },
@@ -315,6 +318,17 @@
       ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true",
       "$id": {
         ".write": "auth != null && (!data.exists() || root.child('users').child(auth.uid).child('isAdmin').val() === true)"
+      }
+    },
+    "agents": {
+      ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "agentLogs": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid || root.child('users').child(auth.uid).child('isAdmin').val() === true"
       }
     }
   }

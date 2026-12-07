@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-05-room-backgrounds", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-05-room-backgrounds", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -239,6 +239,13 @@ app.post("/sendGift", auth, async (req, res) => {
       if (price >= minP) {
         const [fp, tp] = await Promise.all([db.ref("publicProfiles/" + from).once("value"), db.ref("publicProfiles/" + to).once("value")]);
         const F = fp.val() || {}, T = tp.val() || {};
+        /* تنظيف شرائط الهدايا القديمة (لأن setTimeout مش مضمون على Vercel) */
+        try {
+          const oldSnap = await db.ref("giftBanners").orderByKey().limitToFirst(30).once("value");
+          const cutoff = Date.now() - 60000, rm = [];
+          oldSnap.forEach((c) => { const v = c.val(); if (v && Number(v.t) && Number(v.t) < cutoff) rm.push(c.ref.remove().catch(() => {})); });
+          await Promise.all(rm);
+        } catch (_) {}
         const bref = db.ref("giftBanners").push();
         await bref.set({
           from, to, roomId,
@@ -781,6 +788,126 @@ async function decideTopup(req, res, approve) {
 }
 app.post("/admin/approveTopup", auth, adminOnly, (req, res) => decideTopup(req, res, true));
 app.post("/admin/rejectTopup", auth, adminOnly, (req, res) => decideTopup(req, res, false));
+
+
+/* ===================== وكلاء الشحن =====================
+   agents/{uid} = { active, balance, totalIn, totalOut, createdAt }  (يكتبها السيرفر فقط)
+   الأدمن بيدّي الوكيل رصيد وكيل، والوكيل مايقدرش يبعت لأي مستخدم أكتر من رصيده. */
+const AGENT_MAX = 1e12;
+async function findUserByAny(input) {
+  input = String(input == null ? "" : input).trim(); if (!input) return null;
+  const k = cleanKey(input);
+  if (k.length >= 20) { const u = (await db.ref("users/" + k).once("value")).val(); if (u) return { uid: k }; }
+  for (const v of [input, Number(input)]) {
+    if (v === "" || (typeof v === "number" && !Number.isFinite(v))) continue;
+    const us = (await db.ref("users").orderByChild("specialId").equalTo(v).limitToFirst(1).once("value")).val();
+    const uid = us && Object.keys(us)[0]; if (uid) return { uid };
+  }
+  return null;
+}
+async function userBrief(uid) {
+  const p = (await db.ref("publicProfiles/" + uid).once("value")).val() || {};
+  return { uid, name: String(p.name || ""), specialId: String(p.specialId || ""), photo: String(p.photo || "") };
+}
+const amountOf = (v) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 && n <= AGENT_MAX ? n : 0; };
+
+app.post("/admin/agentSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const active = !(req.body && req.body.active === false);
+    await db.ref("agents/" + u.uid).transaction((a) => Object.assign({ balance: 0, totalIn: 0, totalOut: 0, createdAt: Date.now() }, a || {}, { active }));
+    await db.ref("users/" + u.uid + "/isAgent").set(active);
+    audit({ action: active ? "agentOn" : "agentOff", adminUid: req.uid, targetUid: u.uid });
+    res.json({ ok: true, uid: u.uid, active });
+  } catch (e) { console.error("[agentSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+/* amount موجب = إضافة رصيد للوكيل، سالب = سحب رصيد منه */
+app.post("/admin/agentFund", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const raw = Math.floor(Number(req.body && req.body.amount));
+    const n = amountOf(Math.abs(raw)); if (!n) return res.status(400).json({ ok: false, error: "اكتب كمية صحيحة" });
+    const add = raw > 0; let enough = true, isAgent = true;
+    const r = await db.ref("agents/" + u.uid).transaction((a) => {
+      enough = true; isAgent = true;
+      if (a === null) return null;
+      if (!a.active) { isAgent = false; return; }
+      const bal = Math.max(0, Number(a.balance) || 0);
+      if (!add && bal < n) { enough = false; return; }
+      return Object.assign({}, a, { balance: add ? bal + n : bal - n, totalIn: (Number(a.totalIn) || 0) + (add ? n : 0) });
+    });
+    if (!isAgent || !r.snapshot.exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مش وكيل شحن مفعّل" });
+    if (!enough) return res.status(400).json({ ok: false, error: "رصيد الوكيل أقل من الكمية" });
+    if (!r.committed) return res.status(409).json({ ok: false, error: "حاول تاني" });
+    db.ref("agentLogs/" + u.uid).push({ type: add ? "fund" : "take", amount: n, by: req.uid, t: Date.now() }).catch(() => {});
+    audit({ action: add ? "agentFund" : "agentTake", adminUid: req.uid, targetUid: u.uid, delta: add ? n : -n });
+    res.json({ ok: true, balance: Number(r.snapshot.val().balance) || 0 });
+  } catch (e) { console.error("[agentFund]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+app.post("/admin/agentList", auth, adminOnly, async (_req, res) => {
+  try {
+    const all = (await db.ref("agents").once("value")).val() || {};
+    const list = await Promise.all(Object.keys(all).map(async (uid) => Object.assign({}, await userBrief(uid), {
+      active: !!all[uid].active, balance: Number(all[uid].balance) || 0, totalIn: Number(all[uid].totalIn) || 0, totalOut: Number(all[uid].totalOut) || 0 })));
+    res.json({ ok: true, agents: list });
+  } catch (e) { console.error("[agentList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/agent/me", auth, async (req, res) => {
+  try {
+    const a = (await db.ref("agents/" + req.uid).once("value")).val();
+    if (!a || !a.active) return res.status(403).json({ ok: false, error: "حسابك مش وكيل شحن" });
+    const lg = (await db.ref("agentLogs/" + req.uid).orderByChild("t").limitToLast(30).once("value")).val() || {};
+    res.json({ ok: true, balance: Number(a.balance) || 0, totalIn: Number(a.totalIn) || 0, totalOut: Number(a.totalOut) || 0,
+      logs: Object.values(lg).sort((x, y) => y.t - x.t) });
+  } catch (e) { console.error("[agentMe]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+/* تحقق من ID المستلم قبل الإرسال (يرجّع الاسم) */
+app.post("/agent/lookup", auth, async (req, res) => {
+  try {
+    const a = (await db.ref("agents/" + req.uid).once("value")).val();
+    if (!a || !a.active) return res.status(403).json({ ok: false, error: "حسابك مش وكيل شحن" });
+    const u = await findUserByAny(req.body && req.body.to);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    res.json({ ok: true, user: await userBrief(u.uid) });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر البحث" }); }
+});
+app.post("/agent/send", auth, async (req, res) => {
+  let deducted = 0;
+  try {
+    const n = amountOf(req.body && req.body.amount);
+    if (!n) return res.status(400).json({ ok: false, error: "اكتب كمية صحيحة" });
+    const u = await findUserByAny(req.body && req.body.to);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if (u.uid === req.uid) return res.status(400).json({ ok: false, error: "مينفعش تبعت لنفسك" });
+    let state = "ok";
+    const r = await db.ref("agents/" + req.uid).transaction((a) => {
+      state = "ok";
+      if (a === null) return null;
+      if (!a.active) { state = "off"; return; }
+      const bal = Math.max(0, Number(a.balance) || 0);
+      if (bal < n) { state = "low"; return; }
+      return Object.assign({}, a, { balance: bal - n, totalOut: (Number(a.totalOut) || 0) + n });
+    });
+    if (state === "off" || !r.snapshot.exists()) return res.status(403).json({ ok: false, error: "حسابك مش وكيل شحن" });
+    if (state === "low") return res.status(400).json({ ok: false, error: "رصيد الوكالة مش كفاية — اطلب شحن من الإدارة" });
+    if (!r.committed) return res.status(409).json({ ok: false, error: "حاول تاني" });
+    deducted = n;
+    try {
+      await db.ref("economy/wallets/" + u.uid).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + n }));
+    } catch (e) {
+      await db.ref("agents/" + req.uid).transaction((a) => a ? Object.assign({}, a, { balance: (Number(a.balance) || 0) + n, totalOut: Math.max(0, (Number(a.totalOut) || 0) - n) }) : a).catch(() => {});
+      deducted = 0; throw e;
+    }
+    const to = await userBrief(u.uid), t = Date.now();
+    db.ref("agentLogs/" + req.uid).push({ type: "send", amount: n, to: u.uid, toName: to.name, toSid: to.specialId, t }).catch(() => {});
+    db.ref("economy/transactions").push({ type: "agent_transfer", from: req.uid, to: u.uid, amount: n, t }).catch(() => {});
+    db.ref("systemMessages/" + u.uid).push({ type: "topup", title: "تم شحن رصيدك 💰", body: "وصلك " + n + " عملة من وكيل الشحن.", createdAt: t }).catch(() => {});
+    audit({ action: "agentSend", adminUid: req.uid, targetUid: u.uid, delta: n, note: "agent transfer" });
+    res.json({ ok: true, balance: Number(r.snapshot.val().balance) || 0, to });
+  } catch (e) { console.error("[agentSend]", e, deducted ? "(اترد الرصيد)" : ""); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
+});
 
 /* أي مسار غير موجود يرجّع JSON بدل صفحة HTML */
 app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));

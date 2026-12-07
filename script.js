@@ -728,6 +728,54 @@
     if (!res.ok || !data.token || !data.appId) throw new Error(data.error || "\u0641\u0634\u0644 \u062c\u0644\u0628 \u062a\u0635\u0631\u064a\u062d \u0627\u0644\u0635\u0648\u062a \u0645\u0646 \u0627\u0644\u062e\u0627\u062f\u0645");
     return data;
   }
+
+  /* ===== 💼 لوحة وكيل الشحن: بيبعت عملات من رصيد الوكالة لأي مستخدم بالـ ID ===== */
+  async function openAgentPanel() {
+    var old = $("agent-sheet"); if (old) old.remove();
+    var o = document.createElement("div"); o.id = "agent-sheet";
+    o.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center";
+    o.innerHTML = '<div style="width:100%;max-width:480px;max-height:90vh;overflow:auto;background:#1a1a24;color:#fff;border-radius:20px 20px 0 0;padding:18px;direction:rtl;font-family:inherit">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">💼 وكيل الشحن</b><button id="ag-x" type="button" style="background:none;border:0;color:#fff;font-size:22px">✕</button></div>' +
+      '<div style="margin:12px 0;padding:14px;border-radius:14px;background:linear-gradient(135deg,#3b2a6b,#6b3fa0);text-align:center"><div style="opacity:.8;font-size:13px">رصيد الوكالة</div><div id="ag-bal" style="font-size:28px;font-weight:800">...</div></div>' +
+      '<input id="ag-to" inputmode="numeric" placeholder="ID المستخدم" style="width:100%;padding:12px;border-radius:12px;border:1px solid #444;background:#111;color:#fff;margin-bottom:8px;box-sizing:border-box">' +
+      '<div id="ag-who" style="min-height:20px;font-size:13px;opacity:.85;margin-bottom:8px"></div>' +
+      '<input id="ag-n" type="number" inputmode="numeric" placeholder="كمية العملات" style="width:100%;padding:12px;border-radius:12px;border:1px solid #444;background:#111;color:#fff;margin-bottom:10px;box-sizing:border-box">' +
+      '<button id="ag-go" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:16px">إرسال العملات</button>' +
+      '<div style="margin-top:14px;font-weight:700">آخر العمليات</div><div id="ag-log" style="font-size:13px;opacity:.9"></div></div>';
+    document.body.appendChild(o);
+    var close = function () { o.remove(); };
+    o.onclick = function (e) { if (e.target === o) close(); };
+    $("ag-x").onclick = close;
+    function fillLog(d) {
+      $("ag-bal").textContent = fmtCoins(d.balance) + " 🪙";
+      $("ag-log").innerHTML = (d.logs || []).filter(function (l) { return l.type === "send"; }).map(function (l) {
+        return '<div style="padding:7px 0;border-bottom:1px solid #333">' + esc(l.toName || l.toSid || "") + ' (' + esc(l.toSid || "") + ') — <b>' + fmtCoins(l.amount) + '</b> 🪙 <span style="opacity:.6">' + new Date(l.t).toLocaleString("ar-EG") + '</span></div>';
+      }).join("") || '<div style="opacity:.6;padding:6px 0">مفيش عمليات لسه</div>';
+    }
+    var me = await callEconomyApi("agent/me", {});
+    if (!me.ok) { toast(me.error || "تعذر تحميل لوحة الوكيل"); close(); return; }
+    fillLog(me);
+    var tmr = null;
+    $("ag-to").oninput = function () {
+      clearTimeout(tmr); $("ag-who").textContent = "";
+      var v = this.value.trim(); if (v.length < 5) return;
+      tmr = setTimeout(async function () {
+        var r = await callEconomyApi("agent/lookup", { to: v });
+        $("ag-who").textContent = r.ok ? ("✅ " + (r.user.name || "مستخدم") + " — " + r.user.specialId) : ("❌ " + (r.error || "مش لاقيه"));
+      }, 400);
+    };
+    $("ag-go").onclick = async function () {
+      var to = $("ag-to").value.trim(), n = Math.floor(Number($("ag-n").value) || 0);
+      if (!to || n < 1) { toast("اكتب ID وكمية صحيحة"); return; }
+      if (!global.confirm("إرسال " + fmtCoins(n) + " عملة إلى " + ($("ag-who").textContent || to) + " ؟")) return;
+      var btn = this; btn.disabled = true;
+      var r = await callEconomyApi("agent/send", { to: to, amount: n });
+      btn.disabled = false;
+      if (!r.ok) { toast(r.error || "تعذر الإرسال"); return; }
+      toast("تم الإرسال ✅"); $("ag-n").value = "";
+      var m2 = await callEconomyApi("agent/me", {}); if (m2.ok) fillLog(m2);
+    };
+  }
   async function stopLocalMic() {
     stopLocalVoiceMeter();
     if (voice.localTrack) {
@@ -1604,6 +1652,7 @@
       if (typeof priv.charm === "number") S.me.charm = Math.max(Number(S.me.charm || 0), priv.charm);
       if (typeof priv.xp === "number") S.me.xp = Math.max(Number(S.me.xp || 0), priv.xp);
       if (typeof priv.isAdmin === "boolean") S.me.isAdmin = priv.isAdmin;
+      S.me.isAgent = priv.isAgent === true;
       if (typeof priv.verified === "boolean") S.me.verified = priv.verified;
       if (typeof priv.specialId === "string" && /^\d{7}$/.test(priv.specialId.trim()) && Number(priv.specialId.trim()) >= CONFIG.initialSpecialIdNumber) {
         S.me.specialId = priv.specialId.trim();
@@ -3203,6 +3252,7 @@
     renderProfileHero(u);
     $("pf-blocked-count").textContent = (S.blocked || []).length;
     $("pf-admin-btn").classList.toggle("hidden", !u.isAdmin);
+    $("pf-agent-btn").classList.toggle("hidden", !(u.isAgent || (u.id === S.me.id && S.me.isAgent)));
     $("pf-verified-badge").classList.toggle("hidden", !u.verified);
     var stt = S.settings || {};
     if ($("ps-notif")) { $("ps-notif").checked = stt.notif !== false; $("ps-sound").checked = stt.sound !== false; $("ps-hide").checked = !!stt.hideFromSearch; }
@@ -3579,6 +3629,7 @@
     on("floating-room-orb", function (e) { if (e.target.id !== "floating-orb-leave") openRoom(UI.floatingRoomId); });
     on("floating-orb-leave", function (e) { e.stopPropagation(); leaveRoom(true); });
     on("pf-admin-btn", function () { location.href = "admin.html"; });
+    on("pf-agent-btn", function () { openAgentPanel(); });
     on("fab-create", function () { createRoomSheet(); });
     on("home-create-btn", function () { createRoomSheet(); });
     wireRoomExtras(); wireExtras();
