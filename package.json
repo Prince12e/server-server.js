@@ -1,13 +1,14 @@
 {
-  "name": "real-voice-app",
+  "name": "real-voice-server",
   "version": "1.0.0",
   "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
   "dependencies": {
-    "@capacitor-firebase/authentication": "^6.0.0",
-    "@capacitor/android": "^6.0.0",
-    "@capacitor/app": "^6.0.0",
-    "@capacitor/cli": "^6.0.0",
-    "@capacitor/core": "^6.0.0",
-    "firebase": "^10.12.0"
+    "agora-token": "^2.0.4",
+    "cors": "^2.8.5",
+    "express": "^4.19.2",
+    "firebase-admin": "^12.1.0"
   }
 }

@@ -1,343 +1,775 @@
-/* REAL VOICE — Railway server (Express + Firebase Admin + Agora)
- * Endpoints: /rtc-token  /initWallet /gifts /sendGift /luckySend /buyEntrance /buyFrame
- *            /convertDiamonds /dailyCheckinStatus /dailyCheckin /topupRequest
- *            /admin/approveTopup /admin/rejectTopup
- * ENV: FIREBASE_SERVICE_ACCOUNT (JSON كامل), AGORA_APP_ID, AGORA_APP_CERTIFICATE,
- *      FIREBASE_DATABASE_URL (اختياري), PORT (Railway بيحطه تلقائي)
- */
-"use strict";
+/* REAL VOICE server — endpoints: GET /  |  POST /rtc-token  |  POST /initWallet  |  POST /sendGift */
 const express = require("express");
 const cors = require("cors");
 const admin = require("firebase-admin");
 const { RtcTokenBuilder, RtcRole } = require("agora-token");
 
-/* ---------- Firebase Admin ---------- */
-let svc;
-try { svc = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || ""); }
-catch (e) { console.error("❌ FIREBASE_SERVICE_ACCOUNT مش موجود أو مش JSON صحيح"); process.exit(1); }
-if (svc.private_key) svc.private_key = svc.private_key.replace(/\\n/g, "\n");
-admin.initializeApp({
-  credential: admin.credential.cert(svc),
-  databaseURL: process.env.FIREBASE_DATABASE_URL || "https://real-voice-aec71-default-rtdb.firebaseio.com"
-});
+const need = (k) => { if (!process.env[k]) console.error("[env] المتغير ناقص: " + k); return process.env[k]; };
+
+/* الطريقة الأسهل: متغير واحد FIREBASE_SERVICE_ACCOUNT يحتوي محتوى ملف الـ JSON كاملاً.
+   أو الطريقة القديمة: FIREBASE_PROJECT_ID + FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY */
+function loadCredential() {
+  let raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (raw) {
+    raw = String(raw).trim();
+    /* لو اتلصق بين علامات تنصيص زيادة */
+    if (raw.length > 1 && (raw[0] === "'" || raw[0] === '"') && raw[raw.length-1] === raw[0] && raw[1] === "{") raw = raw.slice(1, -1);
+    /* لو اتلصق Base64 */
+    if (raw[0] !== "{") { try { raw = Buffer.from(raw, "base64").toString("utf8"); } catch (e) {} }
+    let sa = null;
+    try { sa = JSON.parse(raw); }
+    catch (e1) {
+      /* محاولة ثانية: أسطر حقيقية داخل private_key بتكسر JSON */
+      try { sa = JSON.parse(raw.replace(/\r?\n/g, "\\n")); } catch (e2) { console.error("[env] FIREBASE_SERVICE_ACCOUNT ليس JSON صالحاً:", e1.message); }
+    }
+    if (sa) {
+      const c = {
+        projectId: sa.project_id || sa.projectId || process.env.FIREBASE_PROJECT_ID,
+        clientEmail: sa.client_email || sa.clientEmail,
+        privateKey: String(sa.private_key || sa.privateKey || "").replace(/\\n/g, "\n"),
+      };
+      if (!c.clientEmail || !c.privateKey) console.error("[env] FIREBASE_SERVICE_ACCOUNT ناقص client_email أو private_key — الصق ملف الـ JSON كاملاً");
+      return c;
+    }
+  }
+  return {
+    projectId: need("FIREBASE_PROJECT_ID"),
+    clientEmail: need("FIREBASE_CLIENT_EMAIL"),
+    privateKey: (need("FIREBASE_PRIVATE_KEY") || "").replace(/\\n/g, "\n"),
+  };
+}
+try {
+  admin.initializeApp({
+    credential: admin.credential.cert(loadCredential()),
+    databaseURL: process.env.FIREBASE_DATABASE_URL || "https://real-voice-aec71-default-rtdb.firebaseio.com",
+  });
+} catch (e) {
+  console.error("[firebase] فشل التهيئة — راجع متغيرات Railway:", e.message);
+  process.exit(1);
+}
 const db = admin.database();
-const now = () => Date.now();
+const INITIAL_COINS = Math.max(0, Number(process.env.INITIAL_COINS || 0));
 
 const app = express();
 app.use(cors({ origin: true, methods: ["GET", "POST", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization"] }));
-app.use(express.json({ limit: "3mb" }));
+app.use(express.json({ limit: "900kb" })); /* سكرين التحويل مضغوط من التطبيق */
+
+/* ---------- auth ---------- */
+async function auth(req, res, next) {
+  try {
+    const h = String(req.headers.authorization || "");
+    const t = h.startsWith("Bearer ") ? h.slice(7) : "";
+    if (!t) return res.status(401).json({ ok: false, error: "غير مصرح — سجل الدخول أولاً" });
+    req.uid = (await admin.auth().verifyIdToken(t)).uid;
+    next();
+  } catch (e) { res.status(401).json({ ok: false, error: "جلسة غير صالحة — أعد تسجيل الدخول" }); }
+}
 
 /* ---------- helpers ---------- */
-class ApiError extends Error { constructor(msg, code, status) { super(msg); this.code = code; this.status = status || 400; } }
-const wrap = (fn) => async (req, res) => {
-  try { res.json(Object.assign({ ok: true }, await fn(req, req.uid)) ); }
-  catch (e) {
-    if (e instanceof ApiError) return res.status(e.status).json({ ok: false, code: e.code, error: e.message });
-    console.error("[error]", req.path, e && e.stack || e);
-    const detail = process.env.HIDE_ERRORS === "1" ? "" : " — " + String(e && e.message || e).slice(0, 160);
-    res.status(500).json({ ok: false, code: "SERVER", error: "خطأ في السيرفر" + detail });
-  }
-};
-async function auth(req, res, next) {
-  const h = req.headers.authorization || "";
-  const t = h.startsWith("Bearer ") ? h.slice(7) : "";
-  if (!t) return res.status(401).json({ ok: false, code: "AUTH", error: "غير مسجّل دخول" });
-  try { req.uid = (await admin.auth().verifyIdToken(t)).uid; next(); }
-  catch (e) { res.status(401).json({ ok: false, code: "AUTH", error: "جلسة منتهية — سجّل دخول من جديد" }); }
-}
-async function requireAdmin(uid) {
-  const v = (await db.ref("users/" + uid + "/isAdmin").once("value")).val();
-  if (v !== true) throw new ApiError("مش مسموح — الحساب ده مش أدمن", "FORBIDDEN", 403);
-}
-const num = (v, d) => { v = Number(v); return Number.isFinite(v) ? v : (d || 0); };
-const val = async (p) => (await db.ref(p).once("value")).val();
-function normWallet(w) {
-  if (typeof w === "number" || typeof w === "string") w = { balance: num(w) }; /* محافظ قديمة كانت رقم بس */
-  w = (w && typeof w === "object") ? w : {};
-  return Object.assign({}, w, {
-    balance: Math.max(0, num(w.balance != null ? w.balance : w.coins)),
-    senderBonusBalance: Math.max(0, num(w.senderBonusBalance)),
-    recipientRewardBalance: Math.max(0, num(w.recipientRewardBalance)),
-    diamonds: Math.max(0, num(w.diamonds))
+function readWallet(w) {
+  const o = (w && typeof w === "object") ? w : { balance: Number(w || 0) };
+  return Object.assign({}, o, {
+    balance: Math.max(0, Number(o.balance != null ? o.balance : (o.coins || 0)) || 0),
+    senderBonusBalance: Math.max(0, Number(o.senderBonusBalance || 0) || 0),
+    recipientRewardBalance: Math.max(0, Number(o.recipientRewardBalance || 0) || 0),
+    diamonds: Math.max(0, Number(o.diamonds || 0) || 0),
   });
 }
-/* معاملة آمنة على المحفظة. fn(w) بتعدّل w وترجع w، أو ترمي ApiError */
-async function walletTx(uid, fn) {
-  let err = null;
-  const r = await db.ref("economy/wallets/" + uid).transaction((cur) => {
-    err = null;
-    const isNull = cur === null;
-    const w = normWallet(cur);
-    try { return fn(w) || w; }
-    catch (e) { err = e; return isNull ? w : undefined; }
-  });
-  if (err) throw err;
-  if (!r.committed) throw new ApiError("تعذر تنفيذ العملية، حاول تاني", "TX");
-  return normWallet(r.snapshot.val());
+/* يرجّع نسخة محفظة جديدة بعد تعديل حقول معينة (ويشيل حقل coins القديم) */
+function patchWallet(w, patch) {
+  const o = Object.assign({}, (w && typeof w === "object") ? w : {}, readWallet(w), patch);
+  delete o.coins;
+  return o;
 }
-async function audit(o) { try { await db.ref("adminAuditLogs").push(Object.assign({ createdAt: now() }, o)); } catch (e) { /* */ } }
-/* يوم القاهرة YYYY-MM-DD */
-const dayKey = (t) => new Date(t || now()).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" });
+const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
-/* ---------- health ---------- */
-app.get("/", (q, r) => r.json({ ok: true, name: "realvoice-server", time: now() }));
-app.get("/health", (q, r) => r.json({ ok: true }));
+/* ---------- إعدادات من app_settings (تتعدل من لوحة التحكم) ---------- */
+async function getSetting(key, def) {
+  try { const v = (await db.ref("app_settings/" + key).once("value")).val(); return v == null ? def : v; } catch (e) { return def; }
+}
+const DEFAULT_PACKAGES = [
+  { id: "p50", coins: 50000, price: 50 }, { id: "p100", coins: 100000, price: 100 },
+  { id: "p250", coins: 250000, price: 250 }, { id: "p500", coins: 500000, price: 500 },
+  { id: "p1000", coins: 1000000, price: 1000 }, { id: "p2500", coins: 2500000, price: 2500 },
+];
+async function getPackages() {
+  const v = await getSetting("topupPackages", null);
+  const arr = Array.isArray(v) ? v : (v && typeof v === "object" ? Object.values(v) : []);
+  const list = arr.filter((p) => p && Number(p.coins) > 0 && Number(p.price) > 0)
+    .map((p, i) => ({ id: String(p.id || ("p" + i)), coins: Math.floor(Number(p.coins)), price: Number(p.price) }));
+  return list.length ? list : DEFAULT_PACKAGES;
+}
+
+/* ---------- خصم/رد رصيد (الرصيد أولاً ثم رصيد المكافآت) ---------- */
+async function spend(uid, price) {
+  let enough = true, usedMain = 0, usedBonus = 0;
+  const r = await db.ref("economy/wallets/" + uid).transaction((w) => {
+    enough = true; usedMain = 0; usedBonus = 0;
+    if (w === null) return null; /* أول استدعاء من الكاش — Firebase هيعيد بالقيمة الحقيقية */
+    const cur = readWallet(w);
+    if (cur.balance + cur.senderBonusBalance < price) { enough = false; return; }
+    usedMain = Math.min(cur.balance, price); usedBonus = price - usedMain;
+    return patchWallet(w, { balance: cur.balance - usedMain, senderBonusBalance: cur.senderBonusBalance - usedBonus });
+  });
+  if (!r.committed || !enough || !r.snapshot.exists()) return { ok: false };
+  return { ok: true, main: usedMain, bonus: usedBonus, wallet: readWallet(r.snapshot.val()) };
+}
+async function refund(uid, parts) {
+  await db.ref("economy/wallets/" + uid).transaction((w) => {
+    const cur = readWallet(w);
+    return patchWallet(w, { balance: cur.balance + parts.main, senderBonusBalance: cur.senderBonusBalance + parts.bonus });
+  });
+}
+function adminOnly(req, res, next) {
+  db.ref("users/" + req.uid + "/isAdmin").once("value").then((s) => {
+    if (s.val() === true) return next();
+    res.status(403).json({ ok: false, error: "للأدمن فقط" });
+  }).catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
+}
+const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
+
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-05-room-backgrounds", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup"] }));
 
 /* ---------- Agora token ---------- */
-async function rtcToken(req, res) {
+function buildRtc(req, res, body, forceAudience) {
   try {
     const appId = process.env.AGORA_APP_ID, cert = process.env.AGORA_APP_CERTIFICATE;
-    if (!appId || !cert) return res.status(500).json({ ok: false, error: "AGORA_APP_ID / AGORA_APP_CERTIFICATE مش متضبطين على Railway" });
-    const src = Object.assign({}, req.query, req.body || {});
-    const channelName = String(src.channelName || "").slice(0, 64);
-    const uid = Math.floor(num(src.uid));
-    if (!channelName || !(uid > 0)) return res.status(400).json({ ok: false, error: "channelName و uid مطلوبين" });
-    const role = String(src.role || "publisher") === "audience" ? RtcRole.SUBSCRIBER : RtcRole.PUBLISHER;
-    const ttl = 6 * 3600, exp = Math.floor(now() / 1000) + ttl;
+    if (!appId || !cert) { console.error("[rtc-token] AGORA_APP_ID / AGORA_APP_CERTIFICATE ناقصين في Railway"); return res.status(500).json({ ok: false, error: "إعدادات Agora ناقصة في السيرفر" }); }
+    const channelName = String((body && body.channelName) || "").trim();
+    const uid = Number((body && body.uid) || 0) >>> 0;
+    if (!channelName) return res.status(400).json({ ok: false, error: "channelName مطلوب" });
+    const role = (forceAudience || (body && body.role) === "audience") ? RtcRole.SUBSCRIBER : RtcRole.PUBLISHER;
+    const ttl = 6 * 3600, exp = Math.floor(Date.now() / 1000) + ttl;
     const token = RtcTokenBuilder.buildTokenWithUid(appId, cert, channelName, uid, role, exp, exp);
-    res.json({ ok: true, token, appId, uid, channelName, expiresIn: ttl });
-  } catch (e) { console.error(e); res.status(500).json({ ok: false, error: "فشل إنشاء التوكن" }); }
+    return res.json({ ok: true, token, appId, uid, channelName, expiresIn: ttl });
+  } catch (e) { console.error("[rtc-token]", e); return res.status(500).json({ ok: false, error: "فشل إنشاء تصريح الصوت" }); }
 }
-app.get("/rtc-token", auth, rtcToken);
-app.post("/rtc-token", auth, rtcToken);
-
-/* ---------- wallet ---------- */
-app.post("/initWallet", auth, wrap(async (req, uid) => {
-  const w = await walletTx(uid, (w) => w);
-  return { balance: w.balance, diamonds: w.diamonds, senderBonusBalance: w.senderBonusBalance };
-}));
-
-app.post("/gifts", auth, wrap(async () => ({ gifts: (await val("gifts")) || {} })));
-
-/* ---------- send gift (عادية) ---------- */
-async function loadGift(giftId) {
-  const g = await val("gifts/" + String(giftId).replace(/[.#$\[\]\/]/g, ""));
-  if (!g || g.active === false) throw new ApiError("الهدية غير متاحة", "GIFT");
-  return g;
-}
-async function diamondShare(g, price, qty) {
-  const st = (await val("app_settings")) || {};
-  let pct = g.recvPct != null ? num(g.recvPct, 100) : (st.diamondPct != null ? num(st.diamondPct, 100) : 100);
-  pct = Math.min(100, Math.max(0, pct));
-  return Math.floor(price * qty * pct / 100);
-}
-app.post("/sendGift", auth, wrap(async (req, uid) => {
-  const { roomId, toUid, giftId } = req.body || {};
-  if (!roomId || !toUid || !giftId) throw new ApiError("بيانات ناقصة");
-  const g = await loadGift(giftId);
-  const price = Math.max(0, Math.floor(num(g.price != null ? g.price : g.p)));
-  if (g.type === "lucky" || (g.luck && g.luck.enabled)) { if (String(toUid) !== uid) throw new ApiError("هدايا الحظ بتتبعت من /luckySend", "LUCKY"); }
-  if (!(await val("rooms/" + String(roomId).replace(/[.#$\[\]\/]/g, "")))) throw new ApiError("الغرفة غير متاحة", "ROOM");
-  const gain = await diamondShare(g, price, 1);
-  const w = await walletTx(uid, (w) => {
-    if (w.senderBonusBalance + w.balance < price) throw new ApiError("رصيدك غير كافٍ", "INSUFFICIENT");
-    const fromBonus = Math.min(w.senderBonusBalance, price);
-    w.senderBonusBalance -= fromBonus; w.balance -= (price - fromBonus);
-    if (String(toUid) === uid) w.diamonds += gain;
-    return w;
-  });
-  if (String(toUid) !== uid && gain > 0) {
-    try { await walletTx(String(toUid), (r) => { r.diamonds += gain; return r; }); }
-    catch (e) { await walletTx(uid, (s) => { s.balance += price; return s; }); throw e; }
-  }
-  await db.ref("giftLog").push({ from: uid, to: String(toUid), roomId: String(roomId), giftId: String(giftId), price, diamonds: gain, t: now() }).catch(() => {});
-  return { balance: w.balance, senderBonusBalance: w.senderBonusBalance, diamonds: gain };
-}));
-
-/* ---------- lucky gifts (بديل Cloud Function luckySend) ---------- */
-app.post("/luckySend", auth, wrap(async (req, uid) => {
-  const { txId, roomId, toUid, giftId } = req.body || {};
-  const qty = Math.min(100, Math.max(1, Math.floor(num((req.body || {}).qty, 1))));
-  if (!txId || !roomId || !toUid || !giftId) throw new ApiError("بيانات ناقصة");
-  const ls = (await val("luckySettings")) || {};
-  const st = (await val("app_settings")) || {};
-  if (!(ls.enabled === true || st.luckyGiftsEnabled === true)) throw new ApiError("نظام هدايا الحظ متوقف مؤقتاً", "FEATURE_DISABLED");
-  const g = await loadGift(giftId);
-  const luck = g.luck || {};
-  if (!luck.enabled || !Array.isArray(luck.odds) || !luck.odds.length) throw new ApiError("دي مش هدية حظ", "GIFT");
-  if (String(toUid) === uid) throw new ApiError("مينفعش ترسل هدية حظ لنفسك", "RECIPIENT");
-  if (!(await val("rooms/" + String(roomId).replace(/[.#$\[\]\/]/g, "")))) throw new ApiError("المستلم غير متواجد داخل الغرفة", "RECIPIENT");
-  const key = String(txId).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 80);
-  if (!key) throw new ApiError("txId غير صالح");
-  const txRef = db.ref("luckyTx/" + uid + "/" + key);
-  const claim = await txRef.transaction((c) => (c ? undefined : { status: "pending", t: now() }));
-  if (!claim.committed) {
-    const ex = (await txRef.once("value")).val() || {};
-    if (ex.status === "done" && ex.result) return ex.result;
-    throw new ApiError("العملية قيد المعالجة", "PENDING");
-  }
+/* GET: للضيوف أو لو فشل الـ POST — بدون تسجيل دخول يُعطى دور مستمع فقط */
+app.get("/rtc-token", async (req, res) => {
+  let isUser = false;
   try {
-    const price = Math.max(0, Math.floor(num(g.price != null ? g.price : g.p)));
-    const cost = price * qty;
-    const gain = await diamondShare(Object.assign({}, g, { recvPct: 100 }), price, qty);
-    /* السحب */
-    let w = await walletTx(uid, (w) => {
-      if (w.senderBonusBalance + w.balance < cost) throw new ApiError("رصيدك غير كافٍ", "INSUFFICIENT");
-      const fromBonus = Math.min(w.senderBonusBalance, cost);
-      w.senderBonusBalance -= fromBonus; w.balance -= (cost - fromBonus);
-      return w;
+    const h = String(req.headers.authorization || ""); const t = h.startsWith("Bearer ") ? h.slice(7) : "";
+    if (t) { await admin.auth().verifyIdToken(t); isUser = true; }
+  } catch (e) { /* ضيف */ }
+  buildRtc(req, res, req.query, !isUser);
+});
+app.post("/rtc-token", auth, (req, res) => buildRtc(req, res, req.body, false));
+/* ---------- wallet init ---------- */
+/* قائمة الهدايا لكل المستخدمين (يقرأها السيرفر بصلاحيات الأدمن فلا تعتمد على قواعد القراءة) */
+app.post("/gifts", auth, async (_req, res) => {
+  try { res.json({ ok: true, gifts: (await db.ref("gifts").once("value")).val() || {} }); }
+  catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الهدايا" }); }
+});
+
+app.post("/initWallet", auth, async (req, res) => {
+  try {
+    const ref = db.ref("economy/wallets/" + req.uid);
+    const r = await ref.transaction((w) => (w == null ? { balance: INITIAL_COINS, senderBonusBalance: 0, recipientRewardBalance: 0, diamonds: 0 } : w));
+    const w = readWallet(r.snapshot.val());
+    res.json({ ok: true, balance: w.balance, senderBonusBalance: w.senderBonusBalance, recipientRewardBalance: w.recipientRewardBalance, diamonds: w.diamonds });
+  } catch (e) { console.error("[initWallet]", e); res.status(500).json({ ok: false, error: "تعذر تجهيز المحفظة" }); }
+});
+
+/* ---------- send normal gift ----------
+   - مسموح الإرسال لأي حد (ولنفسك كمان).
+   - المرسل بيتخصم منه السعر كامل.
+   - المستلم بياخد "ماسات" بنسبة diamondPct من السعر (الافتراضي 50%) بدل العملات.
+   - لو أي خطوة فشلت بعد الخصم بنرجّع الفلوس للمرسل. */
+app.post("/sendGift", auth, async (req, res) => {
+  let spent = null, done = false; const from = req.uid;
+  try {
+    const roomId = String((req.body && req.body.roomId) || "");
+    const to = String((req.body && req.body.toUid) || "");
+    const giftId = String((req.body && req.body.giftId) || "");
+    if (!roomId || !to || !giftId) return res.status(400).json({ ok: false, error: "بيانات الهدية ناقصة" });
+
+    const g = (await db.ref("gifts/" + giftId).once("value")).val();
+    if (!g || g.active === false) return res.status(404).json({ ok: false, error: "الهدية غير متاحة" });
+    const price = Math.floor(Number(g.p != null ? g.p : g.price));
+    if (!Number.isFinite(price) || price <= 0) { console.error("[sendGift] سعر غير صالح للهدية " + giftId, g); return res.status(400).json({ ok: false, error: "سعر الهدية غير صالح" }); }
+    const isLuckyG = g.type === "lucky" || !!(g.luck && g.luck.enabled);
+    const gName = String(g.n || g.name || "هدية"), gEmoji = String(g.e || g.emoji || "🎁");
+
+    /* لا تشترط وجود ملف عام منفصل عند الإرسال للنفس؛ قد يكون الحساب
+       مسجلاً ومحفظته مهيأة بينما publicProfiles لم يكتمل إنشاؤه بعد.
+       أما إرسال الهدايا للآخرين فيظل مشروطاً بوجود المستلم كما كان. */
+    if (to !== from) {
+      const toExists = (await db.ref("publicProfiles/" + to).once("value")).exists() || (await db.ref("economy/wallets/" + to).once("value")).exists();
+      if (!toExists) return res.status(404).json({ ok: false, error: "المستلم غير موجود" });
+    }
+
+    spent = await spend(from, price);
+    if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ لإرسال هذه الهدية" });
+
+    const pct = clamp(Number(await getSetting("diamondPct", 50)), 0, 100);
+    const diamonds = Math.floor(price * pct / 100);
+    if (diamonds > 0) await db.ref("economy/wallets/" + to).transaction((w) => patchWallet(w, { diamonds: readWallet(w).diamonds + diamonds }));
+    done = true; /* من هنا الفلوس اتحركت بشكل سليم */
+
+    const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
+    await Promise.allSettled([
+      db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((c) => { const n = (c && typeof c === "object") ? Number(c.count || 0) : Number(c || 0); return n + 1; }),
+      db.ref("users/" + to + "/charm").transaction((c) => (Number(c) || 0) + price),
+      /* نسخة عامة من حائط الهدايا والجاذبية: عشان باقي المستخدمين يشوفوها في ملف المستلم */
+      db.ref("publicProfiles/" + to + "/receivedGifts/" + giftId).transaction((c) => { const n = (c && typeof c === "object") ? Number(c.count || 0) : Number(c || 0); return n + 1; }),
+      db.ref("publicProfiles/" + to + "/charm").transaction((c) => (Number(c) || 0) + price),
+      /* قيمة الثروة للمرسل: 1 كوينز = 1 ثروة (هدايا الحظ كل 10 = 1) */
+      db.ref("users/" + from + "/xp").transaction((c) => (Number(c) || 0) + (isLuckyG ? Math.floor(price / 10) : price)),
+      db.ref("publicProfiles/" + from + "/xp").transaction((c) => (Number(c) || 0) + (isLuckyG ? Math.floor(price / 10) : price)),
+      db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: gName, e: gEmoji, count: 1, price, t: admin.database.ServerValue.TIMESTAMP }),
+      db.ref("economy/transactions").push({ type: "gift", from, to, roomId, giftId, price, diamonds, pct, t: admin.database.ServerValue.TIMESTAMP }),
+    ]);
+    /* شريط الهدية العام: بيظهر فوق في كل الغرف والرئيسية عند كل المستخدمين (لا يؤثر على نجاح الإرسال لو فشل) */
+    try {
+      const minP = Math.max(0, Number(await getSetting("giftBannerMin", 0)) || 0);
+      if (price >= minP) {
+        const [fp, tp] = await Promise.all([db.ref("publicProfiles/" + from).once("value"), db.ref("publicProfiles/" + to).once("value")]);
+        const F = fp.val() || {}, T = tp.val() || {};
+        const bref = db.ref("giftBanners").push();
+        await bref.set({
+          from, to, roomId,
+          fromName: String(F.name || fromName || ""), fromSid: String(F.specialId || ""), fromPhoto: String(F.photo || ""),
+          toName: String(T.name || ""), toSid: String(T.specialId || ""),
+          giftId, n: gName, e: gEmoji, img: String(g.gifUrl || g.image || ""), p: price,
+          t: admin.database.ServerValue.TIMESTAMP
+        });
+        setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
+      }
+    } catch (be) { console.error("[sendGift] banner", be); }
+    res.json({ ok: true, balance: spent.wallet.balance, senderBonusBalance: spent.wallet.senderBonusBalance, price, giftId, diamonds });
+  } catch (e) {
+    console.error("[sendGift]", e);
+    if (spent && spent.ok && !done) { try { await refund(from, spent); } catch (r) { console.error("[sendGift] فشل الرد!", from, spent, r); } }
+    res.status(500).json({ ok: false, error: "تعذر إرسال الهدية" });
+  }
+});
+
+/* ---------- تحويل الماسات إلى عملات ---------- */
+app.post("/convertDiamonds", auth, async (req, res) => {
+  try {
+    const amount = Math.floor(Number(req.body && req.body.amount));
+    if (!(amount > 0)) return res.status(400).json({ ok: false, error: "اكتب عدد الماسات" });
+    const rate = Number(await getSetting("diamondToCoin", 0.5));
+    if (!(rate > 0)) return res.status(400).json({ ok: false, error: "التحويل متوقف حالياً" });
+    const gained = Math.floor(amount * rate);
+    let enough = true;
+    const r = await db.ref("economy/wallets/" + req.uid).transaction((w) => {
+      enough = true;
+      if (w === null) return null;
+      const cur = readWallet(w);
+      if (cur.diamonds < amount) { enough = false; return; }
+      return patchWallet(w, { diamonds: cur.diamonds - amount, balance: cur.balance + gained });
     });
-    /* السحب العشوائي */
-    const odds = luck.odds.map((o) => ({ mult: Math.max(0, num(o.mult)), pct: Math.max(0, num(o.pct)) })).filter((o) => o.pct > 0);
-    const total = odds.reduce((s, o) => s + o.pct, 0) || 100;
-    let wanted = 0, lastMult = 0;
-    for (let i = 0; i < qty; i++) {
-      let r = require("crypto").randomInt(0, 1000000) / 1000000 * total, pick = odds[odds.length - 1];
-      for (const o of odds) { if (r < o.pct) { pick = o; break; } r -= o.pct; }
-      wanted += Math.floor(price * pick.mult); lastMult = pick.mult;
-    }
-    let payout = wanted, capped = false;
-    const cap = num((ls.general || {}).maxPayoutPerSend || (ls.general || {}).maxPayout, 0);
-    if (cap > 0 && payout > cap) { payout = cap; capped = true; }
-    if (payout > 0) w = await walletTx(uid, (s) => { s.balance += payout; return s; });
-    if (gain > 0) await walletTx(String(toUid), (r) => { r.diamonds += gain; return r; });
-    const result = { ok: true, balance: w.balance, senderBonusBalance: w.senderBonusBalance, payout, wanted, capped, refunded: 0, mult: qty === 1 ? lastMult : undefined, diamonds: gain };
-    await txRef.set({ status: "done", result, t: now() });
-    return result;
-  } catch (e) { await txRef.remove().catch(() => {}); throw e; }
-}));
+    if (!r.committed || !enough || !r.snapshot.exists()) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيد الماسات غير كافٍ" });
+    const w = readWallet(r.snapshot.val());
+    db.ref("economy/transactions").push({ type: "convert", uid: req.uid, diamonds: amount, coins: gained, t: admin.database.ServerValue.TIMESTAMP }).catch(() => {});
+    res.json({ ok: true, balance: w.balance, diamonds: w.diamonds, gained });
+  } catch (e) { console.error("[convertDiamonds]", e); res.status(500).json({ ok: false, error: "تعذر التحويل" }); }
+});
 
-/* ---------- convert diamonds ---------- */
-app.post("/convertDiamonds", auth, wrap(async (req, uid) => {
-  const amount = Math.floor(num((req.body || {}).amount));
-  if (!(amount > 0)) throw new ApiError("اكتب عدد الماسات");
-  let rate = num(await val("app_settings/diamondToCoin"), 0.5); if (!(rate > 0)) rate = 0.5;
-  const gained = Math.floor(amount * rate);
-  if (!(gained > 0)) throw new ApiError("المبلغ صغير جداً للتحويل");
-  const w = await walletTx(uid, (w) => {
-    if (w.diamonds < amount) throw new ApiError("رصيد الماسات غير كافٍ", "INSUFFICIENT");
-    w.diamonds -= amount; w.balance += gained; return w;
-  });
-  return { diamonds: w.diamonds, balance: w.balance, gained };
-}));
 
-/* ---------- grants (frames / entrances) ---------- */
-async function grantItem(uid, kind, id, item, days) {
-  const base = kind === "frame" ? "users/" + uid + "/profileFrames/" : "users/" + uid + "/entrances/";
-  const d = Math.floor(num(days));
-  const rec = Object.assign({ id, name: item.name || "", imageUrl: item.imageUrl || "", grantedAt: now(), expiresAt: d > 0 ? now() + d * 86400000 : 0 },
-    kind === "entrance" ? { soundUrl: item.soundUrl || "", durationSec: num(item.durationSec, 5) } : {});
-  ["mode", "opacity", "bgDim"].forEach((k) => { if (item[k] != null) rec[k] = item[k]; });
-  await db.ref(base + id).set(rec);
-  return rec;
-}
-async function buyItem(uid, kind, id) {
-  id = String(id || "").replace(/[.#$\[\]\/]/g, "");
-  if (!id) throw new ApiError("العنصر غير موجود");
-  const path = kind === "frame" ? "profileFrames/catalog/" : "app_settings/entrances/";
-  const item = await val(path + id);
-  if (!item || item.active === false || item.forSale !== true) throw new ApiError("العنصر غير متاح للشراء");
-  const price = Math.max(0, Math.floor(num(item.price)));
-  const own = await val("users/" + uid + (kind === "frame" ? "/profileFrames/" : "/entrances/") + id);
-  if (own && (!num(own.expiresAt) || num(own.expiresAt) > now())) throw new ApiError("إنت مالك العنصر ده بالفعل", "OWNED");
-  const w = await walletTx(uid, (w) => {
-    if (w.balance < price) throw new ApiError("رصيدك غير كافٍ — اشحن رصيدك أولاً", "INSUFFICIENT");
-    w.balance -= price; return w;
-  });
-  await grantItem(uid, kind, id, item, item.days);
-  return { balance: w.balance };
-}
-app.post("/buyEntrance", auth, wrap((req, uid) => buyItem(uid, "entrance", (req.body || {}).entranceId)));
-app.post("/buyFrame", auth, wrap((req, uid) => buyItem(uid, "frame", (req.body || {}).frameId)));
-
-/* ---------- daily check-in (7 أيام) ---------- */
-const DEFAULT_CK = [1000, 2000, 3000, 5000, 8000, 12000, 20000].map((a) => ({ type: "coins", amount: a }));
-async function ckRewards() {
-  const v = await val("app_settings/checkinRewards");
-  const arr = Array.isArray(v) ? v : (v && typeof v === "object" ? Object.keys(v).sort().map((k) => v[k]) : []);
-  const out = [];
-  for (let i = 0; i < 7; i++) {
-    const r = arr[i];
-    if (!r || typeof r !== "object") { out.push(DEFAULT_CK[i]); continue; }
-    if (r.type === "frame" || r.type === "entrance") {
-      const it = await val((r.type === "frame" ? "profileFrames/catalog/" : "app_settings/entrances/") + String(r.id || "").replace(/[.#$\[\]\/]/g, ""));
-      if (it) { out.push({ type: r.type, id: r.id, name: it.name || r.name || "", imageUrl: it.imageUrl || "", days: Math.floor(num(r.days)) }); continue; }
-    }
-    out.push({ type: "coins", amount: Math.max(0, Math.floor(num(r.amount, DEFAULT_CK[i].amount))) });
-  }
-  return out;
-}
-function ckState(c, today) {
-  c = c || {};
-  const yest = dayKey(now() - 86400000);
-  let streak = Math.max(0, Math.floor(num(c.streak)));
-  const claimedToday = c.lastDate === today;
-  if (!claimedToday && c.lastDate !== yest) streak = 0;
-  if (!claimedToday && streak >= 7) streak = 0;
-  return { streak, claimedToday };
-}
-app.post("/dailyCheckinStatus", auth, wrap(async (req, uid) => {
-  const today = dayKey();
-  const [c, rewards, histSnap] = await Promise.all([val("users/" + uid + "/checkin"), ckRewards(), db.ref("checkinLog/" + uid).orderByChild("t").limitToLast(30).once("value")]);
-  const st = ckState(c, today);
-  const history = Object.values(histSnap.val() || {}).sort((a, b) => b.t - a.t);
-  return { today, streak: st.streak, claimedToday: st.claimedToday, nextDay: st.claimedToday ? null : st.streak + 1, rewards, history };
-}));
-app.post("/dailyCheckin", auth, wrap(async (req, uid) => {
-  const today = dayKey();
-  let day = 0;
-  const tx = await db.ref("users/" + uid + "/checkin").transaction((c) => {
-    const st = ckState(c, today);
-    if (st.claimedToday) return undefined;
-    day = st.streak + 1;
-    return { streak: day, lastDate: today, updatedAt: now() };
-  });
-  if (!tx.committed) throw new ApiError("استلمت مكافأة النهارده بالفعل", "CLAIMED");
-  const reward = (await ckRewards())[day - 1];
-  let balance;
+/* ---------- تحويل العملات إلى ماسات ---------- */
+app.post("/exchangeCoinsToDiamonds", auth, async (req, res) => {
   try {
-    if (reward.type === "coins") balance = (await walletTx(uid, (w) => { w.balance += reward.amount; return w; })).balance;
-    else {
-      const it = await val((reward.type === "frame" ? "profileFrames/catalog/" : "app_settings/entrances/") + reward.id);
-      await grantItem(uid, reward.type, String(reward.id), it || reward, reward.days);
-      balance = (await walletTx(uid, (w) => w)).balance;
+    const amount = Math.floor(Number(req.body && req.body.amount));
+    if (!(amount > 0)) return res.status(400).json({ ok: false, error: "حدد عدد العملات" });
+    const pctRaw = Number(await getSetting("diamondPct", 50));
+    const pct = Math.max(0, Math.min(100, Number.isFinite(pctRaw) ? pctRaw : 50));
+    if (!(pct > 0)) return res.status(400).json({ ok: false, error: "استبدال العملات متوقف حالياً" });
+    const gained = Math.floor(amount * pct / 100);
+    if (!(gained > 0)) return res.status(400).json({ ok: false, error: "المبلغ صغير جداً للاستبدال" });
+    let enough = true;
+    const r = await db.ref("economy/wallets/" + req.uid).transaction((w) => {
+      enough = true;
+      if (w === null) return null;
+      const cur = readWallet(w);
+      if (cur.balance + cur.senderBonusBalance < amount) { enough = false; return; }
+      const usedMain = Math.min(cur.balance, amount);
+      const usedBonus = amount - usedMain;
+      return patchWallet(w, { balance: cur.balance - usedMain, senderBonusBalance: cur.senderBonusBalance - usedBonus, diamonds: cur.diamonds + gained });
+    });
+    if (!r.committed || !enough || !r.snapshot.exists())
+      return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيد العملات غير كافٍ" });
+    const w = readWallet(r.snapshot.val());
+    db.ref("economy/transactions").push({ type: "coin_to_diamond", uid: req.uid, coins: amount, diamonds: gained, t: admin.database.ServerValue.TIMESTAMP }).catch(() => {});
+    res.json({ ok: true, balance: w.balance, diamonds: w.diamonds, gained });
+  } catch (e) { console.error("[exchangeCoinsToDiamonds]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ الاستبدال" }); }
+});
+
+/* ---------- شراء إطار من المتجر ---------- */
+app.post("/buyFrame", auth, async (req, res) => {
+  let spent = null, done = false; const uid = req.uid;
+  try {
+    const frameId = String((req.body && req.body.frameId) || "");
+    if (!frameId) return res.status(400).json({ ok: false, error: "الإطار غير محدد" });
+    const f = (await db.ref("profileFrames/catalog/" + frameId).once("value")).val();
+    if (!f || f.forSale !== true || f.active === false || !f.imageUrl) return res.status(404).json({ ok: false, error: "الإطار غير متاح للشراء" });
+    const price = Math.floor(Number(f.price));
+    if (!Number.isFinite(price) || price < 0) return res.status(400).json({ ok: false, error: "سعر الإطار غير صالح" });
+    const owned = (await db.ref("users/" + uid + "/profileFrames/" + frameId).once("value")).val();
+    if (owned && (!Number(owned.expiresAt) || Number(owned.expiresAt) > Date.now())) return res.status(409).json({ ok: false, error: "أنت تملك هذا الإطار بالفعل" });
+
+    let wallet = null;
+    if (price > 0) {
+      spent = await spend(uid, price);
+      if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ لشراء هذا الإطار" });
+      wallet = spent.wallet;
     }
-  } catch (e) { await db.ref("users/" + uid + "/checkin").set({ streak: day - 1, lastDate: dayKey(now() - 86400000 * 2) }); throw e; }
-  await db.ref("checkinLog/" + uid).push(Object.assign({}, reward, { day, t: now() }));
-  return { day, reward, balance };
-}));
-
-/* ---------- topup ---------- */
-const DEFAULT_PKGS = [50, 100, 250, 500, 1000, 2500].map((p) => ({ id: "p" + p, coins: p * 1000, price: p }));
-async function findPackage(id) {
-  const v = await val("app_settings/topupPackages");
-  let arr = Array.isArray(v) ? v : (v && typeof v === "object" ? Object.values(v) : []);
-  arr = arr.filter((p) => p && num(p.coins) > 0 && num(p.price) > 0).map((p, i) => ({ id: String(p.id || "p" + i), coins: Math.floor(num(p.coins)), price: num(p.price) }));
-  if (!arr.length) arr = DEFAULT_PKGS;
-  return arr.find((p) => p.id === String(id));
-}
-app.post("/topupRequest", auth, wrap(async (req, uid) => {
-  const { packageId, screenshot } = req.body || {};
-  const pkg = await findPackage(packageId);
-  if (!pkg) throw new ApiError("الباقة غير موجودة");
-  if (typeof screenshot !== "string" || !/^data:image\/(png|jpe?g|webp);base64,/i.test(screenshot) || screenshot.length > 2500000) throw new ApiError("صورة التحويل غير صالحة أو كبيرة جداً");
-  const mine = Object.values((await val("userTopups/" + uid)) || {}).filter((t) => t && t.status === "pending");
-  if (mine.length >= 3) throw new ApiError("عندك 3 طلبات قيد المراجعة — استنى لحد ما تتراجع", "LIMIT");
-  const id = db.ref("topups").push().key;
-  const name = (await val("publicProfiles/" + uid + "/name")) || (await val("users/" + uid + "/name")) || "مستخدم";
-  const rec = { id, uid, name: String(name).slice(0, 60), packageId: pkg.id, coins: pkg.coins, price: pkg.price, status: "pending", createdAt: now() };
-  await db.ref().update({ ["topups/" + id]: rec, ["userTopups/" + uid + "/" + id]: rec, ["topupShots/" + id]: screenshot });
-  return { id };
-}));
-async function reviewTopup(req, uid, approve) {
-  await requireAdmin(uid);
-  const id = String((req.body || {}).id || "").replace(/[.#$\[\]\/]/g, "");
-  if (!id) throw new ApiError("رقم الطلب مطلوب");
-  const tx = await db.ref("topups/" + id).transaction((t) => (t && t.status === "pending" ? Object.assign(t, { status: approve ? "approved" : "rejected", reviewedBy: uid, reviewedAt: now() }) : undefined));
-  if (!tx.committed) throw new ApiError("الطلب مش موجود أو اتراجع قبل كده", "STATE");
-  const t = tx.snapshot.val();
-  let newBalance = null;
-  if (approve) {
-    try { newBalance = (await walletTx(t.uid, (w) => { w.balance += Math.floor(num(t.coins)); return w; })).balance; }
-    catch (e) { await db.ref("topups/" + id + "/status").set("pending"); throw e; }
+    const days = Math.max(0, Number(f.days || 0));
+    const grant = { id: frameId, name: String(f.name || "إطار"), imageUrl: String(f.imageUrl), expiresAt: days ? Date.now() + days * 86400000 : 0, grantedAt: Date.now(), source: "store", price };
+    await db.ref("users/" + uid + "/profileFrames/" + frameId).set(grant);
+    done = true;
+    if (price > 0) { db.ref("users/" + uid + "/xp").transaction((c) => (Number(c) || 0) + price).catch(() => {}); db.ref("publicProfiles/" + uid + "/xp").transaction((c) => (Number(c) || 0) + price).catch(() => {}); }
+    db.ref("economy/transactions").push({ type: "frame", uid, frameId, price, t: admin.database.ServerValue.TIMESTAMP }).catch(() => {});
+    res.json({ ok: true, balance: wallet ? wallet.balance : undefined, frame: grant });
+  } catch (e) {
+    console.error("[buyFrame]", e);
+    if (spent && spent.ok && !done) { try { await refund(uid, spent); } catch (r) { console.error("[buyFrame] فشل الرد!", uid, spent, r); } }
+    res.status(500).json({ ok: false, error: "تعذر شراء الإطار" });
   }
-  await db.ref().update({ ["userTopups/" + t.uid + "/" + id + "/status"]: t.status, ["userTopups/" + t.uid + "/" + id + "/reviewedAt"]: now() });
-  await audit({ action: approve ? "approveTopup" : "rejectTopup", targetUid: t.uid, by: uid, delta: approve ? t.coins : 0, newBalance, note: id });
-  return { id, status: t.status, balance: newBalance };
-}
-app.post("/admin/approveTopup", auth, wrap((req, uid) => reviewTopup(req, uid, true)));
-app.post("/admin/rejectTopup", auth, wrap((req, uid) => reviewTopup(req, uid, false)));
+});
 
-app.use((req, res) => res.status(404).json({ ok: false, error: "endpoint غير موجود: " + req.path }));
-const PORT = process.env.PORT || 8080;
-app.listen(PORT, "0.0.0.0", () => console.log("✅ realvoice-server on :" + PORT));
+/* ---------- شراء دخولية من المتجر ---------- */
+app.post("/buyEntrance", auth, async (req, res) => {
+  let spent = null, done = false; const uid = req.uid;
+  try {
+    const entranceId = String((req.body && req.body.entranceId) || "");
+    if (!entranceId) return res.status(400).json({ ok: false, error: "الدخولية غير محددة" });
+    const e = (await db.ref("app_settings/entrances/" + entranceId).once("value")).val();
+    if (!e || e.forSale !== true || e.active === false || !e.imageUrl) return res.status(404).json({ ok: false, error: "الدخولية غير متاحة للشراء" });
+    const price = Math.floor(Number(e.price));
+    if (!Number.isFinite(price) || price < 0) return res.status(400).json({ ok: false, error: "سعر الدخولية غير صالح" });
+    const owned = (await db.ref("users/" + uid + "/entrances/" + entranceId).once("value")).val();
+    if (owned && (!Number(owned.expiresAt) || Number(owned.expiresAt) > Date.now())) return res.status(409).json({ ok: false, error: "أنت تملك هذه الدخولية بالفعل" });
+
+    let wallet = null;
+    if (price > 0) {
+      spent = await spend(uid, price);
+      if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ لشراء هذه الدخولية" });
+      wallet = spent.wallet;
+    }
+    const days = Math.max(0, Number(e.days || 0));
+    const sec = Math.min(10, Math.max(3, Math.round(Number(e.durationSec) || 5)));
+    const grant = { id: entranceId, name: String(e.name || "دخولية"), imageUrl: String(e.imageUrl), soundUrl: String(e.soundUrl || ""), durationSec: sec, expiresAt: days ? Date.now() + days * 86400000 : 0, grantedAt: Date.now(), source: "store", price };
+    await db.ref("users/" + uid + "/entrances/" + entranceId).set(grant);
+    done = true;
+    if (price > 0) { db.ref("users/" + uid + "/xp").transaction((c) => (Number(c) || 0) + price).catch(() => {}); db.ref("publicProfiles/" + uid + "/xp").transaction((c) => (Number(c) || 0) + price).catch(() => {}); }
+    db.ref("economy/transactions").push({ type: "entrance", uid, entranceId, price, t: admin.database.ServerValue.TIMESTAMP }).catch(() => {});
+    res.json({ ok: true, balance: wallet ? wallet.balance : undefined, entrance: grant });
+  } catch (err) {
+    console.error("[buyEntrance]", err);
+    if (spent && spent.ok && !done) { try { await refund(uid, spent); } catch (r) { console.error("[buyEntrance] فشل الرد!", uid, spent, r); } }
+    res.status(500).json({ ok: false, error: "تعذر شراء الدخولية" });
+  }
+});
+
+/* ---------- 📅 تسجيل الحضور اليومي (7 أيام) ----------
+   - اليوم بيتحسب بتوقيت CHECKIN_TZ (الافتراضي Africa/Cairo) عشان الكل يبدأ يومه في نفس الوقت.
+   - لو المستخدم فوّت يوم، السلسلة بترجع من اليوم الأول. بعد اليوم السابع الدورة بتبدأ من جديد.
+   - المكافآت الافتراضية تحت، وتتعدل من app_settings/dailyCheckin/rewards (مصفوفة 7 عناصر) من غير تعديل كود.
+   - الاستلام بيتم داخل transaction فمفيش طريقة يستلم نفس اليوم مرتين (حتى لو ضغط بسرعة/من جهازين). */
+const CHECKIN_TZ = process.env.CHECKIN_TZ || "Africa/Cairo";
+const DEFAULT_CHECKIN_REWARDS = [
+  { day: 1, type: "frame",    id: "daily_frame_d1",    name: "إطار الحضور",        days: 5, imageUrl: "https://cdn.imagetourls.com/image/vF6LeFyw.png" },
+  { day: 2, type: "entrance", id: "daily_entrance_d2", name: "دخولية عربية",       days: 4, imageUrl: "https://cdn.imagetourls.com/image/6M4KO1UL.gif" },
+  { day: 3, type: "coins",    amount: 1000 },
+  { day: 4, type: "entrance", id: "daily_entrance_d4", name: "دخولية عربية بنفسجي", days: 3, imageUrl: "https://cdn.imagetourls.com/image/nvrYcg6E.gif" },
+  { day: 5, type: "coins",    amount: 2000 },
+  { day: 6, type: "coins",    amount: 5000 },
+  { day: 7, type: "entrance", id: "daily_entrance_d7", name: "دخولية عربية بنفسجي أحمر", days: 2, imageUrl: "https://cdn.imagetourls.com/image/dhDSReyk.gif" },
+];
+function dayKey(ms) { return new Date(ms).toLocaleDateString("en-CA", { timeZone: CHECKIN_TZ }); } /* YYYY-MM-DD */
+function prevDayKey(todayKey) { const d = new Date(todayKey + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
+function normReward(r, i) {
+  const day = i + 1, type = String(r && r.type || "");
+  if (type === "coins") return { day, type, amount: Math.max(1, Math.floor(Number(r.amount) || 0)) };
+  if (type === "frame" || type === "entrance") {
+    if (!r.imageUrl) return null;
+    return { day, type, id: String(r.id || ("daily_" + type + "_d" + day)).replace(/[.#$\[\]\/]/g, "_"), name: String(r.name || (type === "frame" ? "إطار" : "دخولية")),
+      days: Math.max(0, Math.floor(Number(r.days) || 0)), imageUrl: String(r.imageUrl), soundUrl: String(r.soundUrl || ""), durationSec: Number(r.durationSec) || 5 };
+  }
+  return null;
+}
+async function getCheckinRewards() {
+  const v = await getSetting("dailyCheckin/rewards", null);
+  const arr = Array.isArray(v) ? v : (v && typeof v === "object" ? Object.values(v) : []);
+  if (arr.length === 7) { const list = arr.map(normReward); if (list.every(Boolean)) return list; }
+  return DEFAULT_CHECKIN_REWARDS.map(normReward);
+}
+/* يحسب الحالة الفعلية اليوم من آخر سجل محفوظ */
+function checkinState(st, today) {
+  st = (st && typeof st === "object") ? st : {};
+  const last = String(st.lastDay || ""), streak = clamp(Math.floor(Number(st.streak) || 0), 0, 7);
+  if (last === today) return { claimedToday: true, streak };
+  if (last === prevDayKey(today) && streak < 7) return { claimedToday: false, streak };
+  return { claimedToday: false, streak: 0 };
+}
+/* Firebase بيرمي خطأ لو فيه حقل قيمته undefined — فنشيل الحقول الفاضية */
+const publicReward = (r) => {
+  const o = { day: r.day, type: r.type, amount: r.amount, name: r.name, days: r.days, imageUrl: r.imageUrl };
+  Object.keys(o).forEach((k) => { if (o[k] === undefined) delete o[k]; });
+  return o;
+};
+
+app.post("/dailyCheckinStatus", auth, async (req, res) => {
+  try {
+    const today = dayKey(Date.now());
+    const [st, rewards, logSnap] = await Promise.all([
+      db.ref("users/" + req.uid + "/dailyCheckin").once("value").then((s) => s.val()),
+      getCheckinRewards(),
+      db.ref("checkinLogs/" + req.uid).orderByKey().limitToLast(30).once("value").catch(() => null),
+    ]);
+    const c = checkinState(st, today);
+    const history = [];
+    if (logSnap) logSnap.forEach((ch) => { const v = ch.val(); if (v && typeof v === "object") history.push(v); });
+    history.reverse(); /* الأحدث أولاً */
+    res.json({ ok: true, today, streak: c.streak, claimedToday: c.claimedToday, nextDay: c.claimedToday ? null : c.streak + 1, total: Number(st && st.total) || 0, rewards: rewards.map(publicReward), history });
+  } catch (e) { console.error("[dailyCheckinStatus]", e); res.status(500).json({ ok: false, error: "تعذر تحميل التسجيل اليومي" }); }
+});
+
+app.post("/dailyCheckin", auth, async (req, res) => {
+  const uid = req.uid; let claimed = false, prev = null, day = 0, today = "";
+  try {
+    today = dayKey(Date.now());
+    const rewards = await getCheckinRewards();
+    const ref = db.ref("users/" + uid + "/dailyCheckin");
+    const tx = await ref.transaction((cur) => {
+      claimed = false; prev = cur; day = 0;
+      const c = checkinState(cur, today);
+      if (c.claimedToday) return; /* استلم النهارده — إلغاء */
+      day = c.streak + 1; claimed = true;
+      return { streak: day, lastDay: today, lastAt: Date.now(), total: (Number(cur && cur.total) || 0) + 1 };
+    });
+    if (!tx.committed || !claimed) return res.status(409).json({ ok: false, code: "ALREADY", error: "استلمت مكافأة النهارده بالفعل — ارجع بكرة 🌙" });
+
+    const reward = rewards[day - 1] || DEFAULT_CHECKIN_REWARDS.map(normReward)[day - 1];
+    try {
+      if (!reward) throw new Error("لا توجد مكافأة لليوم " + day);
+      let balance;
+      if (reward.type === "coins") {
+        const r = await db.ref("economy/wallets/" + uid).transaction((w) => {
+          const cur = readWallet(w);
+          return patchWallet(w, { balance: cur.balance + reward.amount });
+        });
+        if (!r.committed) throw new Error("تعذر تحديث المحفظة");
+        balance = readWallet(r.snapshot.val()).balance;
+      } else {
+        const col = reward.type === "frame" ? "profileFrames" : "entrances";
+        const gref = db.ref("users/" + uid + "/" + col + "/" + reward.id);
+        const old = (await gref.once("value")).val();
+        const now = Date.now(), add = reward.days * 86400000;
+        let exp = 0; /* 0 = دائم */
+        if (add) {
+          const oldExp = old && Number(old.expiresAt) > now ? Number(old.expiresAt) : now;
+          exp = oldExp + add; /* لو لسه عنده نفس العنصر، المدة بتتضاف عليه */
+        }
+        if (!Number.isFinite(exp)) exp = 0;
+        const grant = { id: String(reward.id), name: String(reward.name || ""), imageUrl: String(reward.imageUrl || ""), expiresAt: exp, grantedAt: now, source: "daily_checkin", price: 0 };
+        if (reward.type === "entrance") { grant.soundUrl = reward.soundUrl || ""; grant.durationSec = clamp(Math.round(reward.durationSec || 5), 3, 10); }
+        await gref.set(grant);
+      }
+      try { db.ref("checkinLogs/" + uid).push(Object.assign({}, publicReward(reward), { day, t: Date.now() })).catch((le) => console.error("[dailyCheckin] checkinLog", le.message)); } catch (le) { console.error("[dailyCheckin] checkinLog", le.message); }
+      try { db.ref("economy/transactions").push({ type: "daily_checkin", uid, day, reward: publicReward(reward), t: admin.database.ServerValue.TIMESTAMP }).catch(() => {}); } catch (le) { console.error("[dailyCheckin] log", le.message); }
+      res.json({ ok: true, day, reward: publicReward(reward), balance, streak: day, claimedToday: true, nextDay: null });
+    } catch (grantErr) {
+      console.error("[dailyCheckin] فشل منح المكافأة — رجوع الحالة", uid, grantErr);
+      try { await ref.set(prev == null ? null : prev); } catch (r) { console.error("[dailyCheckin] فشل الرجوع!", uid, prev, r); }
+      res.status(500).json({ ok: false, error: "تعذر منح المكافأة، حاول مرة أخرى", detail: String((grantErr && (grantErr.code || grantErr.message)) || grantErr).slice(0, 200) });
+    }
+  } catch (e) { console.error("[dailyCheckin]", e); res.status(500).json({ ok: false, error: "تعذر تسجيل الحضور", detail: String((e && (e.code || e.message)) || e).slice(0, 200) }); }
+});
+
+/* ---------- 🖼️ خلفية الغرفة ----------
+   - مالك الغرفة يرفع صورته (7000 عملة / 15 يوم) → بتروح «طلب مراجعة» والعملات بتتحجز.
+     الأدمن يوافق → بتظهر لكل اللي في الغرفة 15 يوم من وقت الموافقة. لو رفض → العملات بترجع.
+   - معرض الخلفيات (roomBackgroundCatalog) خلفيات جاهزة من الأدمن: الشراء منها فوري من غير مراجعة.
+   - الأدمن يقدر يحط/يغيّر/يمسح خلفية أي غرفة بالـ ID مجاناً.
+   - السعر والمدة: app_settings/roomBackground/price و/days. الصورة الفعلية في roomBackgrounds/{roomId}. */
+const BG_DEFAULT_PRICE = 7000, BG_DEFAULT_DAYS = 15, BG_MAX_BYTES = 650 * 1024;
+const cleanKey = (v) => String(v || "").replace(/[.#$\[\]\/]/g, "").slice(0, 120);
+const IMG_DATA_RE = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+\/=]+)$/;
+function validBgImage(img) {
+  img = String(img || "");
+  const m = IMG_DATA_RE.exec(img);
+  if (m) return Buffer.byteLength(m[2], "base64") <= BG_MAX_BYTES ? img : null;
+  return /^https:\/\/[^\s"'<>]{4,900}$/.test(img) ? img : null; /* رابط https مباشر */
+}
+async function bgSettings() {
+  return {
+    price: Math.max(0, Math.floor(Number(await getSetting("roomBackground/price", BG_DEFAULT_PRICE)) || 0)),
+    days: Math.max(1, Math.floor(Number(await getSetting("roomBackground/days", BG_DEFAULT_DAYS)) || BG_DEFAULT_DAYS)),
+  };
+}
+async function roomOwnedBy(roomId, uid) {
+  const r = (await db.ref("rooms/" + roomId).once("value")).val();
+  if (!r) return { err: [404, "الغرفة غير موجودة"] };
+  if (r.owner !== uid) return { err: [403, "خلفية الغرفة لمالك الغرفة فقط"] };
+  return { room: r };
+}
+const setLiveBg = (roomId, image, days, by, extra) => {
+  const now = Date.now();
+  return db.ref("roomBackgrounds/" + roomId).set(Object.assign({ image, by, boughtAt: now, expiresAt: now + days * 86400000 }, extra || {}));
+};
+
+/* (1) المالك يرفع صورة → طلب مراجعة */
+app.post("/buyRoomBackground", auth, async (req, res) => {
+  let spent = null, done = false; const uid = req.uid;
+  try {
+    const roomId = cleanKey(req.body && req.body.roomId);
+    const image = String((req.body && req.body.image) || "");
+    if (!roomId) return res.status(400).json({ ok: false, error: "الغرفة غير محددة" });
+    if (!IMG_DATA_RE.test(image)) return res.status(400).json({ ok: false, error: "صيغة الصورة غير مدعومة" });
+    if (!validBgImage(image)) return res.status(413).json({ ok: false, error: "حجم الصورة كبير — اختار صورة أصغر" });
+    const o = await roomOwnedBy(roomId, uid); if (o.err) return res.status(o.err[0]).json({ ok: false, error: o.err[1] });
+    const pend = (await db.ref("roomBgRequests").orderByChild("roomId").equalTo(roomId).once("value")).val() || {};
+    if (Object.values(pend).some((x) => x && x.status === "pending")) return res.status(409).json({ ok: false, error: "عندك طلب خلفية قيد المراجعة بالفعل — استنى رد الإدارة" });
+    const { price, days } = await bgSettings();
+    let wallet = null;
+    if (price > 0) {
+      spent = await spend(uid, price);
+      if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ — خلفية الغرفة بـ " + price + " عملة" });
+      wallet = spent.wallet;
+    }
+    const prof = (await db.ref("users/" + uid).once("value")).val() || {};
+    const ref = db.ref("roomBgRequests").push();
+    await db.ref("roomBgShots/" + ref.key).set(image);
+    await ref.set({ roomId, roomName: String(o.room.name || ""), uid, name: String(prof.name || ""), specialId: String(prof.specialId || ""), price, days,
+      heldMain: spent ? spent.main : 0, heldBonus: spent ? spent.bonus : 0, status: "pending", createdAt: Date.now() });
+    done = true;
+    res.json({ ok: true, pending: true, balance: wallet ? wallet.balance : undefined, price, days });
+  } catch (e) {
+    console.error("[buyRoomBackground]", e);
+    if (spent && spent.ok && !done) { try { await refund(uid, spent); } catch (r) { console.error("[buyRoomBackground] فشل الرد!", uid, spent, r); } }
+    res.status(500).json({ ok: false, error: "تعذر إرسال طلب الخلفية" });
+  }
+});
+
+/* (2) معرض الخلفيات للمستخدمين + حالة طلبي */
+app.post("/roomBackgroundGallery", auth, async (req, res) => {
+  try {
+    const roomId = cleanKey(req.body && req.body.roomId);
+    const cat = (await db.ref("roomBackgroundCatalog").once("value")).val() || {};
+    const items = Object.keys(cat).map((id) => Object.assign({ id }, cat[id])).filter((x) => x && x.active !== false && x.image)
+      .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+      .map((x) => ({ id: x.id, name: String(x.name || "خلفية"), image: x.image, price: Math.max(0, Number(x.price) || 0), days: Math.max(1, Number(x.days) || BG_DEFAULT_DAYS) }));
+    let pending = null;
+    if (roomId) {
+      const reqs = (await db.ref("roomBgRequests").orderByChild("roomId").equalTo(roomId).once("value")).val() || {};
+      const list = Object.keys(reqs).map((id) => Object.assign({ id }, reqs[id])).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      if (list[0]) pending = { status: list[0].status, reason: list[0].reason || "" };
+    }
+    const st = await bgSettings();
+    res.json({ ok: true, items, pending, uploadPrice: st.price, uploadDays: st.days });
+  } catch (e) { console.error("[roomBackgroundGallery]", e); res.status(500).json({ ok: false, error: "تعذر تحميل معرض الخلفيات" }); }
+});
+
+/* (3) شراء خلفية جاهزة من المعرض (فوري — الأدمن راجعها قبل كده) */
+app.post("/buyRoomBackgroundCatalog", auth, async (req, res) => {
+  let spent = null, done = false; const uid = req.uid;
+  try {
+    const roomId = cleanKey(req.body && req.body.roomId), bgId = cleanKey(req.body && req.body.bgId);
+    const o = await roomOwnedBy(roomId, uid); if (o.err) return res.status(o.err[0]).json({ ok: false, error: o.err[1] });
+    const it = (await db.ref("roomBackgroundCatalog/" + bgId).once("value")).val();
+    if (!it || it.active === false || !it.image) return res.status(404).json({ ok: false, error: "الخلفية غير متاحة" });
+    const price = Math.max(0, Math.floor(Number(it.price) || 0)), days = Math.max(1, Math.floor(Number(it.days) || BG_DEFAULT_DAYS));
+    let wallet = null;
+    if (price > 0) {
+      spent = await spend(uid, price);
+      if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ — الخلفية بـ " + price + " عملة" });
+      wallet = spent.wallet;
+    }
+    await setLiveBg(roomId, it.image, days, uid, { price, source: "catalog", bgId });
+    done = true;
+    db.ref("economy/transactions").push({ type: "room_background", uid, roomId, bgId, price, t: admin.database.ServerValue.TIMESTAMP }).catch(() => {});
+    res.json({ ok: true, balance: wallet ? wallet.balance : undefined, days, price });
+  } catch (e) {
+    console.error("[buyRoomBackgroundCatalog]", e);
+    if (spent && spent.ok && !done) { try { await refund(uid, spent); } catch (r) { console.error("[buyRoomBackgroundCatalog] فشل الرد!", uid, spent, r); } }
+    res.status(500).json({ ok: false, error: "تعذر تغيير خلفية الغرفة" });
+  }
+});
+
+/* (4) المالك يشيل الخلفية */
+app.post("/removeRoomBackground", auth, async (req, res) => {
+  try {
+    const roomId = cleanKey(req.body && req.body.roomId);
+    const o = await roomOwnedBy(roomId, req.uid); if (o.err) return res.status(o.err[0]).json({ ok: false, error: o.err[1] });
+    await db.ref("roomBackgrounds/" + roomId).remove();
+    res.json({ ok: true });
+  } catch (e) { console.error("[removeRoomBackground]", e); res.status(500).json({ ok: false, error: "تعذر حذف الخلفية" }); }
+});
+
+/* ===== الأدمن ===== */
+/* لوحة الأدمن: الطلبات (بدون الصور) + المعرض الكامل */
+app.post("/admin/roomBgList", auth, adminOnly, async (_req, res) => {
+  try {
+    const [rq, cat] = await Promise.all([
+      db.ref("roomBgRequests").orderByChild("createdAt").limitToLast(100).once("value").then((x) => x.val() || {}),
+      db.ref("roomBackgroundCatalog").once("value").then((x) => x.val() || {}),
+    ]);
+    const requests = Object.keys(rq).map((id) => Object.assign({ id }, rq[id]))
+      .sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1) || (b.createdAt || 0) - (a.createdAt || 0));
+    const catalog = Object.keys(cat).map((id) => Object.assign({ id }, cat[id])).sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0));
+    res.json({ ok: true, requests, catalog, settings: await bgSettings() });
+  } catch (e) { console.error("[roomBgList]", e); res.status(500).json({ ok: false, error: "تعذر تحميل الطلبات" }); }
+});
+/* معاينة صورة طلب */
+app.post("/admin/roomBgShot", auth, adminOnly, async (req, res) => {
+  try { res.json({ ok: true, image: (await db.ref("roomBgShots/" + cleanKey(req.body && req.body.id)).once("value")).val() || "" }); }
+  catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الصورة" }); }
+});
+/* موافقة / رفض — بيتحسم مرة واحدة بس (transaction) */
+async function decideRoomBg(req, res, approve) {
+  const id = cleanKey(req.body && req.body.id); let rq = null;
+  try {
+    if (!id) return res.status(400).json({ ok: false, error: "الطلب غير محدد" });
+    const reason = String((req.body && req.body.reason) || "").slice(0, 120);
+    const tx = await db.ref("roomBgRequests/" + id).transaction((cur) => {
+      if (cur === null) return null; /* أول استدعاء من الكاش — Firebase يعيد بالقيمة الحقيقية */
+      if (cur.status !== "pending") { rq = null; return; }
+      rq = cur;
+      return Object.assign({}, cur, { status: approve ? "approved" : "rejected", decidedBy: req.uid, decidedAt: Date.now(), reason: approve ? "" : reason });
+    });
+    if (!tx.committed || !rq) return res.status(409).json({ ok: false, error: "الطلب اتحسم قبل كده أو غير موجود" });
+    if (approve) {
+      const image = (await db.ref("roomBgShots/" + id).once("value")).val();
+      if (!validBgImage(image)) { await db.ref("roomBgRequests/" + id).update({ status: "pending", decidedBy: null, decidedAt: null }); return res.status(500).json({ ok: false, error: "صورة الطلب مفقودة" }); }
+      try { await setLiveBg(rq.roomId, image, rq.days || BG_DEFAULT_DAYS, rq.uid, { price: rq.price || 0, source: "upload", approvedBy: req.uid }); }
+      catch (e) { await db.ref("roomBgRequests/" + id).update({ status: "pending", decidedBy: null, decidedAt: null }); throw e; }
+    } else {
+      if ((rq.heldMain || 0) + (rq.heldBonus || 0) > 0) await refund(rq.uid, { main: rq.heldMain || 0, bonus: rq.heldBonus || 0 });
+      db.ref("roomBgShots/" + id).remove().catch(() => {});
+    }
+    audit({ action: approve ? "approveRoomBg" : "rejectRoomBg", adminUid: req.uid, targetUid: rq.uid, note: rq.roomId });
+    res.json({ ok: true });
+  } catch (e) { console.error("[decideRoomBg]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+}
+app.post("/admin/roomBgApprove", auth, adminOnly, (req, res) => decideRoomBg(req, res, true));
+app.post("/admin/roomBgReject", auth, adminOnly, (req, res) => decideRoomBg(req, res, false));
+
+/* يلاقي الغرفة من ID الغرفة نفسه أو من ID مالكها (اللي ظاهر في الغرفة) */
+async function findRoom(input) {
+  input = String(input || "").trim(); if (!input) return null;
+  const k = cleanKey(input);
+  const direct = k ? (await db.ref("rooms/" + k).once("value")).val() : null;
+  if (direct) return { id: k, name: direct.name || "" };
+  for (const v of [input, Number(input)]) {
+    if (v === "" || (typeof v === "number" && !Number.isFinite(v))) continue;
+    const us = (await db.ref("users").orderByChild("specialId").equalTo(v).limitToFirst(1).once("value")).val();
+    const uid = us && Object.keys(us)[0];
+    if (uid) {
+      const rs = (await db.ref("rooms").orderByChild("owner").equalTo(uid).limitToFirst(1).once("value")).val();
+      const rid = rs && Object.keys(rs)[0];
+      if (rid) return { id: rid, name: rs[rid].name || "" };
+    }
+  }
+  return null;
+}
+/* الأدمن يحط خلفية لأي غرفة بالـ ID (مجاناً، من غير مراجعة) */
+app.post("/admin/roomBgSet", auth, adminOnly, async (req, res) => {
+  try {
+    const room = await findRoom(req.body && req.body.room);
+    if (!room) return res.status(404).json({ ok: false, error: "مفيش غرفة بالـ ID ده" });
+    const image = validBgImage(req.body && req.body.image);
+    if (!image) return res.status(400).json({ ok: false, error: "الصورة غير صالحة (رابط https أو صورة أقل من 650KB)" });
+    const days = Math.max(0, Math.floor(Number(req.body && req.body.days) || 0)) || BG_DEFAULT_DAYS;
+    await setLiveBg(room.id, image, days, req.uid, { source: "admin", price: 0 });
+    audit({ action: "setRoomBg", adminUid: req.uid, note: room.id + " / " + days + "d" });
+    res.json({ ok: true, roomId: room.id, roomName: room.name, days });
+  } catch (e) { console.error("[roomBgSet]", e); res.status(500).json({ ok: false, error: "تعذر تغيير الخلفية" }); }
+});
+app.post("/admin/roomBgClear", auth, adminOnly, async (req, res) => {
+  try {
+    const room = await findRoom(req.body && req.body.room);
+    if (!room) return res.status(404).json({ ok: false, error: "مفيش غرفة بالـ ID ده" });
+    await db.ref("roomBackgrounds/" + room.id).remove();
+    audit({ action: "clearRoomBg", adminUid: req.uid, note: room.id });
+    res.json({ ok: true, roomName: room.name });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر المسح" }); }
+});
+/* معرض الخلفيات: إضافة / حذف / إيقاف */
+app.post("/admin/roomBgCatalogAdd", auth, adminOnly, async (req, res) => {
+  try {
+    const b = req.body || {}, image = validBgImage(b.image);
+    if (!image) return res.status(400).json({ ok: false, error: "الصورة غير صالحة (رابط https أو صورة أقل من 650KB)" });
+    const item = { name: String(b.name || "خلفية جديدة").slice(0, 40), image, price: Math.max(0, Math.floor(Number(b.price) || 0)), days: Math.max(1, Math.floor(Number(b.days) || BG_DEFAULT_DAYS)), active: true, order: Math.floor(Number(b.order) || 0), createdAt: Date.now() };
+    const ref = db.ref("roomBackgroundCatalog").push(); await ref.set(item);
+    audit({ action: "addRoomBgCatalog", adminUid: req.uid, note: item.name });
+    res.json({ ok: true, id: ref.key });
+  } catch (e) { console.error("[roomBgCatalogAdd]", e); res.status(500).json({ ok: false, error: "تعذر الإضافة" }); }
+});
+app.post("/admin/roomBgCatalogUpdate", auth, adminOnly, async (req, res) => {
+  try {
+    const id = cleanKey(req.body && req.body.id), b = req.body || {}, patch = {};
+    if (!id) return res.status(400).json({ ok: false, error: "غير محدد" });
+    if (b.active != null) patch.active = !!b.active;
+    if (b.price != null) patch.price = Math.max(0, Math.floor(Number(b.price) || 0));
+    if (b.days != null) patch.days = Math.max(1, Math.floor(Number(b.days) || BG_DEFAULT_DAYS));
+    if (b.name != null) patch.name = String(b.name).slice(0, 40);
+    await db.ref("roomBackgroundCatalog/" + id).update(patch);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر التعديل" }); }
+});
+app.post("/admin/roomBgCatalogDelete", auth, adminOnly, async (req, res) => {
+  try { await db.ref("roomBackgroundCatalog/" + cleanKey(req.body && req.body.id)).remove(); res.json({ ok: true }); }
+  catch (e) { res.status(500).json({ ok: false, error: "تعذر الحذف" }); }
+});
+
+/* ---------- شحن العملات: طلب من المستخدم ---------- */
+app.post("/topupRequest", auth, async (req, res) => {
+  try {
+    const uid = req.uid;
+    const packageId = String((req.body && req.body.packageId) || "");
+    const shot = String((req.body && req.body.screenshot) || "");
+    const pkg = (await getPackages()).find((p) => p.id === packageId);
+    if (!pkg) return res.status(400).json({ ok: false, error: "الباقة غير موجودة" });
+    if (!/^data:image\/(jpeg|png|webp);base64,/.test(shot) || shot.length > 750000) return res.status(400).json({ ok: false, error: "ارفع صورة التحويل (واضحة وبحجم أصغر)" });
+    const mine = (await db.ref("userTopups/" + uid).once("value")).val() || {};
+    const pending = Object.values(mine).filter((x) => x && x.status === "pending").length;
+    if (pending >= 3) return res.status(429).json({ ok: false, error: "عندك 3 طلبات قيد المراجعة — انتظر الرد عليها" });
+    const name = (await db.ref("publicProfiles/" + uid + "/name").once("value")).val() || "";
+    const ref = db.ref("topups").push();
+    const meta = { uid, name: String(name), packageId: pkg.id, coins: pkg.coins, price: pkg.price, status: "pending", createdAt: Date.now() };
+    await ref.set(meta);
+    await db.ref("topupShots/" + ref.key).set(shot);
+    await db.ref("userTopups/" + uid + "/" + ref.key).set({ coins: pkg.coins, price: pkg.price, status: "pending", createdAt: meta.createdAt });
+    res.json({ ok: true, id: ref.key });
+  } catch (e) { console.error("[topupRequest]", e); res.status(500).json({ ok: false, error: "تعذر إرسال الطلب" }); }
+});
+
+/* ---------- شحن العملات: موافقة/رفض الأدمن ---------- */
+async function decideTopup(req, res, approve) {
+  try {
+    const id = String((req.body && req.body.id) || "");
+    if (!id) return res.status(400).json({ ok: false, error: "رقم الطلب ناقص" });
+    const tr = await db.ref("topups/" + id).transaction((t) => {
+      if (t === null) return null;
+      if (t.status !== "pending") return;
+      return Object.assign({}, t, { status: approve ? "approved" : "rejected", decidedBy: req.uid, decidedAt: Date.now() });
+    });
+    if (!tr.committed) return res.status(409).json({ ok: false, error: "الطلب اتعالج قبل كده أو غير موجود" });
+    const t = tr.snapshot.val();
+    if (approve) {
+      try {
+        await db.ref("economy/wallets/" + t.uid).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + Number(t.coins) }));
+      } catch (e) {
+        await db.ref("topups/" + id + "/status").set("pending").catch(() => {});
+        throw e;
+      }
+    }
+    await db.ref("userTopups/" + t.uid + "/" + id + "/status").set(approve ? "approved" : "rejected").catch(() => {});
+    db.ref("systemMessages/" + t.uid).push(approve
+      ? { type: "topup", title: "تم شحن رصيدك 💰", body: "تم إضافة " + Number(t.coins) + " عملة إلى حسابك بعد مراجعة طلب الشحن.", createdAt: Date.now() }
+      : { type: "alert", title: "تم رفض طلب الشحن ❌", body: "تم رفض طلب شحن " + t.price + " جنيه. لو في مشكلة تواصل مع الإدارة.", createdAt: Date.now() }).catch(() => {});
+    audit({ adminUid: req.uid, action: approve ? "approveTopup" : "rejectTopup", targetUid: t.uid, delta: approve ? Number(t.coins) : 0, note: "طلب شحن " + t.price + " جنيه" });
+    res.json({ ok: true, status: approve ? "approved" : "rejected" });
+  } catch (e) { console.error("[decideTopup]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+}
+app.post("/admin/approveTopup", auth, adminOnly, (req, res) => decideTopup(req, res, true));
+app.post("/admin/rejectTopup", auth, adminOnly, (req, res) => decideTopup(req, res, false));
+
+/* أي مسار غير موجود يرجّع JSON بدل صفحة HTML */
+app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, "0.0.0.0", () => console.log("REAL VOICE server on :" + PORT));
