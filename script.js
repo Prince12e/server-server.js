@@ -82,12 +82,17 @@
   ];
 
   var DEFAULT_LUCKY_ODDS = [
-    { label: "0\u00d7", multiplierBps: 0, weight: 4500, pct: "45%" },
-    { label: "0.5\u00d7", multiplierBps: 5000, weight: 2000, pct: "20%" },
-    { label: "1\u00d7", multiplierBps: 10000, weight: 2000, pct: "20%" },
-    { label: "2\u00d7", multiplierBps: 20000, weight: 1000, pct: "10%" },
-    { label: "5\u00d7", multiplierBps: 50000, weight: 400, pct: "4%" },
-    { label: "10\u00d7", multiplierBps: 100000, weight: 100, pct: "1%" }
+    { label: "0×", multiplierBps: 0, weight: 3604.6, pct: "36.046%" },
+    { label: "0.3×", multiplierBps: 3000, weight: 2000, pct: "20%" },
+    { label: "0.5×", multiplierBps: 5000, weight: 1800, pct: "18%" },
+    { label: "1×", multiplierBps: 10000, weight: 1400, pct: "14%" },
+    { label: "2×", multiplierBps: 20000, weight: 650, pct: "6.5%" },
+    { label: "3×", multiplierBps: 30000, weight: 300, pct: "3%" },
+    { label: "5×", multiplierBps: 50000, weight: 160, pct: "1.6%" },
+    { label: "10×", multiplierBps: 100000, weight: 70, pct: "0.7%" },
+    { label: "50×", multiplierBps: 500000, weight: 12, pct: "0.12%" },
+    { label: "100×", multiplierBps: 1000000, weight: 3, pct: "0.03%" },
+    { label: "500×", multiplierBps: 5000000, weight: 0.4, pct: "0.004%" }
   ];
 
   var VIP_TIERS = [

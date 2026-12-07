@@ -131,7 +131,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
           <div class="mut" style="margin:6px 0">اكتب المضاعف (× سعر الهدية) ونسبة ظهوره. مجموع النسب لازم = 100%.</div>
           <div class="scroll"><table><thead><tr><th>#</th><th>المضاعف ×</th><th>النسبة %</th><th>الجائزة</th><th>الاحتمال</th></tr></thead><tbody id="lk-rows"></tbody></table></div>
           <div id="lk-sum" class="mut" style="margin:8px 0;line-height:1.9"></div>
-          <div class="row"><button class="btn ghost sm" id="lk-def" type="button">القيم الافتراضية</button><button class="btn ghost sm" id="lk-50" type="button">🎯 نسب 5× 10× 100× 1000× (فوز 10%)</button><button class="btn ghost sm" id="lk-sim" type="button">🎲 محاكاة 10,000 رمية</button></div>
+          <div class="row"><button class="btn ghost sm" id="lk-def" type="button">القيم الافتراضية</button><button class="btn ghost sm" id="lk-50" type="button">🎯 جدول الاحتمالات المعتمد (RTP 77%)</button><button class="btn ghost sm" id="lk-sim" type="button">🎲 محاكاة 10,000 رمية</button></div>
           <div id="lk-simout" class="mut" style="margin-top:6px"></div>
         </div>
         <div class="row"><label style="margin:0"><input id="g-active" type="checkbox" checked style="width:auto"> مفعّلة</label>
@@ -263,7 +263,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
       <div class="card"><h3>⚙️ إعدادات الشحن والماسات</h3>
         <label>رقم التحويل<input id="tp-pay" type="text" inputmode="numeric" /></label>
         <label>الباقات — سطر لكل باقة بالشكل: عدد العملات=السعر بالجنيه<textarea id="tp-pk" rows="7" style="direction:ltr"></textarea></label>
-        <div class="row"><label class="grow">نسبة الماسات للمستلم واستبدال العملات % (50 = كل 100 عملة = 50 ماسة)<input id="tp-dpct" type="number" min="0" max="100" /></label>
+        <div class="row"><label class="grow">نسبة الماسات للمستلم (10 = كل 100 عملة = 10 ماسات)<input id="tp-dpct" type="number" min="0" max="100" /></label>
           <label class="grow">كل 1 ماسة = كم عملة عند التحويل<input id="tp-drate" type="number" min="0.01" step="0.01" /></label></div>
         <button class="btn ok" id="tp-save" type="button" style="margin-top:8px">💾 حفظ الإعدادات</button>
       </div>
@@ -591,11 +591,16 @@ $("lk-save").onclick=()=>{const mr=Number($("lk-maxrtp").value),pc=Number($("lk-
   if(!(mr>0&&mr<=100))return toast("أقصى RTP لازم بين 1 و 100");if(!(pc>=0)||!(rs>=0)||!(dc>=0))return toast("اكتب أرقام صحيحة");
   run(async()=>{await db.ref().update({"luckySettings/enabled":$("lk-on").checked,"app_settings/luckyMaxRtp":mr,"app_settings/luckyPoolCapPct":pc,"app_settings/luckyReserve":rs,"app_settings/luckyDailyNetCap":dc});
     await audit({action:"luckySettings",note:"on="+$("lk-on").checked+" maxRtp="+mr+" pool="+pc+" reserve="+rs+" dayCap="+dc});toast("تم حفظ إعدادات الحظ ✅")})};
-const LK_DEF=[{mult:0,pct:45},{mult:0.5,pct:20},{mult:1,pct:20},{mult:2,pct:10},{mult:5,pct:4},{mult:10,pct:1}];
+const LK_DEF=[
+ {mult:0,pct:36.046},{mult:0.3,pct:20},{mult:0.5,pct:18},{mult:1,pct:14},
+ {mult:2,pct:6.5},{mult:3,pct:3},{mult:5,pct:1.6},{mult:10,pct:0.7},
+ {mult:50,pct:0.12},{mult:100,pct:0.03},{mult:500,pct:0.004}
+];
+const LK_50=LK_DEF;
 const LK_50=[{mult:0,pct:90},{mult:5,pct:8.59},{mult:10,pct:1.2},{mult:100,pct:0.2},{mult:1000,pct:0.01}];
 const lkRtp=o=>(o||[]).reduce((s,x)=>s+(Number(x.mult)||0)*(Number(x.pct)||0),0);
 function lkFill(l){const o=(l&&l.odds&&l.odds.length?l.odds:LK_DEF);$("g-luck-on").checked=!!(l&&l.enabled);
-  $("lk-rows").innerHTML=Array.from({length:6},(_,i)=>{const x=o[i]||{mult:"",pct:""};return `<tr><td>${i+1}</td><td><input class="lk-m" type="number" step="any" min="0" value="${x.mult}" style="width:80px"></td><td><input class="lk-p" type="number" step="any" min="0" max="100" value="${x.pct}" style="width:80px"></td><td class="lk-r mut"></td><td class="lk-c mut"></td></tr>`}).join("");lkCalc()}
+  $("lk-rows").innerHTML=Array.from({length:11},(_,i)=>{const x=o[i]||{mult:"",pct:""};return `<tr><td>${i+1}</td><td><input class="lk-m" type="number" step="any" min="0" value="${x.mult}" style="width:80px"></td><td><input class="lk-p" type="number" step="any" min="0" max="100" value="${x.pct}" style="width:80px"></td><td class="lk-r mut"></td><td class="lk-c mut"></td></tr>`}).join("");lkCalc()}
 function lkRead(){const m=[...document.querySelectorAll(".lk-m")],p=[...document.querySelectorAll(".lk-p")];
   return {enabled:$("g-luck-on").checked,odds:m.map((e,i)=>({mult:Number(e.value||0),pct:Number(p[i].value||0)})).filter(x=>x.pct>0)}}
 function lkCalc(){const l=lkRead(),tot=l.odds.reduce((s,x)=>s+x.pct,0),rtp=lkRtp(l.odds),price=Math.floor(Number($("g-price").value||0));
@@ -1253,7 +1258,7 @@ function fillTopupSettings(){
   let arr=Array.isArray(SET.topupPackages)?SET.topupPackages:Object.values(SET.topupPackages||{});
   arr=arr.filter(p=>p&&Number(p.coins)>0&&Number(p.price)>0).map(p=>[Number(p.coins),Number(p.price)]);
   $("tp-pk").value=(arr.length?arr:DEF_PK).map(p=>p[0]+"="+p[1]).join("\n");
-  $("tp-dpct").value=SET.diamondPct!=null?SET.diamondPct:50;
+  $("tp-dpct").value=SET.diamondPct!=null?SET.diamondPct:10;
   $("tp-drate").value=SET.diamondToCoin!=null?SET.diamondToCoin:0.5;
 }
 $("tp-save").onclick=()=>run(async()=>{
