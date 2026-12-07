@@ -1,0 +1,56 @@
+{
+  "project_info": {
+    "project_number": "1051527775983",
+    "firebase_url": "https://real-voice-aec71-default-rtdb.firebaseio.com",
+    "project_id": "real-voice-aec71",
+    "storage_bucket": "real-voice-aec71.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1051527775983:android:0e0e73277b25c9ae6b7d1a",
+        "android_client_info": {
+          "package_name": "com.realvoice.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1051527775983-15vjui9kbgembuv6qt00gb73j59b4suu.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.realvoice.app",
+            "certificate_hash": "482133aa3f3eae459dd6a52420f26eaeacbffe6a"
+          }
+        },
+        {
+          "client_id": "1051527775983-9io6pe7il9nu89rml48il88ndu8n5fc2.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.realvoice.app",
+            "certificate_hash": "453c09054f8b4e54d1ffff2b06acbcb3a6a8213a"
+          }
+        },
+        {
+          "client_id": "1051527775983-fn0nghmsa9mr4pf3r2emnvf6psihrp2l.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAz53AKBciWta_pCioZD9mypRcup0xif3Q"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1051527775983-ef0845m9ge41l1mik5j589pahn9mnti0.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>REAL VOICE — لوحة الإدارة</title>
+<style>
+:root{--bg:#1A1A1F;--panel:#232238;--panel2:#2D2B55;--ink:#FBF4E6;--mut:#B4A8C8;--line:rgba(166,120,185,.22);--brand:#6A5ACD;--brand2:#A678B9;--gold:#F4A62A;--ok:#22c55e;--bad:#ef4444;--r:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:14px}
+.hidden{display:none!important}
+.top{position:sticky;top:0;z-index:20;background:rgba(26,26,31,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);padding:10px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.logo{display:flex;align-items:center;gap:10px;font-weight:900}
+.logo i{width:34px;height:34px;border-radius:11px;background:linear-gradient(135deg,var(--brand),var(--brand2));display:grid;place-items:center;font-style:normal}
+.nav{display:flex;gap:6px;overflow-x:auto;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.nav button{white-space:nowrap;border:1px solid var(--line);background:var(--panel2);color:var(--mut);border-radius:999px;padding:8px 14px;font:inherit;font-weight:700;cursor:pointer}
+.nav button.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;border-color:transparent}
+.wrap{max-width:1100px;margin:0 auto;padding:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:14px}
+h2{margin:0 0 12px;font-size:17px}
+h3{margin:0 0 8px;font-size:14px;color:var(--mut)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:22px;color:var(--gold)}.stat span{font-size:12px;color:var(--mut)}
+input,select,textarea{width:100%;background:#0b0f1c;border:1px solid var(--line);border-radius:10px;color:var(--ink);padding:9px 11px;font:inherit}
+label{display:block;font-size:12px;color:var(--mut);margin-bottom:8px}
+.btn{border:0;border-radius:10px;padding:9px 14px;font:inherit;font-weight:800;color:#fff;background:var(--brand);cursor:pointer}
+.btn.ok{background:var(--ok);color:#04210f}.btn.bad{background:var(--bad)}.btn.gold{background:var(--gold);color:#1a1203}.btn.ghost{background:var(--panel2);border:1px solid var(--line)}
+.btn.sm{padding:6px 10px;font-size:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:0 0 auto}.row>.grow{flex:1 1 140px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:560px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th{color:var(--mut);font-size:12px;font-weight:700}
+.av{width:36px;height:36px;border-radius:12px;background:var(--panel2) center/cover;display:inline-grid;place-items:center;font-weight:900;vertical-align:middle;margin-left:8px}
+.pill{padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;background:rgba(34,197,94,.16);color:#4ade80}.pill.off{background:rgba(239,68,68,.16);color:#f87171}
+code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#1f2937;border:1px solid var(--line);padding:10px 16px;border-radius:12px;z-index:99;display:none;max-width:90vw}
+.login{max-width:380px;margin:12vh auto;text-align:center}
+.thumb{width:90px;height:50px;border-radius:8px;object-fit:cover;background:var(--panel2)}
+/* ===== إدارة المتجر (تبويبات الأقسام) ===== */
+.st-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:12px}
+.st-tab{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--panel2);color:var(--mut);border-radius:14px;padding:10px 12px;font:inherit;font-weight:800;cursor:pointer;text-align:start}
+.st-tab i{font-style:normal;font-size:20px}
+.st-tab small{display:block;font-size:10.5px;font-weight:600;opacity:.8}
+.st-tab.on{background:linear-gradient(135deg,var(--brand),var(--brand2));color:#fff;border-color:transparent;box-shadow:0 6px 18px rgba(106,90,205,.35)}
+.st-tab.soon{opacity:.6}
+.st-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:14px}
+.st-ph{text-align:center;padding:38px 14px}.st-ph i{display:block;font-style:normal;font-size:52px;margin-bottom:8px}
+.st-pv{width:64px;height:48px;object-fit:contain;border-radius:8px;background:var(--panel2)}
+
+/* ===== لوحة الألوان ===== */
+.th-presets{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.th-preset{flex:0 0 auto;border:1px solid var(--line);background:var(--panel2);color:var(--ink);border-radius:14px;padding:9px 12px;font:inherit;font-weight:800;cursor:pointer;display:flex;flex-direction:column;gap:7px;align-items:center;min-width:112px}
+.th-preset:active{transform:scale(.96)}
+.th-dots{display:flex}.th-dots i{width:18px;height:18px;border-radius:50%;margin-inline-start:-5px;border:2px solid var(--panel2)}
+.th-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.th-item{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);border-radius:16px;padding:10px}
+.th-sw{position:relative;width:48px;height:48px;flex:0 0 48px;border-radius:50%;overflow:hidden;border:3px solid rgba(255,255,255,.25);box-shadow:0 3px 10px rgba(0,0,0,.35)}
+.th-sw input{position:absolute;inset:-12px;width:80px;height:80px;border:0;padding:0;cursor:pointer;opacity:0}
+.th-sw span{position:absolute;inset:0}
+.th-txt{min-width:0;flex:1}
+.th-txt b{display:block;font-size:13px}
+.th-txt small{display:block;font-size:11px;color:var(--mut);margin-bottom:4px}
+.th-txt input{width:100%;padding:5px 7px;font-size:12px;direction:ltr;text-align:left;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:8px}
+.th-prev{margin-top:14px;border-radius:22px;overflow:hidden;border:1px solid var(--line);background:var(--p-bg);color:var(--p-ink);max-width:340px;margin-inline:auto}
+.th-prev .pv-top{background:linear-gradient(135deg,var(--p-card),var(--p-brand));padding:12px 14px;font-weight:900;display:flex;justify-content:space-between;align-items:center}
+.th-prev .pv-body{padding:14px;display:flex;flex-direction:column;gap:10px;background:linear-gradient(170deg,var(--p-card),var(--p-bg2) 55%,var(--p-bg))}
+.th-prev .pv-room{display:flex;gap:10px;align-items:center;background:var(--p-card2);border:1px solid var(--p-line);border-radius:16px;padding:10px}
+.th-prev .pv-av{width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,var(--p-accent),var(--p-cream));display:grid;place-items:center;font-size:22px}
+.th-prev .pv-btns{display:flex;gap:8px}
+.th-prev .pv-b{flex:1;text-align:center;padding:10px;border-radius:12px;font-weight:900;font-size:13px;color:#fff;background:linear-gradient(135deg,var(--p-brand),var(--p-brand2))}
+.th-prev .pv-b.g{background:linear-gradient(135deg,var(--p-accent),var(--p-cream));color:#2b1a00}
+.th-prev .pv-mut{color:var(--p-muted);font-size:11.5px}
+.th-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.th-actions .btn{flex:1 1 140px}
+@media(min-width:700px){.th-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div id="toast"></div>
+
+<div id="login" class="wrap"><div class="card login">
+  <div class="logo" style="justify-content:center;margin-bottom:12px"><i>🎙️</i> REAL VOICE</div>
+  <p class="mut">لوحة الإدارة — سجّل الدخول بحساب Google المصرّح له (isAdmin).</p>
+  <button class="btn" id="login-btn" type="button">تسجيل الدخول بحساب Google</button>
+</div></div>
+
+<div id="app" class="hidden">
+  <div class="top">
+    <div class="logo"><i>🎙️</i><div>لوحة الإدارة <span class="pill">الإصدار 27</span><div class="mut" id="who"></div></div></div>
+    <div class="row" style="gap:8px"><button class="btn sm" id="quick-banner" type="button" title="إضافة بنر">🖼️ ＋ بنر</button><button class="btn bad sm" id="logout" type="button">خروج</button></div>
+  </div>
+  <div class="nav" id="nav"></div>
+  <div class="wrap">
+
+    <section data-sec="dash"><div class="card"><h2>📊 نظرة عامة</h2><div class="grid" id="stats"></div></div></section>
+
+    <section data-sec="users" class="hidden"><div class="card">
+      <h2>👥 المستخدمون</h2>
+      <input id="u-q" placeholder="ابحث بالاسم أو ID أو UID..." />
+      <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>الرصيد</th><th>منح / خصم عملات</th><th>تغيير ID</th></tr></thead><tbody id="u-body"></tbody></table></div>
+    </div></section>
+
+    <section data-sec="rooms" class="hidden"><div class="card">
+      <h2>🎙️ الغرف</h2>
+      <div class="scroll"><table><thead><tr><th>الغرفة</th><th>المالك</th><th>المقاعد</th><th>إجراءات</th></tr></thead><tbody id="r-body"></tbody></table></div>
+    </div></section>
+
+    <section data-sec="gifts" class="hidden">
+      <div class="card"><h2 id="g-title">🎁 إضافة هدية</h2>
+        <div class="row">
+          <label class="grow">الاسم<input id="g-name" /></label>
+          <label style="width:90px">الإيموجي<input id="g-emoji" placeholder="🎁" /></label>
+          <label style="width:110px">السعر<input id="g-price" type="number" min="0" /></label>
+          <label style="width:90px">الترتيب<input id="g-order" type="number" value="1" /></label>
+        </div>
+        <div class="row">
+          <label class="grow">نوع الهدية<select id="g-type"><option value="normal">🎁 هدية عادية</option><option value="lucky">🍀 هدية حظ</option></select></label>
+          <label style="width:130px">القسم في الصندوق<select id="g-cat"><option value="">عادة</option><option>هدايا</option><option>فعالية</option><option>مشاهير</option><option>VIP</option></select></label>
+          <label id="g-recv-wrap" style="width:170px">يصل للمستلم % من السعر<input id="g-recv" type="number" min="0" max="100" value="100" /></label>
+        </div>
+        <div class="mut" id="g-recv-note" style="margin:2px 0 8px">مثال: هدية سعرها 100 و النسبة 100% → المستلم ياخد 100 في حسابه.</div>
+        <label>رابط صورة الهدية (اختياري، يظهر بدل الإيموجي)<input id="g-img" placeholder="https://..." /></label>
+        <label>🔊 صوت الهدية — اختر من المكتبة (قسم 🔊 الأصوات)<select id="g-sound-pick"><option value="">— اختر من المكتبة —</option></select></label>
+        <div class="row"><label class="grow" style="margin:0">أو الصق رابط mp3 مباشر (لو فاضي يشتغل صوت تلقائي)<input id="g-sound" placeholder="https://.../sound.mp3" /></label><button class="btn ghost sm" id="g-sound-test" type="button" style="align-self:flex-end">▶ تجربة</button></div>
+        <label style="margin:0 0 8px"><input id="g-full" type="checkbox" checked style="width:auto"> 📺 تظهر ملء الشاشة بالكامل (للهدايا العادية)</label>
+        <div class="card" id="g-luck-card" style="display:none;margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:12px">
+          <input id="g-luck-on" type="checkbox" style="display:none"><b>🍀 جدول الحظ — اللي يرجع لحساب المرسل (مكسب أو خسارة)</b>
+          <div class="mut" style="margin:6px 0">اكتب المضاعف (× سعر الهدية) ونسبة ظهوره. مجموع النسب لازم = 100%.</div>
+          <div class="scroll"><table><thead><tr><th>#</th><th>المضاعف ×</th><th>النسبة %</th><th>الجائزة</th><th>الاحتمال</th></tr></thead><tbody id="lk-rows"></tbody></table></div>
+          <div id="lk-sum" class="mut" style="margin:8px 0;line-height:1.9"></div>
+          <div class="row"><button class="btn ghost sm" id="lk-def" type="button">القيم الافتراضية</button><button class="btn ghost sm" id="lk-sim" type="button">🎲 محاكاة 10,000 رمية</button></div>
+          <div id="lk-simout" class="mut" style="margin-top:6px"></div>
+        </div>
+        <div class="row"><label style="margin:0"><input id="g-active" type="checkbox" checked style="width:auto"> مفعّلة</label>
+          <button class="btn ok" id="g-save" type="button">حفظ الهدية</button><button class="btn ghost" id="g-reset" type="button">جديد</button></div>
+      </div>
+      <div id="g-lists">
+      <div class="card"><h2>🎁 الهدايا العادية</h2>
+        <div class="mut" style="margin-bottom:6px">عدّل السعر ونسبة وصولها للمستلم مباشرة من الجدول واضغط 💾.</div>
+        <div class="scroll"><table><thead><tr><th>الهدية</th><th>السعر 🪙</th><th>يصل للمستلم %</th><th>المستلم ياخد</th><th>الترتيب</th><th>الحالة</th><th></th></tr></thead><tbody id="g-body-normal"></tbody></table></div>
+      </div>
+      <div class="card"><h2>🍀 هدايا الحظ</h2>
+        <div class="mut" style="margin-bottom:6px">لتعديل نسب الحظ اضغط «تعديل» وغيّر جدول المضاعفات (المجموع لازم 100%).</div>
+        <div class="scroll"><table><thead><tr><th>الهدية</th><th>السعر 🪙</th><th>العائد RTP</th><th>احتمال الربح</th><th>الترتيب</th><th>الحالة</th><th></th></tr></thead><tbody id="g-body-lucky"></tbody></table></div>
+      </div>
+      </div>
+    </section>
+
+    <section data-sec="frames" class="hidden">
+      <div class="card"><h2>👑 إطارات الصور الشخصية</h2>
+        <p class="mut">ضع رابط GIF أو PNG عام من Cloudinary، ثم أدخل ID المستخدم وحدد مدة الهدية. لا يحتاج Firebase Storage أو اشتراك Storage.</p>
+        <label>رابط الإطار المباشر من Cloudinary (GIF / PNG)<input id="fr-url" type="url" value="https://res.cloudinary.com/lplvzed5/image/upload/royal-frame-512.gif" placeholder="https://res.cloudinary.com/.../image/upload/...gif" /></label>
+        <label>اسم الإطار<input id="fr-name" value="التاج الملكي" /></label>
+        <div class="row"><label class="grow">المستلم من القائمة<select id="fr-user"><option value="">اختر المستخدم</option></select></label>
+          <label class="grow">أو اكتب ID المستخدم<input id="fr-user-id" type="text" inputmode="numeric" placeholder="مثال: 1000001" autocomplete="off"></label>
+          <label style="width:150px">المدة<select id="fr-duration"><option value="604800000">7 أيام</option><option value="2592000000">30 يوم</option><option value="86400000">يوم واحد</option><option value="0">بدون انتهاء</option><option value="custom">تحديد بالساعات</option></select></label>
+          <label id="fr-custom-wrap" style="width:120px;display:none">عدد الساعات<input id="fr-hours" type="number" min="1" value="24"></label>
+        </div>
+        <button class="btn ok" id="fr-send" type="button">🎁 رفع وإرسال الإطار</button>
+        <div id="fr-status" class="mut" style="margin-top:8px"></div>
+      </div>
+      <div class="card"><h3>الإطارات المرسلة</h3><div class="scroll"><table><thead><tr><th>المستخدم</th><th>الإطار</th><th>الصلاحية</th><th></th></tr></thead><tbody id="fr-body"></tbody></table></div></div>
+    </section>
+
+    <section data-sec="entrances" class="hidden">
+      <div class="card"><h2>🚗 دخوليات الغرفة</h2>
+        <p class="mut">الدخولية بتظهر شاشة كاملة مع صوت لما أي مستخدم يدخل الغرفة، ولكل اللي في الغرفة. لو ما ضفتش حاجة بتشتغل العربية الأساسية تلقائياً. ضع رابط GIF/PNG/WEBP (وصوت mp3 اختياري) أو ارفعهم من هنا على Cloudinary.</p>
+        <div class="row"><label class="grow">Cloudinary Cloud name<input id="en-cloud" value="lplvzed5" autocomplete="off" style="direction:ltr" /></label>
+          <label class="grow">Upload preset (Unsigned)<input id="en-preset" placeholder="مثال: realvoice_unsigned" autocomplete="off" style="direction:ltr" /></label></div>
+        <label>اسم الدخولية<input id="en-name" placeholder="مثال: عربية ذهبية" /></label>
+        <label>رابط الصورة / GIF (https)<input id="en-img" type="url" placeholder="https://res.cloudinary.com/.../entry.gif" style="direction:ltr" /></label>
+        <div class="row"><input id="en-img-file" type="file" accept="image/gif,image/png,image/webp,image/jpeg" class="grow" /><button class="btn ghost sm" id="en-img-up" type="button">⬆️ رفع الصورة</button></div>
+        <label>رابط الصوت mp3 (اختياري)<input id="en-snd" type="url" placeholder="https://res.cloudinary.com/.../engine.mp3" style="direction:ltr" /></label>
+        <div class="row"><select id="en-snd-pick" class="grow"><option value="">— أو اختر من مكتبة الأصوات —</option></select>
+          <input id="en-snd-file" type="file" accept="audio/*" class="grow" /><button class="btn ghost sm" id="en-snd-up" type="button">⬆️ رفع الصوت</button></div>
+        <div class="row"><label style="width:170px">مدة العرض (ثانية)<input id="en-sec" type="number" min="3" max="10" value="5" /></label></div>
+        <div class="row" style="margin-top:6px"><label class="grow">🎬 شكل ظهور الدخولية<select id="en-mode"><option value="classic">الافتراضي (في المنتصف)</option><option value="full">ملء الشاشة كاملة (بقص)</option><option value="fit">ملء الشاشة (الصورة كاملة بدون قص)</option><option value="side">صغيرة تيجي من الجنب</option></select></label>
+          <label class="grow">جهة الدخول (للصغيرة)<select id="en-side"><option value="right">من اليمين</option><option value="left">من الشمال</option></select></label></div>
+        <div class="row"><label class="grow">حجم الصورة (للصغيرة): <b id="en-size-v">55</b>% من عرض الشاشة<input id="en-size" type="range" min="25" max="90" value="55" /></label>
+          <label class="grow">شفافية الصورة: <b id="en-op-v">100</b>%<input id="en-op" type="range" min="20" max="100" value="100" /></label>
+          <label class="grow">تعتيم الخلفية: <b id="en-dim-v">0</b>% (0 = خلفية شفافة)<input id="en-dim" type="range" min="0" max="100" value="0" /></label></div>
+        <div class="row"><button class="btn ghost" id="en-prev" type="button">▶ معاينة</button><button class="btn ok" id="en-add" type="button">➕ حفظ في المكتبة</button></div>
+        <div id="en-status" class="mut" style="margin-top:8px"></div>
+      </div>
+      <div class="card"><h3>⚙️ الدخولية الافتراضية لكل المستخدمين</h3>
+        <div class="row"><label class="grow">اللي بتظهر لأي مستخدم ما عندوش دخولية خاصة<select id="en-default"></select></label>
+          <button class="btn ok" id="en-default-save" type="button">💾 حفظ</button></div>
+      </div>
+      <div class="card"><h3>👑 إهداء دخولية خاصة لمستخدم</h3>
+        <label>الدخولية<select id="en-grant-ent"></select></label>
+        <div class="row"><label class="grow">المستخدم من القائمة<select id="en-user"><option value="">اختر المستخدم</option></select></label>
+          <label class="grow">أو اكتب ID المستخدم<input id="en-user-id" type="text" inputmode="numeric" placeholder="مثال: 1000001" autocomplete="off" /></label>
+          <label style="width:150px">المدة<select id="en-dur"><option value="0">بدون انتهاء</option><option value="86400000">يوم واحد</option><option value="604800000">7 أيام</option><option value="2592000000">30 يوم</option></select></label></div>
+        <button class="btn ok" id="en-grant" type="button">🎁 إهداء الدخولية</button>
+      </div>
+      <div class="card"><h3>📚 مكتبة الدخوليات</h3><div class="scroll"><table><thead><tr><th>الدخولية</th><th>المدة</th><th>الصوت</th><th>الحالة</th><th></th></tr></thead><tbody id="en-body"></tbody></table></div></div>
+      <div class="card"><h3>🎒 الدخوليات المفعّلة عند المستخدمين (مشتراة / مهداة)</h3><div class="scroll"><table><thead><tr><th>المستخدم</th><th>الدخولية</th><th>الصلاحية</th><th></th></tr></thead><tbody id="en-actives"></tbody></table></div></div>
+      <div class="card"><h3>الدخوليات الممنوحة قديماً (إجبارية)</h3><div class="scroll"><table><thead><tr><th>المستخدم</th><th>الدخولية</th><th>الصلاحية</th><th></th></tr></thead><tbody id="en-grants"></tbody></table></div></div>
+    </section>
+
+    <section data-sec="topup" class="hidden">
+      <div class="card"><h2>💳 طلبات شحن العملات</h2>
+        <p class="mut">المستخدم بيحوّل ويرفع سكرين. اضغط «السكرين» للمعاينة، وبعدها «موافق» عشان العملات توصله أو «رفض».</p>
+        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>الباقة</th><th>الوقت</th><th>الحالة</th><th></th></tr></thead><tbody id="tp-body"></tbody></table></div>
+      </div>
+      <div class="card"><h3>⚙️ إعدادات الشحن والماسات</h3>
+        <label>رقم التحويل<input id="tp-pay" type="text" inputmode="numeric" /></label>
+        <label>الباقات — سطر لكل باقة بالشكل: عدد العملات=السعر بالجنيه<textarea id="tp-pk" rows="7" style="direction:ltr"></textarea></label>
+        <div class="row"><label class="grow">نسبة الماسات للمستلم واستبدال العملات % (50 = كل 100 عملة = 50 ماسة)<input id="tp-dpct" type="number" min="0" max="100" /></label>
+          <label class="grow">كل 1 ماسة = كم عملة عند التحويل<input id="tp-drate" type="number" min="0.01" step="0.01" /></label></div>
+        <button class="btn ok" id="tp-save" type="button" style="margin-top:8px">💾 حفظ الإعدادات</button>
+      </div>
+    </section>
+
+    <section data-sec="store" class="hidden">
+      <div class="card"><h2 style="margin:0">🛍️ إدارة المتجر</h2>
+        <p class="mut" style="margin:6px 0 0">كل قسم له لوحة تحكم مستقلة — اللي بتضيفه هنا بيظهر للمستخدمين في «البروفايل ← المتجر»، وبعد الشراء بيروح على «🎒 حقيبتي» والمستخدم هو اللي يفعّله أو يوقّفه.</p>
+        <div class="st-tabs" id="st-tabs"></div>
+      </div>
+
+      <div data-stp="frame">
+        <div class="st-stats" id="st-stats-frame"></div>
+        <div class="card"><h2>🖼️ إضافة إطار للمتجر</h2>
+          <p class="mut">ضع رابط GIF/PNG مباشر (Cloudinary مثلاً) وحدد السعر.</p>
+          <label>رابط الإطار (HTTPS ينتهي بـ GIF أو PNG)<input id="st-url" type="url" placeholder="https://res.cloudinary.com/.../frame.png" /></label>
+          <label>اسم الإطار<input id="st-name" type="text" /></label>
+          <div class="row"><label class="grow">السعر (عملات)<input id="st-price" type="number" min="0" value="1000" /></label>
+            <label class="grow">المدة بالأيام (0 = دائم)<input id="st-days" type="number" min="0" value="30" /></label></div>
+          <button class="btn ok" id="st-add" type="button" style="margin-top:8px">➕ إضافة للمتجر</button>
+        </div>
+        <div class="card"><h3>إطارات المتجر</h3><div class="scroll"><table><thead><tr><th>الصورة</th><th>الاسم</th><th>السعر 🪙</th><th>المدة</th><th>الحالة</th><th></th></tr></thead><tbody id="st-body"></tbody></table></div></div>
+      </div>
+
+      <div data-stp="entry" class="hidden">
+        <div class="st-stats" id="st-stats-entry"></div>
+        <div class="card"><h2>🚗 إضافة دخولية للمتجر</h2>
+          <p class="mut">الدخولية بتظهر شاشة كاملة مع صوت لما صاحبها يدخل الغرفة. المستخدم يشتريها بالعملات، وتروح حقيبته، وهو يفعّلها أو يوقّفها براحته.</p>
+          <div class="row"><label class="grow">Cloudinary Cloud name<input id="se-cloud" autocomplete="off" style="direction:ltr" /></label>
+            <label class="grow">Upload preset (Unsigned)<input id="se-preset" placeholder="مثال: realvoice_unsigned" autocomplete="off" style="direction:ltr" /></label></div>
+          <label>اسم الدخولية<input id="se-name" placeholder="مثال: عربية ذهبية" /></label>
+          <label>رابط الصورة / GIF (https)<input id="se-img" type="url" placeholder="https://res.cloudinary.com/.../entry.gif" style="direction:ltr" /></label>
+          <div class="row"><input id="se-img-file" type="file" accept="image/gif,image/png,image/webp,image/jpeg" class="grow" /><button class="btn ghost sm" id="se-img-up" type="button">⬆️ رفع الصورة</button></div>
+          <label>رابط الصوت mp3 (اختياري)<input id="se-snd" type="url" placeholder="https://res.cloudinary.com/.../engine.mp3" style="direction:ltr" /></label>
+          <div class="row"><select id="se-snd-pick" class="grow"><option value="">— أو اختر من مكتبة الأصوات —</option></select>
+            <input id="se-snd-file" type="file" accept="audio/*" class="grow" /><button class="btn ghost sm" id="se-snd-up" type="button">⬆️ رفع الصوت</button></div>
+          <div class="row">
+            <label class="grow">السعر (عملات)<input id="se-price" type="number" min="0" value="5000" /></label>
+            <label class="grow">مدة الملكية بالأيام (0 = دائمة)<input id="se-days" type="number" min="0" value="30" /></label>
+            <label class="grow">مدة العرض (ثانية 3–10)<input id="se-sec" type="number" min="3" max="10" value="5" /></label>
+            <label class="grow">الترتيب في المتجر (الأصغر أولاً)<input id="se-order" type="number" value="0" /></label>
+          </div>
+        <div class="row" style="margin-top:6px"><label class="grow">🎬 شكل ظهور الدخولية<select id="se-mode"><option value="classic">الافتراضي (في المنتصف)</option><option value="full">ملء الشاشة كاملة (بقص)</option><option value="fit">ملء الشاشة (الصورة كاملة بدون قص)</option><option value="side">صغيرة تيجي من الجنب</option></select></label>
+          <label class="grow">جهة الدخول (للصغيرة)<select id="se-side"><option value="right">من اليمين</option><option value="left">من الشمال</option></select></label></div>
+        <div class="row"><label class="grow">حجم الصورة (للصغيرة): <b id="se-size-v">55</b>% من عرض الشاشة<input id="se-size" type="range" min="25" max="90" value="55" /></label>
+          <label class="grow">شفافية الصورة: <b id="se-op-v">100</b>%<input id="se-op" type="range" min="20" max="100" value="100" /></label>
+          <label class="grow">تعتيم الخلفية: <b id="se-dim-v">0</b>% (0 = خلفية شفافة)<input id="se-dim" type="range" min="0" max="100" value="0" /></label></div>
+          <div class="row" style="margin-top:6px"><button class="btn ghost" id="se-prev" type="button">▶ معاينة</button><button class="btn ok" id="se-add" type="button">➕ إضافة للمتجر</button></div>
+          <div id="se-status" class="mut" style="margin-top:8px"></div>
+        </div>
+        <div class="card"><h3>🚗 دخوليات المتجر</h3><div class="scroll"><table><thead><tr><th>المعاينة</th><th>الاسم</th><th>السعر 🪙</th><th>الملكية</th><th>العرض</th><th>الصوت</th><th>الحالة</th><th></th></tr></thead><tbody id="se-body"></tbody></table></div></div>
+      </div>
+
+      <div data-stp="soon" class="hidden"><div class="card st-ph"><i id="st-soon-ic">🚧</i><h2 id="st-soon-t" style="margin-bottom:6px"></h2>
+        <p class="mut">القسم ده ظاهر للمستخدمين في المتجر لكن لسه ما اتفعّلش (مفيش له تطبيق عند المستخدم)، فمش هينفع تبيع منه دلوقتي. لما نجهّزه هتلاقي هنا لوحة تحكم كاملة زي الإطارات والدخوليات.</p></div></div>
+    </section>
+
+    <section data-sec="cup" class="hidden"><div class="card">
+      <div class="row" style="justify-content:space-between"><h2 style="margin:0">🏆 كاس الغرف (كل الغرف)</h2>
+        <div class="row"><button class="btn ghost sm" id="cup-refresh" type="button">🔄 تحديث</button><button class="btn bad sm" id="cup-reset" type="button">تصفير الكاس بالكامل</button></div></div>
+      <div class="scroll"><table><thead><tr><th>#</th><th>المرسل</th><th>عدد الهدايا</th><th>القيمة 🪙</th></tr></thead><tbody id="c-body"></tbody></table></div>
+    </div></section>
+
+    <section data-sec="lucky" class="hidden"><div class="card">
+      <h2>🎲 هدايا الحظ</h2>
+      <div class="mut" style="padding:10px 12px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);line-height:1.8">
+        النظام غير مفعّل افتراضياً. المعروض هنا معاينة للاحتمالات فقط؛ لا تفتح الإرسال أو تعدّل أرصدة الإنتاج من المتصفح.
+        تفعيل النظام وإدارة الكتالوج والأرصدة يحتاجان واجهة خادم موثّقة مع صلاحيات وسجل قيود مالي.
+      </div>
+      <div class="scroll"><table><thead><tr><th>المضاعف</th><th>النسبة</th><th>الجائزة (لهدية 100)</th></tr></thead><tbody>
+        <tr><td><b>0×</b></td><td>45%</td><td>0</td></tr><tr><td><b>0.5×</b></td><td>20%</td><td>50</td></tr>
+        <tr><td><b>1×</b></td><td>20%</td><td>100</td></tr><tr><td><b>2×</b></td><td>10%</td><td>200</td></tr>
+        <tr><td><b>5×</b></td><td>4%</td><td>500</td></tr><tr><td><b>10×</b></td><td>1%</td><td>1000</td></tr></tbody></table></div>
+      <label style="margin-top:10px">سعر الهدية للمعاينة<input id="lk-price" type="number" min="1" value="100" /></label>
+      <div class="scroll"><table><thead><tr><th>المضاعف</th><th>الجائزة</th></tr></thead><tbody id="lk-body"></tbody></table></div>
+    </div></section>
+
+    <section data-sec="sounds" class="hidden">
+      <div class="card"><h2>🔊 مكتبة الأصوات</h2>
+        <p class="mut">ارفع ملف mp3 على Cloudinary وانسخ الرابط المباشر (https) وضيفه هنا. بعدها اختاره من قايمة «مكتبة الأصوات» جوه أي هدية.</p>
+        <div class="row"><label class="grow">اسم الصوت<input id="sn-name" placeholder="مثال: صوت الأسد" /></label>
+          <label class="grow" style="flex:2">رابط الصوت (mp3)<input id="sn-url" placeholder="https://res.cloudinary.com/.../sound.mp3" /></label></div>
+        <div class="row"><button class="btn ok" id="sn-add" type="button">➕ إضافة للمكتبة</button><button class="btn ghost" id="sn-test" type="button">▶ تجربة الرابط</button></div>
+      </div>
+      <div class="card"><h3>الأصوات المحفوظة</h3>
+        <div class="scroll"><table><thead><tr><th>الاسم</th><th>الرابط</th><th></th></tr></thead><tbody id="sn-body"></tbody></table></div>
+      </div>
+    </section>
+
+    <section data-sec="banners" class="hidden"><div class="card">
+      <h2>🖼️ البنرات</h2>
+      <div class="row"><input class="grow" id="b-url" placeholder="رابط صورة البنر https://..." /><button class="btn ok" id="b-add" type="button">إضافة</button></div>
+      <div class="scroll"><table><tbody id="b-body"></tbody></table></div>
+    </div></section>
+
+    <section data-sec="theme" class="hidden"><div class="card">
+      <h2>🎨 ألوان التطبيق</h2>
+      <p class="mut" style="margin:0 0 12px">اختار لوحة جاهزة أو غيّر أي لون من الدوائر. المعاينة بتتحدّث فوراً، وبعد «حفظ وتطبيق» الألوان بتتغيّر عند كل المستخدمين بدون تحديث للتطبيق.</p>
+      <div class="th-presets" id="th-presets"></div>
+      <div class="th-grid" id="th-grid"></div>
+      <div class="th-prev" id="th-prev">
+        <div class="pv-top"><span>REAL VOICE</span><span>🔔</span></div>
+        <div class="pv-body">
+          <div class="pv-room"><div class="pv-av">🎙️</div><div><b>غرفة المعاينة</b><div class="pv-mut">ID 1000001 • 🎧 12</div></div></div>
+          <div class="pv-btns"><div class="pv-b">دخول</div><div class="pv-b g">🎁 هدية</div></div>
+        </div>
+      </div>
+      <div class="th-actions">
+        <button class="btn ok" id="th-save" type="button">✅ حفظ وتطبيق</button>
+        <button class="btn ghost" id="th-reset" type="button">↩️ رجوع للألوان الافتراضية</button>
+      </div>
+    </div></section>
+
+    <section data-sec="settings" class="hidden"><div class="card">
+      <h2>⚙️ إعدادات التطبيق</h2>
+      <label><input id="s-maint" type="checkbox" style="width:auto"> وضع الصيانة (يظهر شريط تنبيه للجميع)</label>
+      <label>رسالة الصيانة<input id="s-msg" /></label>
+      <label><input id="s-room" type="checkbox" style="width:auto"> السماح بإنشاء الغرف</label>
+      <label><input id="s-gifts" type="checkbox" style="width:auto"> تفعيل الهدايا</label>
+      <button class="btn ok" id="s-save" type="button">حفظ الإعدادات</button>
+    </div></section>
+
+    <section data-sec="reports" class="hidden"><div class="card">
+      <h2>🚩 البلاغات</h2>
+      <div class="scroll"><table><thead><tr><th>المُبلِّغ</th><th>المبلَّغ عنه</th><th>السبب</th><th>الحالة</th><th></th></tr></thead><tbody id="rp-body"></tbody></table></div>
+    </div></section>
+
+    <section data-sec="audit" class="hidden"><div class="card">
+      <h2>📜 سجل الإدارة</h2>
+      <div class="scroll"><table><thead><tr><th>العملية</th><th>المستهدف</th><th>التفاصيل</th><th>الوقت</th></tr></thead><tbody id="a-body"></tbody></table></div>
+    </div></section>
+
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyDyx4MBxvRM0L5FrrjVOfVePlKRSxGpMg4",authDomain:"real-voice-aec71.firebaseapp.com",databaseURL:"https://real-voice-aec71-default-rtdb.firebaseio.com",projectId:"real-voice-aec71",storageBucket:"real-voice-aec71.firebasestorage.app",messagingSenderId:"1051527775983",appId:"1:1051527775983:web:ae3794c162184fd56b7d1a"});
+const auth=firebase.auth(), db=firebase.database();
+const $=id=>document.getElementById(id);
+const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=n=>Number(n||0).toLocaleString("en-US");
+let TH={},P={},W={},R={},G={},B=[],RP={},SET={},editId=null,FR={},SN={};
+function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display="none",3200)}
+const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
+async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
+
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+$("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
+function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup()}
+$("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
+
+$("login-btn").onclick=async()=>{
+  try{
+    const cap=window.Capacitor;
+    const native=!!(cap&&cap.isNativePlatform&&cap.isNativePlatform());
+    if(native){
+      const FA=cap.Plugins&&cap.Plugins.FirebaseAuthentication;
+      if(!FA)throw{code:"native/no-plugin"};
+      const r=await FA.signInWithGoogle({skipNativeAuth:true});
+      const t=r&&r.credential&&r.credential.idToken;
+      if(!t)throw{code:"native/no-token"};
+      await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(t));
+    }else{
+      const prov=new firebase.auth.GoogleAuthProvider();
+      try{await auth.signInWithPopup(prov)}
+      catch(pe){
+        const c=pe&&pe.code;
+        if(c==="auth/popup-blocked"||c==="auth/operation-not-supported-in-this-environment"||c==="auth/web-storage-unsupported"||c==="auth/cancelled-popup-request"){await auth.signInWithRedirect(prov);return}
+        throw pe;
+      }
+    }
+  }catch(e){toast("فشل تسجيل الدخول ("+((e&&e.code)||"error")+")"+(e&&e.code==="auth/unauthorized-domain"?" — أضف دومين اللوحة في Firebase > Authentication > Authorized domains":""))}
+};
+$("logout").onclick=()=>auth.signOut();
+try{auth.getRedirectResult().catch(e=>toast("فشل تسجيل الدخول ("+((e&&e.code)||"error")+")"))}catch(e){}
+auth.onAuthStateChanged(async u=>{
+  if(!u){$("login").classList.remove("hidden");$("app").classList.add("hidden");return}
+  let ok=false,err=null;try{ok=(await db.ref("users/"+u.uid+"/isAdmin").once("value")).val()===true}catch(e){err=e}
+  if(!ok){
+    if(err)alert("تعذر التحقق من الصلاحية ("+((err&&err.code)||err.message||"error")+"). تأكد من قواعد قاعدة البيانات.\nUID: "+u.uid);
+    else alert("هذا الحساب ليس أدمن.\nاجعل القيمة users/"+u.uid+"/isAdmin = true من Firebase Console ثم أعد المحاولة.");
+    auth.signOut();return}
+  $("login").classList.add("hidden");$("app").classList.remove("hidden");$("who").textContent=u.email||u.uid;start();
+});
+
+let started=false;
+function start(){
+  if(started)return;started=true;
+  const on=(p,cb)=>db.ref(p).on("value",s=>cb(s.val()),()=>toast("تعذر القراءة من "+p));
+  on("publicProfiles",v=>{P=v||{};users();stats();entUsers();entUi()});
+  on("economy/wallets",v=>{W=v||{};users();stats()});
+  on("rooms",v=>{R=v||{};rooms();stats()});
+  on("gifts",v=>{G=v||{};gifts();stats()});
+  on("giftSounds",v=>{SN=v||{};sounds();entSoundPick();seSoundPick()});
+  on("profileFrames/catalog",v=>{FR=v||{};frameUsers();frameRows();storeRows()});
+  on("appConfig/theme",v=>{TH=v||{};themeFill()});
+  on("banners",v=>{B=Array.isArray(v)?v.filter(Boolean):Object.values(v||{});banners()});
+  on("app_settings",v=>{SET=v||{};fillSettings();fillTopupSettings();entUi()});
+  on("topups",v=>{TP=v||{};topupRows()});
+  on("reports",v=>{RP=v||{};reports();stats()});
+  db.ref("adminAuditLogs").limitToLast(60).on("value",s=>{
+    const a=Object.values(s.val()||{}).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
+    $("a-body").innerHTML=a.map(l=>`<tr><td>${esc(l.action)}</td><td><code>${esc(l.targetUid||l.target||"-")}</code></td><td>${l.oldValue!=null?esc(l.oldValue)+" ➔ "+esc(l.newValue):esc(l.delta!=null?l.delta+" (الرصيد "+l.newBalance+")":(l.note||""))}</td><td>${new Date(l.createdAt||0).toLocaleString("ar-EG")}</td></tr>`).join("")});
+}
+const bal=uid=>{const w=W[uid];return w==null?0:(typeof w==="object"?Number(w.balance!=null?w.balance:(w.coins||0)):Number(w))};
+const nameOf=uid=>(P[uid]||{}).name||uid;
+
+function stats(){
+  const coins=Object.keys(W).reduce((a,k)=>a+bal(k),0);
+  const open=Object.values(RP).filter(r=>r.status!=="resolved").length;
+  const items=[["المستخدمون",Object.keys(P).length],["الغرف",Object.keys(R).length],["الهدايا",Object.keys(G).length],["إجمالي العملات",coins],["بلاغات مفتوحة",open]];
+  $("stats").innerHTML=items.map(i=>`<div class="stat"><b>${num(i[1])}</b><span>${i[0]}</span></div>`).join("");
+}
+
+function users(){
+  const tb=$("u-body");if(!tb)return;
+  if(tb.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")return;
+  const q=($("u-q").value||"").trim().toLowerCase();
+  const l=Object.keys(P).filter(u=>{const p=P[u]||{};return!q||String(p.name||"").toLowerCase().includes(q)||String(p.specialId||"").includes(q)||u.toLowerCase().includes(q)}).slice(0,50);
+  tb.innerHTML=l.map(u=>{const p=P[u]||{};const ph=p.photo&&!String(p.photo).startsWith("data:")?`style="background-image:url('${esc(p.photo)}')"`:"";
+    return `<tr><td><span class="av" ${ph}>${ph?"":esc((p.name||"?")[0])}</span><b>${esc(p.name||"مستخدم")}</b><div class="mut">${esc(u)}</div></td>
+    <td><code>${esc(p.specialId||"-")}</code></td><td><b>${num(bal(u))}</b> 🪙</td>
+    <td><div class="row"><input id="c_${esc(u)}" type="number" min="1" placeholder="المبلغ" style="width:90px"><button class="btn ok sm" data-coin="${esc(u)}" data-s="1">منح</button><button class="btn bad sm" data-coin="${esc(u)}" data-s="-1">خصم</button></div></td>
+    <td><div class="row"><input id="i_${esc(u)}" maxlength="7" inputmode="numeric" placeholder="7 أرقام" style="width:100px"><button class="btn sm" data-id="${esc(u)}">تغيير</button></div></td></tr>`}).join("");
+}
+$("u-q").oninput=users;
+$("u-body").onclick=e=>{
+  const c=e.target.closest("[data-coin]"),i=e.target.closest("[data-id]");
+  if(c)coins(c.dataset.coin,Number(c.dataset.s));if(i)changeId(i.dataset.id);
+};
+function coins(uid,sign){
+  const amt=Math.floor(Number($("c_"+uid).value||0));if(!(amt>0))return toast("اكتب مبلغاً صحيحاً");
+  run(async()=>{
+    const r=await db.ref("economy/wallets/"+uid).transaction(w=>{
+      const cur=(w&&typeof w==="object")?w:{balance:Number(w||0)};const nb=Number(cur.balance!=null?cur.balance:(cur.coins||0))+sign*amt;
+      if(nb<0)return;return Object.assign({},cur,{balance:nb})});
+    if(!r.committed)return toast("الرصيد لا يكفي للخصم");
+    const nb=r.snapshot.val().balance;await audit({action:sign>0?"grantCoins":"deductCoins",targetUid:uid,delta:sign*amt,newBalance:nb});
+    $("c_"+uid).value="";toast("تم — الرصيد الجديد "+num(nb));
+  });
+}
+function changeId(uid){
+  const v=$("i_"+uid).value.trim();if(!/^\d{7}$/.test(v))return toast("ID يجب أن يكون 7 أرقام");
+  if(Object.keys(P).some(u=>u!==uid&&String((P[u]||{}).specialId)===v))return toast("هذا الـ ID مستخدم");
+  run(async()=>{const old=(P[uid]||{}).specialId||"";
+    await db.ref().update({["publicProfiles/"+uid+"/specialId"]:v,["users/"+uid+"/specialId"]:v});
+    await audit({action:"changeSpecialId",targetUid:uid,oldValue:old,newValue:v});toast("تم تغيير ID إلى "+v)});
+}
+
+function rooms(){
+  $("r-body").innerHTML=Object.keys(R).map(id=>{const r=R[id]||{};
+    return `<tr><td><b>${esc(r.name||id)}</b>${r.priv?' <span class="pill off">خاصة</span>':''}<div class="mut">${esc(id)}</div></td><td>${esc(nameOf(r.owner))}</td><td>${esc(r.seatCount||"-")}</td>
+    <td><div class="row"><button class="btn ghost sm" data-cup0="${esc(id)}">تصفير كاسها</button><button class="btn bad sm" data-delroom="${esc(id)}">حذف</button></div></td></tr>`}).join("")||`<tr><td colspan="4" class="mut">لا توجد غرف</td></tr>`;
+}
+$("r-body").onclick=e=>{
+  const c=e.target.closest("[data-cup0]"),d=e.target.closest("[data-delroom]");
+  if(c&&confirm("تصفير كاس هذه الغرفة؟"))run(async()=>{await db.ref().update({["giftEvents/"+c.dataset.cup0]:null,["rooms/"+c.dataset.cup0+"/giftTotal"]:null,["rooms/"+c.dataset.cup0+"/seatHearts"]:null,["rooms/"+c.dataset.cup0+"/giftSenders"]:null});await audit({action:"resetRoomCup",target:c.dataset.cup0});toast("تم")});
+  if(d&&confirm("حذف الغرفة نهائياً مع رسائلها وكاسها؟"))run(async()=>{const id=d.dataset.delroom,o=(R[id]||{}).owner;
+    const up={["rooms/"+id]:null,["roomMessages/"+id]:null,["giftEvents/"+id]:null};if(o)up["userRoomIndex/"+o]=null;
+    await db.ref().update(up);await audit({action:"deleteRoom",target:id});toast("تم حذف الغرفة")});
+};
+
+function gifts(){
+  const l=Object.keys(G).map(k=>Object.assign({_k:k},G[k])).sort((a,b)=>(a.order||0)-(b.order||0));
+  const isL=g=>(g.type?g.type==="lucky":!!(g.luck&&g.luck.enabled));
+  const ico=g=>g.image?`<img class="thumb" style="width:34px;height:34px" src="${esc(g.image)}">`:esc(g.emoji||g.e||"🎁");
+  const price=g=>Number(g.price!=null?g.price:(g.p||0));
+  const st=g=>`<td><span class="pill ${g.active===false?"off":""}">${g.active===false?"متوقفة":"مفعّلة"}</span></td>`;
+  const btn=g=>`<td><div class="row"><button class="btn ok sm" data-gq="${esc(g._k)}">💾</button><button class="btn sm" data-ge="${esc(g._k)}">تعديل</button><button class="btn bad sm" data-gd="${esc(g._k)}">حذف</button></div></td>`;
+  const nm=g=>`<td>${ico(g)} <b>${esc(g.name||g.n)}</b></td>`;
+  const inp=(c,v,mx)=>`<input class="${c}" type="number" min="0"${mx?` max="${mx}"`:""} value="${v}" style="width:84px">`;
+  const N=l.filter(g=>!isL(g)),L=l.filter(isL);
+  $("g-body-normal").innerHTML=N.map(g=>{const r=g.recvPct!=null?Number(g.recvPct):100,p=price(g);
+    return `<tr>${nm(g)}<td>${inp("gi-p",p)}</td><td>${inp("gi-r",r,100)}</td><td><b>${num(Math.floor(p*r/100))}</b> 🪙</td><td>${esc(g.order||0)}</td>${st(g)}${btn(g)}</tr>`}).join("")||`<tr><td colspan="7" class="mut">لا توجد هدايا عادية</td></tr>`;
+  $("g-body-lucky").innerHTML=L.map(g=>{const o=(g.luck&&g.luck.odds)||[],win=o.filter(x=>x.mult>0).reduce((s,x)=>s+x.pct,0);
+    return `<tr>${nm(g)}<td>${inp("gi-p",price(g))}</td><td>${lkRtp(o).toFixed(1)}%</td><td>${win.toFixed(1)}%</td><td>${esc(g.order||0)}</td>${st(g)}${btn(g)}</tr>`}).join("")||`<tr><td colspan="7" class="mut">لا توجد هدايا حظ</td></tr>`;
+}
+
+const LK_DEF=[{mult:0,pct:45},{mult:0.5,pct:20},{mult:1,pct:20},{mult:2,pct:10},{mult:5,pct:4},{mult:10,pct:1}];
+const lkRtp=o=>(o||[]).reduce((s,x)=>s+(Number(x.mult)||0)*(Number(x.pct)||0),0);
+function lkFill(l){const o=(l&&l.odds&&l.odds.length?l.odds:LK_DEF);$("g-luck-on").checked=!!(l&&l.enabled);
+  $("lk-rows").innerHTML=Array.from({length:6},(_,i)=>{const x=o[i]||{mult:"",pct:""};return `<tr><td>${i+1}</td><td><input class="lk-m" type="number" step="0.1" min="0" value="${x.mult}" style="width:80px"></td><td><input class="lk-p" type="number" step="0.1" min="0" max="100" value="${x.pct}" style="width:80px"></td><td class="lk-r mut"></td><td class="lk-c mut"></td></tr>`}).join("");lkCalc()}
+function lkRead(){const m=[...document.querySelectorAll(".lk-m")],p=[...document.querySelectorAll(".lk-p")];
+  return {enabled:$("g-luck-on").checked,odds:m.map((e,i)=>({mult:Number(e.value||0),pct:Number(p[i].value||0)})).filter(x=>x.pct>0)}}
+function lkCalc(){const l=lkRead(),tot=l.odds.reduce((s,x)=>s+x.pct,0),rtp=lkRtp(l.odds),price=Math.floor(Number($("g-price").value||0));
+  [...document.querySelectorAll("#lk-rows tr")].forEach((tr,i)=>{const m=Number(tr.querySelector(".lk-m").value||0),p=Number(tr.querySelector(".lk-p").value||0);tr.querySelector(".lk-r").textContent=p>0?Math.floor(price*m)+" 🪙":"";tr.querySelector(".lk-c").textContent=p>0?"1 من كل "+Math.round(100/p):""});
+  const win=l.odds.filter(x=>x.mult>0).reduce((s,x)=>s+x.pct,0);
+  $("lk-sum").innerHTML=`المجموع: <b style="color:${Math.abs(tot-100)<0.001?"#4ade80":"#f87171"}">${tot.toFixed(1)}%</b> ${Math.abs(tot-100)<0.001?"✅":"❌ لازم 100%"}<br>احتمال الربح: <b>${win.toFixed(1)}%</b> — العائد المتوقع للاعب (RTP): <b>${rtp.toFixed(1)}%</b> من سعر الهدية — ربح المنصة المتوقع: <b>${(100-rtp).toFixed(1)}%</b>${rtp>100?" ⚠️ العائد أعلى من السعر (خسارة للمنصة)":""}`}
+document.addEventListener("input",e=>{if(e.target.closest("#lk-rows")||e.target.id==="g-price")lkCalc()});
+$("lk-def").onclick=()=>lkFill({enabled:$("g-luck-on").checked,odds:LK_DEF});
+$("lk-sim").onclick=()=>{const l=lkRead(),tot=l.odds.reduce((s,x)=>s+x.pct,0),price=Math.floor(Number($("g-price").value||0));if(!l.odds.length||tot<=0)return toast("اكتب النسب أولاً");
+  let paid=0,wins=0;const N=10000;for(let i=0;i<N;i++){let x=Math.random()*tot,a=0,pk=l.odds[l.odds.length-1];for(const o of l.odds){a+=o.pct;if(x<a){pk=o;break}}const r=Math.floor(price*pk.mult);paid+=r;if(r>0)wins++}
+  $("lk-simout").innerHTML=`نتيجة المحاكاة: دفع المنصة <b>${num(paid)}</b> 🪙 من أصل <b>${num(price*N)}</b> 🪙 → عائد فعلي <b>${(paid/(price*N||1)*100).toFixed(1)}%</b> — مرات الربح ${(wins/N*100).toFixed(1)}%`};
+
+let spAudio=null;
+function playSnd(u){if(!/^https:\/\//.test(String(u||"")))return toast("الرابط لازم يبدأ بـ https://");try{if(spAudio)spAudio.pause();spAudio=new Audio(u);spAudio.play().catch(()=>toast("تعذر تشغيل الصوت — تأكد من إنه رابط mp3 مباشر"))}catch(e){toast("رابط غير صالح")}}
+function sounds(){
+  const l=Object.keys(SN).map(k=>Object.assign({_k:k},SN[k])).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  $("sn-body").innerHTML=l.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td class="mut" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.url)}</td><td><div class="row"><button class="btn sm" data-sp="${esc(x._k)}">▶</button><button class="btn bad sm" data-sd="${esc(x._k)}">حذف</button></div></td></tr>`).join("")||`<tr><td colspan="3" class="mut">لا توجد أصوات — ضيف أول صوت</td></tr>`;
+  const cur=$("g-sound").value;
+  $("g-sound-pick").innerHTML='<option value="">— اختر من المكتبة —</option>'+l.map(x=>`<option value="${esc(x.url)}"${x.url===cur?" selected":""}>${esc(x.name)}</option>`).join("");
+}
+$("sn-test").onclick=()=>playSnd($("sn-url").value.trim());
+$("g-sound-test").onclick=()=>playSnd($("g-sound").value.trim());
+$("g-sound-pick").onchange=()=>{$("g-sound").value=$("g-sound-pick").value};
+$("sn-add").onclick=()=>{const name=$("sn-name").value.trim(),url=$("sn-url").value.trim();
+  if(!name)return toast("اكتب اسم الصوت");if(!/^https:\/\//.test(url))return toast("الرابط لازم يبدأ بـ https://");
+  run(async()=>{const k=db.ref("giftSounds").push().key;await db.ref("giftSounds/"+k).set({name,url,createdAt:Date.now()});await audit({action:"addSound",target:k,note:name});$("sn-name").value="";$("sn-url").value="";toast("تمت الإضافة ✅")})};
+$("sn-body").onclick=e=>{const p=e.target.closest("[data-sp]"),d=e.target.closest("[data-sd]");
+  if(p)playSnd((SN[p.dataset.sp]||{}).url);
+  if(d&&confirm("حذف الصوت من المكتبة؟ (الهدايا اللي بتستخدمه هتفضل شغالة)"))run(async()=>{await db.ref("giftSounds/"+d.dataset.sd).remove();await audit({action:"deleteSound",target:d.dataset.sd});toast("تم الحذف")})};
+function gType(){const lk=$("g-type").value==="lucky";$("g-luck-card").style.display=lk?"":"none";$("g-recv-wrap").style.display=lk?"none":"";$("g-recv-note").style.display=lk?"none":"";$("g-luck-on").checked=lk;lkCalc()}
+$("g-type").onchange=gType;
+lkFill(null);gType();
+function gReset(){editId=null;lkFill(null);$("lk-simout").textContent="";["g-name","g-emoji","g-price","g-img"].forEach(i=>$(i).value="");$("g-order").value=1;$("g-active").checked=true;$("g-type").value="normal";$("g-cat").value="";$("g-sound").value="";$("g-full").checked=true;$("g-recv").value=100;gType();$("g-title").textContent="🎁 إضافة هدية"}
+$("g-reset").onclick=gReset;
+$("g-save").onclick=()=>{
+  const name=$("g-name").value.trim(),price=Math.floor(Number($("g-price").value));
+  if(!name||!(price>=0))return toast("اكتب اسم الهدية وسعرها");
+  const type=$("g-type").value,recvPct=Math.min(100,Math.max(0,Number($("g-recv").value)||0));
+  const luck=type==="lucky"?lkRead():{enabled:false,odds:[]};luck.enabled=type==="lucky";if(luck.enabled){const t=luck.odds.reduce((s,x)=>s+x.pct,0);if(Math.abs(t-100)>0.001)return toast("مجموع نسب الحظ لازم يساوي 100%")}
+  const data={name,emoji:$("g-emoji").value.trim()||"🎁",price,image:$("g-img").value.trim(),order:Number($("g-order").value||0),active:$("g-active").checked,type,cat:$("g-cat").value,sound:$("g-sound").value.trim(),full:$("g-full").checked,recvPct:type==="lucky"?100:recvPct,luck};
+  run(async()=>{const k=editId||db.ref("gifts").push().key;await db.ref("gifts/"+k).set(data);await audit({action:editId?"editGift":"addGift",target:k,note:name+" — "+price});gReset();toast("تم حفظ الهدية")});
+};
+$("g-lists").onclick=e=>{
+  const ed=e.target.closest("[data-ge]"),de=e.target.closest("[data-gd]"),qs=e.target.closest("[data-gq]");
+  if(qs){const k=qs.dataset.gq,tr=qs.closest("tr"),pr=Math.max(0,Math.floor(Number(tr.querySelector(".gi-p").value)||0)),rEl=tr.querySelector(".gi-r"),up={price:pr};if(rEl)up.recvPct=Math.min(100,Math.max(0,Number(rEl.value)||0));run(async()=>{await db.ref("gifts/"+k).update(up);await audit({action:"quickEditGift",target:k,note:JSON.stringify(up)});toast("تم الحفظ ✅")});return}
+  if(ed){const g=G[ed.dataset.ge]||{};editId=ed.dataset.ge;$("g-name").value=g.name||g.n||"";$("g-emoji").value=g.emoji||g.e||"";$("g-price").value=g.price!=null?g.price:g.p;$("g-img").value=g.image||g.gifUrl||"";$("g-order").value=g.order||0;$("g-active").checked=g.active!==false;$("g-type").value=g.type||((g.luck&&g.luck.enabled)?"lucky":"normal");$("g-recv").value=g.recvPct!=null?g.recvPct:100;$("g-sound").value=g.sound||"";sounds();$("g-full").checked=g.full!==false;{const c=g.cat||g.category||"";$("g-cat").value=["هدايا","فعالية","مشاهير","VIP"].includes(c)?c:""}lkFill(g.luck);gType();$("g-title").textContent="✏️ تعديل هدية";scrollTo({top:0,behavior:"smooth"})}
+  if(de&&confirm("حذف الهدية؟"))run(async()=>{await db.ref("gifts/"+de.dataset.gd).remove();await audit({action:"deleteGift",target:de.dataset.gd});toast("تم الحذف")});
+};
+
+function frameUsers(){
+  const sel=$("fr-user"); if(!sel)return; const old=sel.value;
+  const ids=Object.keys(P||{}).sort((a,b)=>String((P[a]||{}).name||"").localeCompare(String((P[b]||{}).name||"")));
+  sel.innerHTML='<option value="">اختر المستخدم</option>'+ids.map(id=>'<option value="'+esc(id)+'">'+esc((P[id]||{}).name||"مستخدم")+' — '+esc((P[id]||{}).specialId||id)+'</option>').join("");
+  if(ids.includes(old))sel.value=old;
+}
+$("fr-duration").onchange=()=>$("fr-custom-wrap").style.display=$("fr-duration").value==="custom"?"block":"none";
+$("fr-send").onclick=()=>run(async()=>{
+  const imageUrl=$("fr-url").value.trim(), typedId=$("fr-user-id").value.trim(), selectedUid=$("fr-user").value, name=$("fr-name").value.trim()||"إطار ملكي";
+  let uid=selectedUid;
+  if(typedId){
+    const match=Object.keys(P||{}).find(k=>String((P[k]||{}).specialId||"").trim()===typedId || k===typedId);
+    if(!match)return toast("لم يتم العثور على مستخدم بهذا ID في الملفات العامة");
+    uid=match;
+  }
+  if(!imageUrl||!uid)return toast("أدخل رابط الإطار واكتب ID المستخدم أو اختره من القائمة");
+  if(!/^https:\/\//i.test(imageUrl)||!/(\.gif|\.png)(\?|$)/i.test(imageUrl))return toast("أدخل رابط HTTPS مباشر ينتهي بـ GIF أو PNG");
+  const dur=$("fr-duration").value, ms=dur==="custom"?Math.max(1,Number($("fr-hours").value||0))*3600000:Number(dur);
+  if(dur==="custom"&&!(ms>0))return toast("حدد عدد ساعات صحيح");
+  $("fr-status").textContent="جاري إرسال الإطار...";
+  const id=db.ref("profileFrames/catalog").push().key;
+  const expiresAt=ms?Date.now()+ms:0, data={id,name,imageUrl,createdAt:Date.now(),active:true};
+  await db.ref("profileFrames/catalog/"+id).set(data);
+  const grant={id,name,imageUrl,grantedAt:Date.now(),expiresAt};
+  await db.ref("users/"+uid+"/profileFrames/"+id).set(grant);
+  const activeFrame={id,name,imageUrl,expiresAt};
+  await db.ref("publicProfiles/"+uid+"/activeProfileFrame").set(activeFrame);
+  await db.ref("users/"+uid+"/activeProfileFrame").set(activeFrame);
+  await audit({action:"grantProfileFrame",targetUid:uid,note:name+" — "+(expiresAt?new Date(expiresAt).toLocaleString("ar-EG"):"بدون انتهاء")});
+  $("fr-status").textContent="تم إرسال الإطار بنجاح";$("fr-user-id").value="";$("fr-user").value="";frameRows();toast("تم إرسال الإطار للمستخدم 🎁");
+});
+function frameRows(){
+ const tb=$("fr-body");if(!tb)return;let rows=[];
+ Object.keys(P||{}).forEach(uid=>{const p=P[uid]||{};const f=p.activeProfileFrame;if(f&&f.id)rows.push({uid,name:p.name||uid,frame:f});});
+ tb.innerHTML=rows.map(r=>'<tr><td>'+esc(r.name)+'<div class="mut">'+esc(r.uid)+'</div></td><td>'+esc(r.frame.name||"إطار")+'</td><td>'+(r.frame.expiresAt?esc(new Date(Number(r.frame.expiresAt)).toLocaleString("ar-EG")):"بدون انتهاء")+'</td><td><button class="btn bad sm" data-fr-revoke="'+esc(r.uid)+'" data-fr-id="'+esc(r.frame.id)+'">سحب</button></td></tr>').join("")||'<tr><td colspan="4" class="mut">لا توجد إطارات مفعّلة حالياً</td></tr>';
+}
+$("fr-body").onclick=e=>{const b=e.target.closest("[data-fr-revoke]");if(!b)return;const uid=b.dataset.frRevoke,id=b.dataset.frId;if(!confirm("سحب الإطار من هذا المستخدم؟"))return;run(async()=>{await db.ref("users/"+uid+"/profileFrames/"+id).remove();const a=db.ref("publicProfiles/"+uid+"/activeProfileFrame");const snap=await a.once("value");if((snap.val()||{}).id===id){await a.remove();await db.ref("users/"+uid+"/activeProfileFrame").remove();}await audit({action:"revokeProfileFrame",targetUid:uid,note:id});toast("تم سحب الإطار");frameRows()})};
+
+/* ===================== 🚗 دخوليات الغرفة ===================== */
+const ENT_BUILTIN={id:"builtin",name:"🚗 عربية Bugatti (الأساسية)",imageUrl:"./assets/room-entry-car.gif",soundUrl:"./assets/room-entry-car.mp3",durationSec:5};
+const entCat=()=>(SET&&SET.entrances&&typeof SET.entrances==="object")?SET.entrances:{};
+const entGrants=()=>(SET&&SET.entranceGrants&&typeof SET.entranceGrants==="object")?SET.entranceGrants:{};
+const entName=id=>id==="builtin"?ENT_BUILTIN.name:((entCat()[id]||{}).name||"(محذوفة)");
+const EN_IMG_RE=/^https:\/\/\S+\.(gif|png|webp|jpe?g)(\?\S*)?$/i, EN_SND_RE=/^https:\/\/\S+\.(mp3|wav|ogg|m4a|aac)(\?\S*)?$/i;
+try{const s=JSON.parse(localStorage.getItem("rvCld")||"null");if(s){if(s.cloud)$("en-cloud").value=s.cloud;if(s.preset)$("en-preset").value=s.preset}}catch(e){}
+function entUi(){
+  if(!$("en-default"))return;
+  const cat=entCat(), ids=Object.keys(cat).sort((a,b)=>(cat[b].createdAt||0)-(cat[a].createdAt||0));
+  const opts=['<option value="builtin">'+esc(ENT_BUILTIN.name)+'</option>'].concat(ids.filter(i=>cat[i].active!==false).map(i=>'<option value="'+esc(i)+'">'+esc(cat[i].name||"دخولية")+'</option>'));
+  const dOld=$("en-default").value, gOld=$("en-grant-ent").value;
+  $("en-default").innerHTML=opts.concat(['<option value="none">🚫 بدون دخولية (إيقاف)</option>']).join("");
+  $("en-default").value=(SET.defaultEntrance&&(SET.defaultEntrance==="none"||SET.defaultEntrance==="builtin"||cat[SET.defaultEntrance]))?SET.defaultEntrance:"builtin";
+  $("en-grant-ent").innerHTML=opts.join("");
+  if(gOld&&[...$("en-grant-ent").options].some(o=>o.value===gOld))$("en-grant-ent").value=gOld;
+  const defId=$("en-default").value;
+  $("en-body").innerHTML=ids.map(i=>{const e=cat[i];return '<tr><td><b>'+esc(e.name||"دخولية")+'</b>'+(defId===i?' <span class="pill">افتراضية</span>':'')+(e.forSale===true?' <span class="pill">🛍️ في المتجر</span>':'')+'<div class="mut" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(e.imageUrl)+'</div></td><td>'+esc(e.durationSec||5)+' ث<div class="mut">'+esc(DSP_MODES[e.mode]||DSP_MODES.classic)+'</div></td><td>'+(e.soundUrl?'🔊':'—')+'</td><td>'+(e.active===false?'<span class="mut">متوقفة</span>':'مفعّلة')+'</td><td><div class="row"><button class="btn sm" data-en-pv="'+esc(i)+'">▶</button><button class="btn ghost sm" data-en-disp="'+esc(i)+'">🎛️ العرض</button><button class="btn ghost sm" data-en-sale="'+esc(i)+'">'+(e.forSale===true?'إزالة من المتجر':'🛍️ للمتجر')+'</button><button class="btn ghost sm" data-en-tg="'+esc(i)+'">'+(e.active===false?'تفعيل':'إيقاف')+'</button><button class="btn bad sm" data-en-del="'+esc(i)+'">حذف</button></div></td></tr>'}).join("")||'<tr><td colspan="5" class="mut">لا توجد دخوليات مضافة — العربية الأساسية هي اللي شغالة</td></tr>';
+  entActivesRows();
+  seRender();
+  const gr=entGrants();
+  $("en-grants").innerHTML=Object.keys(gr).map(u=>{const g=gr[u]||{};const exp=Number(g.expiresAt);return '<tr><td>'+esc(nameOf(u))+'<div class="mut">'+esc((P[u]||{}).specialId||u)+'</div></td><td>'+esc(entName(g.entranceId))+'</td><td>'+(exp?(exp<Date.now()?'<span class="mut">منتهية</span>':esc(new Date(exp).toLocaleString("ar-EG"))):"بدون انتهاء")+'</td><td><button class="btn bad sm" data-en-rv="'+esc(u)+'">سحب</button></td></tr>'}).join("")||'<tr><td colspan="4" class="mut">لا توجد دخوليات ممنوحة</td></tr>';
+}
+function entUsers(){
+  const sel=$("en-user"); if(!sel)return; const old=sel.value;
+  const ids=Object.keys(P||{}).sort((a,b)=>String((P[a]||{}).name||"").localeCompare(String((P[b]||{}).name||"")));
+  sel.innerHTML='<option value="">اختر المستخدم</option>'+ids.map(id=>'<option value="'+esc(id)+'">'+esc((P[id]||{}).name||"مستخدم")+' — '+esc((P[id]||{}).specialId||id)+'</option>').join("");
+  if(ids.includes(old))sel.value=old;
+}
+function entSoundPick(){
+  const sel=$("en-snd-pick"); if(!sel)return;
+  const l=Object.keys(SN||{}).map(k=>SN[k]).filter(x=>x&&x.url);
+  sel.innerHTML='<option value="">— أو اختر من مكتبة الأصوات —</option>'+l.map(x=>'<option value="'+esc(x.url)+'">'+esc(x.name)+'</option>').join("");
+}
+$("en-snd-pick").onchange=()=>{if($("en-snd-pick").value)$("en-snd").value=$("en-snd-pick").value};
+/* ---- التحكم في شكل ظهور الدخولية: mode / side / size / opacity / bgDim ---- */
+const DSP_MODES={classic:"الافتراضي (في المنتصف)",full:"ملء الشاشة (بقص)",fit:"ملء الشاشة (بدون قص)",side:"صغيرة من الجنب"};
+function dspNorm(d){d=d||{};let mode=DSP_MODES[d.mode]?d.mode:"classic";let op=Number(d.opacity);if(!(op>=20&&op<=100))op=100;let dim=Number(d.bgDim);if(!(dim>=0&&dim<=100))dim=0;let size=Number(d.size);if(!(size>=25&&size<=90))size=55;return{mode,side:d.side==="left"?"left":"right",size,opacity:op,bgDim:dim}}
+function dspRead(pf){return dspNorm({mode:$(pf+"-mode").value,side:$(pf+"-side").value,size:$(pf+"-size").value,opacity:$(pf+"-op").value,bgDim:$(pf+"-dim").value})}
+function dspWrite(pf,d){d=dspNorm(d);$(pf+"-mode").value=d.mode;$(pf+"-side").value=d.side;$(pf+"-size").value=d.size;$(pf+"-op").value=d.opacity;$(pf+"-dim").value=d.bgDim;dspSync(pf)}
+function dspSync(pf){const sd=$(pf+"-side"),sz=$(pf+"-size");const m=$(pf+"-mode").value;sd.disabled=sz.disabled=(m!=="side");$(pf+"-size-v").textContent=sz.value;$(pf+"-op-v").textContent=$(pf+"-op").value;$(pf+"-dim-v").textContent=$(pf+"-dim").value;const dm=$(pf+"-dim");dm.disabled=(m==="classic")}
+["en","se"].forEach(pf=>["mode","side","size","op","dim"].forEach(k=>{const el=$(pf+"-"+k);if(el){el.oninput=()=>dspSync(pf);el.onchange=()=>dspSync(pf)}}));
+dspSync("en");dspSync("se");
+const dspOf=x=>({mode:x&&x.mode,side:x&&x.side,size:x&&x.size,opacity:x&&x.opacity,bgDim:x&&x.bgDim});
+/* معاينة داخل إطار موبايل عشان النسب تطلع زي التطبيق بالظبط */
+function entPreview(imageUrl,soundUrl,sec,disp){
+  const old=document.getElementById("en-pv");if(old)old.remove();
+  const d=dspNorm(disp);
+  const ov=document.createElement("div");ov.id="en-pv";
+  ov.style.cssText="position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;cursor:pointer";
+  const ph=document.createElement("div");
+  ph.style.cssText="position:relative;height:min(84vh,760px);aspect-ratio:9/19.5;max-width:94vw;overflow:hidden;border-radius:26px;border:2px solid #3b2f6b;background:linear-gradient(180deg,#1a1038,#0b0720 60%,#150a2e)";
+  /* مقاعد وهمية للمقارنة */
+  const seats=document.createElement("div");seats.style.cssText="position:absolute;left:0;right:0;top:16%;display:grid;grid-template-columns:repeat(4,1fr);gap:18px 8px;padding:0 12px;opacity:.55";
+  for(let i=0;i<8;i++){const c=document.createElement("div");c.style.cssText="aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#5b3fa8,#2a1a5e);border:2px solid #7c5cd6";seats.appendChild(c)}
+  ph.appendChild(seats);
+  const img=document.createElement("img");
+  img.onerror=()=>{img.replaceWith(Object.assign(document.createElement("div"),{textContent:"⚠️ تعذر تحميل الصورة — تأكد من الرابط",style:"position:absolute;top:40%;width:100%;text-align:center;color:#ffd96b;font-weight:800"}))};
+  img.src=imageUrl;
+  const bg=document.createElement("div");
+  const pill=document.createElement("div");pill.textContent="👤 اسم المستخدم — دخل الغرفة الآن ✨";
+  pill.style.cssText="position:absolute;left:50%;transform:translateX(-50%);bottom:12%;max-width:92%;white-space:nowrap;padding:7px 16px;border-radius:99px;border:1px solid rgba(255,208,96,.85);background:linear-gradient(135deg,rgba(18,12,3,.94),rgba(66,44,10,.94));color:#fff;font-size:12px;font-weight:800";
+  if(d.mode==="classic"){
+    bg.style.cssText="position:absolute;inset:0;background:radial-gradient(ellipse at 50% 46%,rgba(46,28,8,.55),rgba(0,0,0,.9))";
+    img.style.cssText="position:absolute;left:2%;top:50%;transform:translateY(-50%);width:96%;max-height:48%;object-fit:contain;opacity:"+d.opacity/100;
+  }else{
+    bg.style.cssText="position:absolute;inset:0;background:rgba(0,0,0,"+d.bgDim/100+")";
+    if(d.mode==="full"||d.mode==="fit")img.style.cssText="position:absolute;inset:0;width:100%;height:100%;object-fit:"+(d.mode==="full"?"cover":"contain")+";opacity:"+d.opacity/100;
+    else{img.style.cssText="position:absolute;top:30%;"+(d.side==="left"?"left":"right")+":2%;width:"+d.size+"%;max-height:36%;object-fit:contain;opacity:"+d.opacity/100;
+      pill.style.cssText+=";transform:none;left:auto;right:auto;bottom:auto;top:calc(30% + "+Math.round(d.size*0.6)+"%);"+(d.side==="left"?"left":"right")+":2%;font-size:11px;padding:5px 12px"}
+  }
+  ph.append(bg,img,pill);
+  const tip=document.createElement("div");tip.textContent="معاينة ("+DSP_MODES[d.mode]+") — اضغط للإغلاق";tip.style.cssText="color:#fff;opacity:.8;font-size:13px";
+  ov.append(ph,tip);document.body.appendChild(ov);
+  let au=null;if(soundUrl){try{au=new Audio(soundUrl);au.volume=.85;const p=au.play();if(p&&p.catch)p.catch(()=>toast("تعذر تشغيل الصوت — تأكد من الرابط"))}catch(e){}}
+  const close=()=>{clearTimeout(t);try{if(au)au.pause()}catch(e){}ov.remove()};
+  const t=setTimeout(close,Math.max(3,Math.min(10,Number(sec)||5))*1000+1500);ov.onclick=close;
+}
+/* نافذة تعديل شكل العرض لدخولية موجودة (مكتبة أو متجر) */
+function dspEditor(id){
+  const x=entCat()[id];if(!x)return;
+  const old=document.getElementById("dsp-ed");if(old)old.remove();
+  const ov=document.createElement("div");ov.id="dsp-ed";ov.style.cssText="position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:14px";
+  ov.innerHTML='<div class="card" style="max-width:560px;width:100%;max-height:92vh;overflow:auto"><h3>🎛️ شكل ظهور «'+esc(x.name||"دخولية")+'»</h3>'+
+  '<div class="row"><label class="grow">شكل ظهور الدخولية<select id="dd-mode">'+Object.keys(DSP_MODES).map(k=>'<option value="'+k+'">'+DSP_MODES[k]+'</option>').join("")+'</select></label>'+
+  '<label class="grow">جهة الدخول (للصغيرة)<select id="dd-side"><option value="right">من اليمين</option><option value="left">من الشمال</option></select></label></div>'+
+  '<div class="row"><label class="grow">حجم الصورة (للصغيرة): <b id="dd-size-v"></b>%<input id="dd-size" type="range" min="25" max="90" /></label>'+
+  '<label class="grow">شفافية الصورة: <b id="dd-op-v"></b>%<input id="dd-op" type="range" min="20" max="100" /></label>'+
+  '<label class="grow">تعتيم الخلفية: <b id="dd-dim-v"></b>% (0 = شفافة)<input id="dd-dim" type="range" min="0" max="100" /></label></div>'+
+  '<div class="row" style="margin-top:8px"><button class="btn ghost" id="dd-pv" type="button">▶ معاينة</button><button class="btn ok" id="dd-save" type="button">💾 حفظ</button><button class="btn ghost" id="dd-x" type="button">إغلاق</button></div>'+
+  '<div class="mut" style="margin-top:6px">التعديل بيسري فوراً على كل المستخدمين (حتى اللي اشتروها أو اتهدت لهم).</div></div>';
+  document.body.appendChild(ov);
+  dspWrite("dd",dspOf(x));
+  ["mode","side","size","op","dim"].forEach(k=>{$("dd-"+k).oninput=$("dd-"+k).onchange=()=>dspSync("dd")});
+  $("dd-x").onclick=()=>ov.remove();
+  $("dd-pv").onclick=()=>entPreview(x.imageUrl,x.soundUrl,x.durationSec,dspRead("dd"));
+  $("dd-save").onclick=()=>run(async()=>{const d=dspRead("dd");await db.ref("app_settings/entrances/"+id).update(d);await audit({action:"entranceDisplay",note:(x.name||id)+" — "+d.mode+" / شفافية "+d.opacity+" / تعتيم "+d.bgDim});ov.remove();toast("تم حفظ شكل العرض ✅")});
+}
+async function cldUpload(file,cEl,pEl){
+  const cloud=(cEl||$("en-cloud")).value.trim(),preset=(pEl||$("en-preset")).value.trim();
+  if(!cloud||!preset)throw new Error("اكتب Cloud name و Upload preset (من إعدادات Cloudinary → Upload)");
+  if(!file)throw new Error("اختر ملف أولاً");
+  if(file.size>15*1024*1024)throw new Error("الملف أكبر من 15MB");
+  const fd=new FormData();fd.append("file",file);fd.append("upload_preset",preset);
+  const r=await fetch("https://api.cloudinary.com/v1_1/"+encodeURIComponent(cloud)+"/auto/upload",{method:"POST",body:fd});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok||!j||!j.secure_url)throw new Error((j&&j.error&&j.error.message)||"فشل الرفع");
+  try{localStorage.setItem("rvCld",JSON.stringify({cloud,preset}))}catch(e){}
+  return j.secure_url;
+}
+function entUpBtn(btnId,fileId,targetId){
+  $(btnId).onclick=async()=>{const b=$(btnId);b.disabled=true;$("en-status").textContent="جاري الرفع...";
+    try{const u=await cldUpload($(fileId).files[0]);$(targetId).value=u;$("en-status").textContent="✅ تم الرفع";toast("تم الرفع")}
+    catch(e){$("en-status").textContent="❌ "+(e.message||"فشل الرفع");toast(e.message||"فشل الرفع")}
+    b.disabled=false};
+}
+entUpBtn("en-img-up","en-img-file","en-img");entUpBtn("en-snd-up","en-snd-file","en-snd");
+function entForm(){
+  const name=$("en-name").value.trim(),imageUrl=$("en-img").value.trim(),soundUrl=$("en-snd").value.trim();
+  let sec=Math.round(Number($("en-sec").value));if(!(sec>=3))sec=5;if(sec>10)sec=10;
+  if(!name){toast("اكتب اسم الدخولية");return null}
+  if(!EN_IMG_RE.test(imageUrl)){toast("رابط الصورة لازم https وينتهي بـ GIF أو PNG أو WEBP");return null}
+  if(soundUrl&&!EN_SND_RE.test(soundUrl)){toast("رابط الصوت لازم https وينتهي بـ mp3 أو wav أو ogg");return null}
+  return Object.assign({name,imageUrl,soundUrl,durationSec:sec},dspRead("en"));
+}
+$("en-prev").onclick=()=>{const imageUrl=$("en-img").value.trim();if(!EN_IMG_RE.test(imageUrl))return toast("اكتب رابط صورة صحيح أولاً");entPreview(imageUrl,$("en-snd").value.trim(),$("en-sec").value,dspRead("en"))};
+$("en-add").onclick=()=>run(async()=>{
+  const f=entForm();if(!f)return;
+  const id=db.ref("app_settings/entrances").push().key;
+  await db.ref("app_settings/entrances/"+id).set(Object.assign({id,active:true,createdAt:Date.now()},f));
+  await audit({action:"addEntrance",note:f.name});
+  ["en-name","en-img","en-snd"].forEach(i=>$(i).value="");$("en-snd-pick").value="";dspWrite("en",{});$("en-status").textContent="✅ تم الحفظ في المكتبة";toast("تمت إضافة الدخولية");
+});
+$("en-default-save").onclick=()=>run(async()=>{
+  const v=$("en-default").value;
+  await db.ref("app_settings").update({defaultEntrance:v});
+  await audit({action:"setDefaultEntrance",note:v});toast("تم حفظ الدخولية الافتراضية");
+});
+$("en-grant").onclick=()=>run(async()=>{
+  const entranceId=$("en-grant-ent").value,typedId=$("en-user-id").value.trim();let uid=$("en-user").value;
+  if(typedId){const m=Object.keys(P||{}).find(k=>String((P[k]||{}).specialId||"").trim()===typedId||k===typedId);if(!m)return toast("لم يتم العثور على مستخدم بهذا ID");uid=m}
+  if(!uid||!entranceId)return toast("اختر الدخولية والمستخدم");
+  const ms=Number($("en-dur").value)||0,expiresAt=ms?Date.now()+ms:0;
+  if(entranceId==="builtin"){
+    await db.ref("app_settings/entranceGrants/"+uid).set({entranceId,name:entName(entranceId),grantedAt:Date.now(),expiresAt});
+  }else{
+    const e=entCat()[entranceId];if(!e)return toast("الدخولية غير موجودة في المكتبة");
+    const item={id:entranceId,name:e.name||"دخولية",imageUrl:e.imageUrl,soundUrl:e.soundUrl||"",durationSec:e.durationSec||5};
+    await db.ref("users/"+uid+"/entrances/"+entranceId).set(Object.assign({grantedAt:Date.now(),expiresAt},item));
+    const act=Object.assign({expiresAt},item);
+    await db.ref("publicProfiles/"+uid+"/activeEntrance").set(act);
+    await db.ref("users/"+uid+"/activeEntrance").set(act);
+  }
+  await audit({action:"grantEntrance",targetUid:uid,note:entName(entranceId)});
+  $("en-user-id").value="";$("en-user").value="";toast("تم إهداء الدخولية للمستخدم 🎁");
+});
+$("en-body").onclick=e=>{
+  const pv=e.target.closest("[data-en-pv]"),tg=e.target.closest("[data-en-tg]"),dl=e.target.closest("[data-en-del]"),sl=e.target.closest("[data-en-sale]");
+  if(sl){const id=sl.dataset.enSale,x=entCat()[id]||{};
+    if(x.forSale===true){if(!confirm("إزالة الدخولية من المتجر؟ (اللي اشتراها تفضل معاه)"))return;return run(async()=>{await db.ref("app_settings/entrances/"+id+"/forSale").set(false);await audit({action:"removeStoreEntrance",note:id});toast("تمت الإزالة من المتجر")})}
+    const pr=prompt("سعر الدخولية (عملات):",x.price||5000);if(pr===null)return;const price=Math.floor(Number(pr));if(!(price>=0))return toast("سعر غير صحيح");
+    const dy=prompt("مدة الملكية بالأيام (0 = دائمة):",x.days==null?30:x.days);if(dy===null)return;const days=Math.max(0,Math.floor(Number(dy)||0));
+    return run(async()=>{await db.ref("app_settings/entrances/"+id).update({forSale:true,price,days});await audit({action:"addStoreEntrance",note:(x.name||id)+" — "+price});toast("اتضافت للمتجر 🛍️")})}
+  if(pv){const x=entCat()[pv.dataset.enPv];if(x)entPreview(x.imageUrl,x.soundUrl,x.durationSec,dspOf(x));return}
+  const ds=e.target.closest("[data-en-disp]");if(ds){dspEditor(ds.dataset.enDisp);return}
+  if(tg)return run(async()=>{const id=tg.dataset.enTg;await db.ref("app_settings/entrances/"+id+"/active").set((entCat()[id]||{}).active===false);toast("تم التحديث")});
+  if(dl){const id=dl.dataset.enDel;if(!confirm("حذف الدخولية من المكتبة؟ (اللي اتهدت له هيرجع للافتراضية)"))return;
+    run(async()=>{await db.ref("app_settings/entrances/"+id).remove();if(SET.defaultEntrance===id)await db.ref("app_settings").update({defaultEntrance:"builtin"});await audit({action:"deleteEntrance",note:id});toast("تم الحذف")})}
+};
+$("en-grants").onclick=e=>{const b=e.target.closest("[data-en-rv]");if(!b)return;if(!confirm("سحب الدخولية من هذا المستخدم؟"))return;run(async()=>{await db.ref("app_settings/entranceGrants/"+b.dataset.enRv).remove();toast("تم السحب")})};
+
+
+/* ===================== 🛍️ إدارة المتجر — تبويبات الأقسام ===================== */
+const ST_TABS=[["frame","🖼️","الإطار",true],["entry","🚗","الدخولة",true],["ring","💍","الخاتم",false],["ride","🐎","الركوبة",false],["bubble","💬","إطار الفقاعات",false],["bg","🌄","خلفية الصفحة الشخصية",false]];
+function stTab(k){
+  const tab=ST_TABS.find(x=>x[0]===k)||ST_TABS[0];
+  document.querySelectorAll("[data-stp]").forEach(e=>e.classList.add("hidden"));
+  const target=tab[3]?tab[0]:"soon";
+  const pn=document.querySelector('[data-stp="'+target+'"]');if(pn)pn.classList.remove("hidden");
+  if(!tab[3]){$("st-soon-ic").textContent=tab[1];$("st-soon-t").textContent="قسم «"+tab[2]+"» — قريباً"}
+  document.querySelectorAll("[data-st-tab]").forEach(b=>b.classList.toggle("on",b.dataset.stTab===tab[0]));
+}
+$("st-tabs").innerHTML=ST_TABS.map(x=>'<button class="st-tab'+(x[3]?'':' soon')+'" type="button" data-st-tab="'+x[0]+'"><i>'+x[1]+'</i><span>'+x[2]+'<small>'+(x[3]?'لوحة تحكم مفعّلة':'قريباً')+'</small></span></button>').join("");
+$("st-tabs").onclick=e=>{const b=e.target.closest("[data-st-tab]");if(b)stTab(b.dataset.stTab)};
+stTab("frame");
+
+/* ----- قسم الدخولة ----- */
+try{const s=JSON.parse(localStorage.getItem("rvCld")||"null");$("se-cloud").value=(s&&s.cloud)||"lplvzed5";if(s&&s.preset)$("se-preset").value=s.preset}catch(e){$("se-cloud").value="lplvzed5"}
+function seSoundPick(){
+  const sel=$("se-snd-pick");if(!sel)return;
+  const l=Object.keys(SN||{}).map(k=>SN[k]).filter(x=>x&&x.url);
+  sel.innerHTML='<option value="">— أو اختر من مكتبة الأصوات —</option>'+l.map(x=>'<option value="'+esc(x.url)+'">'+esc(x.name)+'</option>').join("");
+}
+$("se-snd-pick").onchange=()=>{if($("se-snd-pick").value)$("se-snd").value=$("se-snd-pick").value};
+function seUpBtn(btnId,fileId,targetId){
+  $(btnId).onclick=async()=>{const b=$(btnId);b.disabled=true;$("se-status").textContent="جاري الرفع...";
+    try{const u=await cldUpload($(fileId).files[0],$("se-cloud"),$("se-preset"));$(targetId).value=u;$("se-status").textContent="✅ تم الرفع";toast("تم الرفع")}
+    catch(e){$("se-status").textContent="❌ "+(e.message||"فشل الرفع");toast(e.message||"فشل الرفع")}
+    b.disabled=false};
+}
+seUpBtn("se-img-up","se-img-file","se-img");seUpBtn("se-snd-up","se-snd-file","se-snd");
+function seForm(){
+  const name=$("se-name").value.trim(),imageUrl=$("se-img").value.trim(),soundUrl=$("se-snd").value.trim();
+  const price=Math.floor(Number($("se-price").value)),days=Math.max(0,Math.floor(Number($("se-days").value)||0)),order=Math.floor(Number($("se-order").value)||0);
+  let sec=Math.round(Number($("se-sec").value));if(!(sec>=3))sec=5;if(sec>10)sec=10;
+  if(!name){toast("اكتب اسم الدخولية");return null}
+  if(!EN_IMG_RE.test(imageUrl)){toast("رابط الصورة لازم https وينتهي بـ GIF أو PNG أو WEBP");return null}
+  if(soundUrl&&!EN_SND_RE.test(soundUrl)){toast("رابط الصوت لازم https وينتهي بـ mp3 أو wav أو ogg");return null}
+  if(!(price>=0)){toast("السعر غير صحيح");return null}
+  return Object.assign({name,imageUrl,soundUrl,durationSec:sec,price,days,order},dspRead("se"));
+}
+$("se-prev").onclick=()=>{const u=$("se-img").value.trim();if(!EN_IMG_RE.test(u))return toast("اكتب رابط صورة صحيح أولاً");entPreview(u,$("se-snd").value.trim(),$("se-sec").value,dspRead("se"))};
+$("se-add").onclick=()=>run(async()=>{
+  const f=seForm();if(!f)return;
+  const id=db.ref("app_settings/entrances").push().key;
+  await db.ref("app_settings/entrances/"+id).set(Object.assign({id,forSale:true,active:true,createdAt:Date.now()},f));
+  await audit({action:"addStoreEntrance",note:f.name+" — "+f.price});
+  ["se-name","se-img","se-snd"].forEach(i=>$(i).value="");$("se-snd-pick").value="";dspWrite("se",{});$("se-status").textContent="✅ اتضافت للمتجر";toast("تمت إضافة الدخولية للمتجر 🛍️");
+});
+function seRender(){
+  const tb=$("se-body");if(!tb)return;
+  const cat=entCat();
+  const rows=Object.keys(cat).map(id=>Object.assign({id},cat[id])).filter(e=>e&&e.forSale===true).sort((a,b)=>(Number(a.order||0)-Number(b.order||0))||((b.createdAt||0)-(a.createdAt||0)));
+  stStats("st-stats-entry",rows);
+  tb.innerHTML=rows.map(e=>'<tr><td><img class="st-pv" src="'+esc(e.imageUrl)+'" alt=""></td><td><b>'+esc(e.name||"دخولية")+'</b></td><td>'+num(e.price)+'</td><td>'+(Number(e.days)?esc(e.days)+" يوم":"دائمة")+'</td><td>'+esc(e.durationSec||5)+' ث</td><td>'+(e.soundUrl?"🔊":"—")+'</td><td>'+(e.active===false?'<span class="pill off">⏸️ مخفية</span>':'<span class="pill">✅ معروضة</span>')+'</td><td><div class="row">'+
+    '<button class="btn sm" data-se-pv="'+esc(e.id)+'">▶</button><button class="btn ghost sm" data-se-disp="'+esc(e.id)+'">🎛️ العرض</button><button class="btn ghost sm" data-se-price="'+esc(e.id)+'">السعر</button><button class="btn ghost sm" data-se-days="'+esc(e.id)+'">المدة</button><button class="btn ghost sm" data-se-tog="'+esc(e.id)+'">'+(e.active===false?"إظهار":"إخفاء")+'</button><button class="btn bad sm" data-se-rm="'+esc(e.id)+'">إزالة</button></div></td></tr>').join("")||'<tr><td colspan="8" class="mut">المتجر فاضي — أضف أول دخولية من الأعلى</td></tr>';
+}
+$("se-body").onclick=e=>{
+  const pv=e.target.closest("[data-se-pv]"),pr=e.target.closest("[data-se-price]"),dy=e.target.closest("[data-se-days]"),tg=e.target.closest("[data-se-tog]"),rm=e.target.closest("[data-se-rm]");
+  if(pv){const x=entCat()[pv.dataset.sePv];if(x)entPreview(x.imageUrl,x.soundUrl,x.durationSec,dspOf(x));return}
+  const ds=e.target.closest("[data-se-disp]");if(ds){dspEditor(ds.dataset.seDisp);return}
+  run(async()=>{
+    if(pr){const id=pr.dataset.sePrice,v=prompt("السعر الجديد (عملات):",(entCat()[id]||{}).price);if(v===null)return;const n=Math.floor(Number(v));if(!(n>=0))return toast("سعر غير صحيح");await db.ref("app_settings/entrances/"+id+"/price").set(n);await audit({action:"storeEntrancePrice",note:id+" → "+n});toast("تم تعديل السعر")}
+    if(dy){const id=dy.dataset.seDays,v=prompt("مدة الملكية بالأيام (0 = دائمة):",(entCat()[id]||{}).days||0);if(v===null)return;const n=Math.max(0,Math.floor(Number(v)||0));await db.ref("app_settings/entrances/"+id+"/days").set(n);await audit({action:"storeEntranceDays",note:id+" → "+n});toast("تم تعديل المدة")}
+    if(tg){const id=tg.dataset.seTog;await db.ref("app_settings/entrances/"+id+"/active").set((entCat()[id]||{}).active===false);toast("تم التحديث")}
+    if(rm){const id=rm.dataset.seRm;if(!confirm("إزالة الدخولية من المتجر؟ (اللي اشتراها تفضل معاه، وهتفضل في مكتبة الدخوليات)"))return;await db.ref("app_settings/entrances/"+id+"/forSale").set(false);await audit({action:"removeStoreEntrance",note:id});toast("تمت الإزالة من المتجر")}
+  });
+};
+
+/* ----- الدخوليات المفعّلة عند المستخدمين ----- */
+function entActivesRows(){
+  const tb=$("en-actives");if(!tb)return;const rows=[];
+  Object.keys(P||{}).forEach(uid=>{const p=P[uid]||{},a=p.activeEntrance;if(a&&a.id)rows.push({uid,name:p.name||uid,sid:p.specialId||uid,a})});
+  tb.innerHTML=rows.map(r=>{const exp=Number(r.a.expiresAt);return '<tr><td>'+esc(r.name)+'<div class="mut">'+esc(r.sid)+'</div></td><td>'+esc(r.a.name||"دخولية")+'</td><td>'+(exp?(exp<Date.now()?'<span class="mut">منتهية</span>':esc(new Date(exp).toLocaleString("ar-EG"))):"بدون انتهاء")+'</td><td><button class="btn bad sm" data-ea-rv="'+esc(r.uid)+'" data-ea-id="'+esc(r.a.id)+'">سحب</button></td></tr>'}).join("")||'<tr><td colspan="4" class="mut">لا توجد دخوليات مفعّلة حالياً</td></tr>';
+}
+$("en-actives").onclick=e=>{const b=e.target.closest("[data-ea-rv]");if(!b)return;const uid=b.dataset.eaRv,id=b.dataset.eaId;if(!confirm("سحب الدخولية من حقيبة هذا المستخدم؟"))return;
+  run(async()=>{await db.ref("users/"+uid+"/entrances/"+id).remove();await db.ref("publicProfiles/"+uid+"/activeEntrance").remove();await db.ref("users/"+uid+"/activeEntrance").remove();await audit({action:"revokeEntrance",targetUid:uid,note:id});toast("تم السحب")})};
+
+async function loadCup(){
+  const tb=$("c-body");tb.innerHTML=`<tr><td colspan="4" class="mut">جاري التحميل...</td></tr>`;
+  try{const v=(await db.ref("giftEvents").once("value")).val()||{},t={};
+    Object.values(v).forEach(room=>Object.values(room||{}).forEach(e=>{if(!e||!e.fromUid)return;const n=Math.max(1,Number(e.count||1));const x=t[e.fromUid]||(t[e.fromUid]={name:e.fromName,c:0,v:0});x.c+=n;x.v+=n*Number(e.price||0)}));
+    const l=Object.keys(t).map(k=>Object.assign({u:k},t[k])).sort((a,b)=>b.v-a.v||b.c-a.c);
+    tb.innerHTML=l.map((x,i)=>`<tr><td>${i<3?["🥇","🥈","🥉"][i]:i+1}</td><td><b>${esc(nameOf(x.u)!==x.u?nameOf(x.u):x.name)}</b></td><td>${num(x.c)}</td><td>${num(x.v)}</td></tr>`).join("")||`<tr><td colspan="4" class="mut">لا توجد هدايا مسجلة</td></tr>`;
+  }catch(e){tb.innerHTML=`<tr><td colspan="4" class="mut">تعذر التحميل</td></tr>`}
+}
+$("cup-refresh").onclick=loadCup;
+$("cup-reset").onclick=()=>{if(confirm("تصفير كل الكاسات في كل الغرف؟"))run(async()=>{const up={giftEvents:null};Object.keys(R||{}).forEach(id=>{up["rooms/"+id+"/giftTotal"]=null;up["rooms/"+id+"/seatHearts"]=null;up["rooms/"+id+"/giftSenders"]=null});await db.ref().update(up);await audit({action:"resetAllCups"});toast("تم التصفير");loadCup()})};
+
+const ODDS=[["0×",0],["0.5×",.5],["1×",1],["2×",2],["5×",5],["10×",10]];
+function lk(){const p=Math.max(1,Math.floor(Number($("lk-price").value||100)));$("lk-body").innerHTML=ODDS.map(o=>`<tr><td><b>${o[0]}</b></td><td>${num(Math.floor(p*o[1]))}</td></tr>`).join("")}
+$("lk-price").oninput=lk;lk();
+
+function banners(){$("b-body").innerHTML=B.map((u,i)=>`<tr><td><img class="thumb" src="${esc(u)}"></td><td class="mut" style="word-break:break-all">${esc(u)}</td><td><button class="btn bad sm" data-bd="${i}">حذف</button></td></tr>`).join("")||`<tr><td class="mut">لا توجد بنرات</td></tr>`}
+$("b-add").onclick=()=>{const u=$("b-url").value.trim();if(!/^https?:\/\//.test(u))return toast("اكتب رابطاً صحيحاً");run(async()=>{await db.ref("banners").set(B.concat([u]));await audit({action:"addBanner",note:u});$("b-url").value="";toast("تمت الإضافة")})};
+$("quick-banner").onclick=()=>{go("banners");setTimeout(()=>$("b-url").focus(),50)};
+$("b-url").addEventListener("keydown",e=>{if(e.key==="Enter")$("b-add").click()});
+$("b-body").onclick=e=>{const d=e.target.closest("[data-bd]");if(d)run(async()=>{const n=B.slice();n.splice(Number(d.dataset.bd),1);await db.ref("banners").set(n.length?n:null);await audit({action:"deleteBanner"});toast("تم الحذف")})};
+
+function fillSettings(){$("s-maint").checked=SET.maintenanceMode===true;$("s-msg").value=SET.maintenanceMessage||"";$("s-room").checked=SET.allowCreateRoom!==false;$("s-gifts").checked=SET.giftsEnabled!==false}
+$("s-save").onclick=()=>run(async()=>{const v={maintenanceMode:$("s-maint").checked,maintenanceMessage:$("s-msg").value.trim(),allowCreateRoom:$("s-room").checked,giftsEnabled:$("s-gifts").checked};
+  await db.ref("app_settings").update(v);await audit({action:"updateSettings",note:JSON.stringify(v)});toast("تم حفظ الإعدادات")});
+
+function reports(){$("rp-body").innerHTML=Object.keys(RP).map(k=>RP[k]).sort((a,b)=>(b.t||0)-(a.t||0)).map(r=>`<tr><td>${esc(r.reporterName)}</td><td>${esc(r.targetName)}</td><td>${esc(r.reason)}</td><td><span class="pill ${r.status==="resolved"?"":"off"}">${r.status==="resolved"?"تم":"مفتوح"}</span></td>
+  <td><div class="row"><button class="btn ok sm" data-rs="${esc(r.id)}">تم الحل</button><button class="btn bad sm" data-rd="${esc(r.id)}">حذف</button></div></td></tr>`).join("")||`<tr><td colspan="5" class="mut">لا توجد بلاغات</td></tr>`}
+$("rp-body").onclick=e=>{const s=e.target.closest("[data-rs]"),d=e.target.closest("[data-rd]");
+  if(s)run(()=>db.ref("reports/"+s.dataset.rs+"/status").set("resolved"));if(d)run(()=>db.ref("reports/"+d.dataset.rd).remove())};
+
+/* ===== الشحن + الماسات + متجر الإطارات ===== */
+const ECON="https://realvoice-server-production-bd63dd30.up.railway.app";
+let TP={};
+async function callApi(path,body){
+  const t=await auth.currentUser.getIdToken();
+  const r=await fetch(ECON+path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+t},body:JSON.stringify(body||{})});
+  let d=null;try{d=await r.json()}catch(e){}
+  if(!d||!r.ok||!d.ok)throw new Error((d&&d.error)||("HTTP "+r.status));
+  return d;
+}
+const TP_LABEL={pending:"⏳ قيد المراجعة",approved:"✅ تم الشحن",rejected:"❌ مرفوض"};
+function topupRows(){
+  const tb=$("tp-body");if(!tb)return;
+  const rows=Object.keys(TP||{}).map(id=>Object.assign({id},TP[id])).sort((a,b)=>(a.status==="pending"?0:1)-(b.status==="pending"?0:1)||(b.createdAt||0)-(a.createdAt||0)).slice(0,100);
+  tb.innerHTML=rows.map(t=>'<tr><td>'+esc(t.name||"مستخدم")+'<div class="mut">'+esc(t.uid)+'</div></td><td>🪙 '+num(t.coins)+'<div class="mut">'+esc(t.price)+' جنيه</div></td><td>'+new Date(t.createdAt||0).toLocaleString("ar-EG")+'</td><td>'+(TP_LABEL[t.status]||esc(t.status))+'</td><td>'+
+    '<button class="btn ghost sm" data-tp-view="'+esc(t.id)+'">السكرين</button>'+
+    (t.status==="pending"?' <button class="btn ok sm" data-tp-ok="'+esc(t.id)+'">موافق</button> <button class="btn bad sm" data-tp-no="'+esc(t.id)+'">رفض</button>':'')+'</td></tr>').join("")||'<tr><td colspan="5" class="mut">لا توجد طلبات</td></tr>';
+}
+$("tp-body").onclick=async e=>{
+  const v=e.target.closest("[data-tp-view]"),ok=e.target.closest("[data-tp-ok]"),no=e.target.closest("[data-tp-no]");
+  try{
+    if(v){
+      const s=await db.ref("topupShots/"+v.dataset.tpView).once("value");const img=s.val();
+      if(!img)return toast("مفيش صورة لهذا الطلب");
+      const o=document.createElement("div");o.style.cssText="position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:flex;align-items:center;justify-content:center;padding:12px";
+      const im=document.createElement("img");im.src=img;im.style.cssText="max-width:100%;max-height:100%;border-radius:10px";
+      o.appendChild(im);o.onclick=()=>o.remove();document.body.appendChild(o);return;
+    }
+    if(ok){const t=TP[ok.dataset.tpOk]||{};if(!confirm("تأكيد استلام "+t.price+" جنيه وشحن "+num(t.coins)+" عملة للمستخدم؟"))return;ok.disabled=true;await callApi("/admin/approveTopup",{id:ok.dataset.tpOk});toast("تم الشحن ✅ العملات وصلت للمستخدم")}
+    if(no){if(!confirm("رفض هذا الطلب؟"))return;no.disabled=true;await callApi("/admin/rejectTopup",{id:no.dataset.tpNo});toast("تم رفض الطلب")}
+  }catch(err){toast("تعذر التنفيذ: "+(err&&err.message||err))}
+};
+const DEF_PK=[[50000,50],[100000,100],[250000,250],[500000,500],[1000000,1000],[2500000,2500]];
+function fillTopupSettings(){
+  if(!$("tp-pay"))return;
+  const ae=document.activeElement;if(ae&&["tp-pay","tp-pk","tp-dpct","tp-drate"].includes(ae.id))return;
+  $("tp-pay").value=SET.payNumber||"01044049390";
+  let arr=Array.isArray(SET.topupPackages)?SET.topupPackages:Object.values(SET.topupPackages||{});
+  arr=arr.filter(p=>p&&Number(p.coins)>0&&Number(p.price)>0).map(p=>[Number(p.coins),Number(p.price)]);
+  $("tp-pk").value=(arr.length?arr:DEF_PK).map(p=>p[0]+"="+p[1]).join("\n");
+  $("tp-dpct").value=SET.diamondPct!=null?SET.diamondPct:50;
+  $("tp-drate").value=SET.diamondToCoin!=null?SET.diamondToCoin:0.5;
+}
+$("tp-save").onclick=()=>run(async()=>{
+  const pay=$("tp-pay").value.trim().replace(/\s+/g,"");
+  if(!/^\d{8,15}$/.test(pay))return toast("رقم التحويل غير صحيح");
+  const pk=[];const seen={};
+  $("tp-pk").value.split("\n").forEach(l=>{const m=l.replace(/,/g,"").match(/(\d+)\s*[=:\-\s]\s*(\d+(?:\.\d+)?)/);if(m){const coins=Number(m[1]),price=Number(m[2]);if(coins>0&&price>0&&!seen[coins]){seen[coins]=1;pk.push({id:"p"+coins,coins,price})}}});
+  if(!pk.length)return toast("اكتب باقة واحدة على الأقل مثل 50000=50");
+  const pct=Number($("tp-dpct").value),rate=Number($("tp-drate").value);
+  if(!(pct>=0&&pct<=100))return toast("نسبة الماسات من 0 إلى 100");
+  if(!(rate>0))return toast("سعر تحويل الماسة لازم يكون أكبر من صفر");
+  await db.ref("app_settings").update({payNumber:pay,topupPackages:pk,diamondPct:pct,diamondToCoin:rate});
+  await audit({action:"updateTopupSettings",note:pk.length+" باقات — ماسات "+pct+"%"});
+  toast("تم حفظ الإعدادات ✅");
+});
+
+function stStats(id,rows){
+  const box=$(id);if(!box)return;const vis=rows.filter(r=>r.active!==false).length,avg=rows.length?Math.round(rows.reduce((s,r)=>s+Number(r.price||0),0)/rows.length):0;
+  box.innerHTML=[["إجمالي العناصر",rows.length],["معروضة للمستخدمين",vis],["مخفية",rows.length-vis],["متوسط السعر 🪙",avg]].map(x=>'<div class="stat"><b>'+num(x[1])+'</b><span>'+x[0]+'</span></div>').join("");
+}
+function storeRows(){
+  const tb=$("st-body");if(!tb)return;
+  const rows=Object.keys(FR||{}).map(id=>Object.assign({id},FR[id])).filter(f=>f&&f.forSale===true).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  stStats("st-stats-frame",rows);
+  tb.innerHTML=rows.map(f=>'<tr><td><img class="thumb" style="width:50px;height:50px;object-fit:contain" src="'+esc(f.imageUrl)+'" alt=""></td><td>'+esc(f.name||"إطار")+'</td><td>'+num(f.price)+'</td><td>'+(Number(f.days)?esc(f.days)+" يوم":"دائم")+'</td><td>'+(f.active===false?"⏸️ مخفي":"✅ معروض")+'</td><td>'+
+    '<button class="btn ghost sm" data-st-price="'+esc(f.id)+'">السعر</button> <button class="btn ghost sm" data-st-tog="'+esc(f.id)+'">'+(f.active===false?"إظهار":"إخفاء")+'</button> <button class="btn bad sm" data-st-del="'+esc(f.id)+'">حذف</button></td></tr>').join("")||'<tr><td colspan="6" class="mut">المتجر فاضي — أضف أول إطار من الأعلى</td></tr>';
+}
+$("st-add").onclick=()=>run(async()=>{
+  const imageUrl=$("st-url").value.trim(),name=$("st-name").value.trim(),price=Math.floor(Number($("st-price").value)),days=Math.floor(Number($("st-days").value)||0);
+  if(!/^https:\/\//i.test(imageUrl)||!/(\.gif|\.png|\.webp)(\?|$)/i.test(imageUrl))return toast("أدخل رابط HTTPS مباشر ينتهي بـ GIF أو PNG");
+  if(!name)return toast("اكتب اسم الإطار");
+  if(!(price>=0))return toast("السعر غير صحيح");
+  const id=db.ref("profileFrames/catalog").push().key;
+  await db.ref("profileFrames/catalog/"+id).set({id,name,imageUrl,price,days:Math.max(0,days),forSale:true,active:true,createdAt:Date.now()});
+  await audit({action:"addStoreFrame",note:name+" — "+price});
+  $("st-url").value="";$("st-name").value="";toast("تمت إضافة الإطار للمتجر 🛍️");
+});
+$("st-body").onclick=e=>{
+  const p=e.target.closest("[data-st-price]"),t=e.target.closest("[data-st-tog]"),d=e.target.closest("[data-st-del]");
+  run(async()=>{
+    if(p){const id=p.dataset.stPrice,v=prompt("السعر الجديد (عملات):",(FR[id]||{}).price);if(v===null)return;const n=Math.floor(Number(v));if(!(n>=0))return toast("سعر غير صحيح");await db.ref("profileFrames/catalog/"+id+"/price").set(n);await audit({action:"storeFramePrice",note:id+" → "+n});toast("تم تعديل السعر")}
+    if(t){const id=t.dataset.stTog;await db.ref("profileFrames/catalog/"+id+"/active").set((FR[id]||{}).active===false);toast("تم التحديث")}
+    if(d){const id=d.dataset.stDel;if(!confirm("حذف الإطار من المتجر؟ (اللي اشتراه يفضل معاه)"))return;await db.ref("profileFrames/catalog/"+id).remove();await audit({action:"deleteStoreFrame",note:id});toast("تم الحذف")}
+  });
+};
+
+/* ===== لوحة الألوان ===== */
+const TH_ROLES=[
+ ["bg","الخلفية الأساسية","خلفية التطبيق والغرف"],
+ ["card","الأسطح والبطاقات","الشريط العلوي والبطاقات"],
+ ["brand","اللون الأساسي","الأزرار والتبويبات"],
+ ["brand2","اللون الثانوي","التدرّج والتمييز"],
+ ["cream","الكريمي","النصوص الفاتحة واللمعة"],
+ ["accent","لون التمييز","الهدايا والذهبي"]
+];
+const TH_PRESETS=[
+ {n:"REAL VOICE (الافتراضي)",c:{bg:"#1A1A1F",card:"#2D2B55",brand:"#6A5ACD",brand2:"#A678B9",cream:"#F0D9B5",accent:"#F4A62A"}},
+ {n:"أزرق ليلي",c:{bg:"#0B1220",card:"#16294A",brand:"#3B82F6",brand2:"#38BDF8",cream:"#E0F2FE",accent:"#FACC15"}},
+ {n:"زمردي",c:{bg:"#06130D",card:"#112A1E",brand:"#1FB26A",brand2:"#5EE3A1",cream:"#F3FFF8",accent:"#F5C24A"}},
+ {n:"وردي ملكي",c:{bg:"#1B0F1E",card:"#42214D",brand:"#C026D3",brand2:"#F472B6",cream:"#FCE7F3",accent:"#FBBF24"}}
+];
+let thCur=Object.assign({},TH_PRESETS[0].c);
+const hexOk=v=>/^#[0-9a-fA-F]{6}$/.test(v);
+const h2r=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const r2h=a=>"#"+a.map(x=>Math.max(0,Math.min(255,Math.round(x))).toString(16).padStart(2,"0")).join("");
+const mix=(a,b,t)=>{const x=h2r(a),y=h2r(b);return r2h(x.map((v,i)=>v*(1-t)+y[i]*t))};
+function thFull(c){return{bg:c.bg,bg2:mix(c.bg,c.card,.45),card:c.card,card2:mix(c.card,c.brand,.25),ink:mix(c.cream,"#ffffff",.6),muted:mix(c.cream,c.card,.38),brand:c.brand,brand2:c.brand2,cyan:c.brand2,gold:c.accent,accent:c.accent,cream:c.cream}}
+function thPaint(){
+  const f=thFull(thCur),pv=$("th-prev");
+  [["bg","bg"],["bg2","bg2"],["card","card"],["card2","card2"],["ink","ink"],["muted","muted"],["brand","brand"],["brand2","brand2"],["accent","accent"],["cream","cream"]].forEach(k=>pv.style.setProperty("--p-"+k[0],f[k[1]]));
+  pv.style.setProperty("--p-line",mix(f.brand2,f.card,.65));
+  TH_ROLES.forEach(r=>{const sw=document.querySelector('[data-sw="'+r[0]+'"]');if(sw)sw.style.background=thCur[r[0]];const t=document.querySelector('[data-hex="'+r[0]+'"]');if(t&&document.activeElement!==t)t.value=thCur[r[0]].toUpperCase()});
+}
+function thBuild(){
+  $("th-presets").innerHTML=TH_PRESETS.map((p,i)=>`<button class="th-preset" type="button" data-p="${i}"><span class="th-dots">${Object.values(p.c).map(c=>`<i style="background:${c}"></i>`).join("")}</span><span style="font-size:12px">${p.n}</span></button>`).join("");
+  $("th-grid").innerHTML=TH_ROLES.map(r=>`<div class="th-item"><div class="th-sw"><span data-sw="${r[0]}"></span><input type="color" data-col="${r[0]}" value="${thCur[r[0]].toLowerCase()}"></div><div class="th-txt"><b>${r[1]}</b><small>${r[2]}</small><input data-hex="${r[0]}" maxlength="7" value="${thCur[r[0]].toUpperCase()}"></div></div>`).join("");
+  thPaint();
+}
+function themeFill(){
+  const c=(TH&&TH.colors)||null;
+  if(c&&c.bg&&c.card&&c.brand&&c.brand2&&c.cream&&c.accent){thCur={bg:c.bg,card:c.card,brand:c.brand,brand2:c.brand2,cream:c.cream,accent:c.accent}}
+  else thCur=Object.assign({},TH_PRESETS[0].c);
+  if($("th-grid"))thBuild();
+}
+$("th-presets").onclick=e=>{const b=e.target.closest("[data-p]");if(!b)return;thCur=Object.assign({},TH_PRESETS[+b.dataset.p].c);thBuild()};
+$("th-grid").addEventListener("input",e=>{
+  const col=e.target.dataset.col,hx=e.target.dataset.hex;
+  if(col){thCur[col]=e.target.value;thPaint()}
+  else if(hx){let v=e.target.value.trim();if(v[0]!=="#")v="#"+v;if(hexOk(v)){thCur[hx]=v;thPaint();const ci=document.querySelector('[data-col="'+hx+'"]');if(ci)ci.value=v.toLowerCase()}}
+});
+$("th-save").onclick=()=>run(async()=>{
+  const f=thFull(thCur);
+  await db.ref("appConfig/theme/colors").set(f);
+  await audit({action:"updateTheme",note:JSON.stringify(thCur)});
+  toast("تم حفظ الألوان وتطبيقها ✅");
+});
+$("th-reset").onclick=()=>{if(!confirm("الرجوع للألوان الافتراضية (لوحة REAL VOICE)؟"))return;run(async()=>{
+  await db.ref("appConfig/theme/colors").remove();
+  await audit({action:"resetTheme"});
+  thCur=Object.assign({},TH_PRESETS[0].c);thBuild();toast("تم الرجوع للألوان الافتراضية");
+})};
+thBuild();
+</script>
+</body>
+</html>

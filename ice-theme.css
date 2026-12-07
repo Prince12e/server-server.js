@@ -1,0 +1,73 @@
+/* REAL VOICE — ثيم موحّد: زمردي + ذهبي (يغطي كل التطبيق عبر المتغيرات). لا يغيّر أي id أو JS */
+/* REAL VOICE — ثيم موحّد: لوحة الألوان الجديدة (بنفسجي ليلي + أوركيد + كريمي + عنبري).
+   كل الألوان متغيّرات CSS ← تتغيّر من لوحة الأدمن (الألوان) بدون ما تلمس الكود. */
+:root{
+  /* اللوحة الأساسية (6 ألوان) */
+  --c1:#1A1A1F; --c2:#2D2B55; --c3:#6A5ACD; --c4:#A678B9; --c5:#F0D9B5; --c6:#F4A62A;
+  /* الأدوار */
+  --bg:var(--c1); --bg-2:#232238; --card:var(--c2); --card-2:#3A3770;
+  --ink:#FBF4E6; --muted:#BDB0CE; --line:rgba(166,120,185,.24);
+  --brand:var(--c3); --brand-2:var(--c4); --cyan:var(--c4); --gold:var(--c6);
+  --accent:var(--c6); --cream:var(--c5);
+  --shadow:0 10px 28px rgba(0,0,0,.5);
+}
+body.light-theme{
+  --bg:#FBF5E9; --bg-2:#F6E8CF; --card:#FFFBF3; --card-2:#F0D9B5;
+  --ink:#1A1A1F; --muted:#5C5880; --line:rgba(45,43,85,.16);
+  --shadow:0 12px 30px rgba(45,43,85,.14);
+}
+html,body{background:var(--bg);color:var(--ink)}
+body:not(.light-theme),body:not(.light-theme) #app,body:not(.light-theme) .page{
+  background:radial-gradient(ellipse at 85% 0,rgba(106,90,205,.22),transparent 45%),var(--bg)}
+
+/* الشريط العلوي */
+.topbar{background:linear-gradient(135deg,var(--card),var(--brand))!important;border-bottom:1px solid rgba(255,255,255,.14)!important;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+.brand-title{color:#fff!important;font-weight:900}
+.mode-pill{background:rgba(255,255,255,.2)!important;color:#fff!important}
+.icon-btn{background:rgba(255,255,255,.16)!important;border:1px solid rgba(255,255,255,.24)!important;border-radius:14px!important;color:#fff}
+
+/* الحقول */
+input,textarea,select{background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--ink)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--brand)}
+
+/* التبويبات */
+.tab{background:var(--card)!important;border:1px solid var(--line)!important;border-radius:14px!important;color:var(--muted)}
+.tab.active{background:linear-gradient(135deg,var(--brand),var(--brand-2))!important;color:#fff!important;border-color:transparent!important;box-shadow:0 6px 14px rgba(106,90,205,.4)}
+
+/* الأزرار */
+.btn{background:linear-gradient(135deg,var(--brand),var(--brand-2))!important;color:#fff!important;border:0;border-radius:14px;box-shadow:0 6px 14px rgba(106,90,205,.38);font-weight:800}
+.btn.ghost{background:var(--card-2)!important;color:var(--brand-2)!important;border:1px solid var(--line)!important;box-shadow:none}
+.btn.ok{background:linear-gradient(135deg,#22b573,#6fe0b0)!important}
+.btn.bad,.btn.red{background:linear-gradient(135deg,#e5484d,#ff8a8a)!important}
+.btn.gold{background:linear-gradient(135deg,var(--accent),var(--cream))!important;color:#2b1a00!important}
+
+/* العناوين والبطاقات */
+.sec-title{color:var(--ink);font-weight:900}
+.card,.glass,.list-item{background:var(--card);border:1px solid var(--line);border-radius:18px}
+.room-sq{background:linear-gradient(155deg,rgba(106,90,205,.28),rgba(244,166,42,.08))!important;border:1px solid rgba(166,120,185,.42)!important;border-radius:22px!important;box-shadow:0 10px 24px rgba(0,0,0,.3)}
+body.light-theme .room-sq{background:linear-gradient(155deg,#fff,#f1e9ff)!important}
+.room-sq-name{color:var(--ink)}
+
+/* القوائم السفلية */
+#sheet{background-color:var(--bg-2)!important;border-top:1px solid var(--line);border-radius:22px 22px 0 0;color:var(--ink)}
+
+/* الشريط السفلي */
+.bottom-nav{background:rgba(26,26,31,.94)!important;backdrop-filter:blur(14px);border-top:1px solid var(--line)!important}
+body.light-theme .bottom-nav{background:rgba(251,245,233,.95)!important}
+.navbtn{background:transparent!important;color:var(--muted);border-radius:16px}
+.navbtn.active{background:linear-gradient(135deg,rgba(106,90,205,.38),rgba(245,194,74,.2))!important;color:var(--cream)!important}
+
+/* ===== الغرفة الصوتية بألوان اللوحة ===== */
+#room-view{background-color:var(--bg)!important;background-image:
+ radial-gradient(ellipse at 50% 0%,rgba(106,90,205,.5),transparent 55%),
+ radial-gradient(1.5px 1.5px at 20% 30%,var(--cream),transparent),radial-gradient(1.5px 1.5px at 70% 18%,var(--brand-2),transparent),
+ radial-gradient(2px 2px at 85% 60%,#fff,transparent),radial-gradient(1.5px 1.5px at 35% 75%,var(--accent),transparent),
+ linear-gradient(170deg,var(--card) 0%,var(--bg-2) 48%,var(--bg) 100%)!important}
+#room-view .room-top{background:rgba(45,43,85,.8)!important;background:color-mix(in srgb,var(--card) 82%,transparent)!important;border-bottom:1px solid var(--line)!important}
+#room-view .room-tool-pill,#room-view .rv-chips button{border-color:var(--line)}
+#room-view .room-toolbar.show{background:var(--bg-2)!important;border-color:var(--brand-2)!important}
+#room-view .room-bar .dock-ic{border-color:var(--line)}
+.seat-orb{border-color:var(--accent)}
+/* زر الهدية يبرز بالعنبري */
+.room-fab .rv-gift{background:linear-gradient(135deg,var(--accent),var(--cream))!important;color:#2b1a00!important;box-shadow:0 8px 20px rgba(244,166,42,.45)!important}
+.room-fab .rv-game{background:linear-gradient(135deg,var(--brand),var(--brand-2))!important;color:#fff!important}

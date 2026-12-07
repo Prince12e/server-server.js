@@ -1,0 +1,12 @@
+{
+  "appId": "com.realvoice.app",
+  "appName": "REAL VOICE",
+  "webDir": "www",
+  "server": { "androidScheme": "https" },
+  "plugins": {
+    "FirebaseAuthentication": {
+      "skipNativeAuth": true,
+      "providers": ["google.com"]
+    }
+  }
+}
