@@ -13,9 +13,9 @@
     appId: "1:1051527775983:web:ae3794c162184fd56b7d1a"
   };
 
-  var RTC_TOKEN_ENDPOINT = "https://realvoice-server-production-bd63dd30.up.railway.app/rtc-token";
-  var FALLBACK_TOKEN_URL = "https://realvoice-server-production-bd63dd30.up.railway.app/rtc-token";
-  var ECONOMY_API_BASE = "https://realvoice-server-production-bd63dd30.up.railway.app";
+  var RTC_TOKEN_ENDPOINT = "https://rv-api-prince12yua.vercel.app/rtc-token";
+  var FALLBACK_TOKEN_URL = "https://rv-api-prince12yua.vercel.app/rtc-token";
+  var ECONOMY_API_BASE = "https://rv-api-prince12yua.vercel.app";
   var FUNCTIONS_BASE = "https://us-central1-real-voice-aec71.cloudfunctions.net";
 
   var CONFIG = {
