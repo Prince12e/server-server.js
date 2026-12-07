@@ -3051,6 +3051,21 @@ html,body{overscroll-behavior-y:auto}
 @keyframes rvxFade{from{opacity:0}to{opacity:1}}
 @keyframes rvxPop{from{opacity:0;transform:scale(.88) translateY(10px)}to{opacity:1;transform:none}}
 </style>
-<script src="./script.js?v=61"></script>
+<style id="rv-compact-room">
+/* ===== تصغير أيقونات الغرفة ===== */
+#room-view #room-seats{--A:clamp(46px,14vw,60px)!important}
+#room-view #room-seats[data-n="3"],#room-view #room-seats[data-n="6"],#room-view #room-seats[data-n="9"]{--A:clamp(60px,18.5vw,76px)!important}
+#room-view #room-seats[data-n="4"],#room-view #room-seats[data-n="8"],#room-view #room-seats[data-n="12"]{--A:clamp(52px,16vw,66px)!important}
+#room-view #room-seats .seat-name{font-size:10.5px!important;height:16px!important;line-height:14px!important}
+#room-view #room-seats .seat-heart{font-size:9px!important}
+#room-view .room-bar .dock-ic{width:42px!important;height:38px!important;border-radius:13px!important}
+#room-view #mic-btn{width:60px!important;height:60px!important;margin-top:-24px!important}
+#room-view .room-fab .rv-gift{width:50px!important;height:50px!important}
+#room-view .room-fab .rv-game{width:100px!important;height:40px!important}
+#room-view .room-top-thumb{width:44px!important;height:44px!important;flex:0 0 44px!important}
+#room-view .rt-actions .icon-btn,#room-view .rt-actions .btn.red{width:29px!important;height:29px!important;min-width:29px!important;font-size:13px!important}
+#room-view .rv-chips{transform:scale(.92);transform-origin:center top}
+</style>
+<script src="./script.js?v=62"></script>
 </body>
 </html>

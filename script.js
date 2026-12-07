@@ -6099,6 +6099,92 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     });
   }
 
+
+  /* ===== بقاء الغرفة والمقعد عند الخروج لتطبيق تاني + منع انطفاء الشاشة ===== */
+  (function () {
+    var KEY = "rv_last_room_v1", wl = null, wantSeat = -1, lastResume = 0, hooked = false, bootTried = false;
+    function inRoomId() { return UI.roomId || UI.floatingRoomId || ""; }
+    function save() {
+      try {
+        var id = inRoomId(); if (!id || !S || !S.me) return;
+        var r = getRoom(id), idx = r ? seatIndexOf(r, S.me.id) : -1;
+        if (idx >= 0) wantSeat = idx;
+        localStorage.setItem(KEY, JSON.stringify({ id: id, uid: S.me.id, seat: wantSeat, t: Date.now() }));
+      } catch (e) { /* */ }
+    }
+    function clearSaved() { wantSeat = -1; try { localStorage.removeItem(KEY); } catch (e) { /* */ } }
+    var _lr = leaveRoom; leaveRoom = function (full) { if (full) clearSaved(); return _lr.apply(this, arguments); };
+    var _ls = leaveSeat; leaveSeat = function () { wantSeat = -1; return _ls.apply(this, arguments); };
+
+    async function keepAwake() {
+      try {
+        if (!inRoomId() || !navigator.wakeLock || document.hidden) return;
+        if (wl && !wl.released) return;
+        wl = await navigator.wakeLock.request("screen");
+        wl.addEventListener("release", function () { wl = null; });
+      } catch (e) { /* */ }
+    }
+    function reclaim(id) {
+      var r = getRoom(id); if (!r || !S.me || !cloud.on || !cloud.db) return Promise.resolve();
+      var me = S.me.id, cur = seatIndexOf(r, me), idx = wantSeat;
+      try {
+        if (cur >= 0) { roomRef(id).child("seats/" + cur + "/uid").onDisconnect().set(null); return Promise.resolve(); }
+        var lr = roomRef(id).child("listeners/" + me); lr.set(true); lr.onDisconnect().remove();
+      } catch (e) { /* */ }
+      if (idx < 0) return Promise.resolve();
+      var s = r.seats && r.seats[idx]; if (!s || s.uid || s.locked) return Promise.resolve();
+      var ref = roomRef(id).child("seats/" + idx + "/uid");
+      return ref.transaction(function (c) { return c == null ? me : undefined; }).then(function (res) {
+        if (res && res.committed) {
+          ref.onDisconnect().set(null);
+          roomRef(id).child("listeners/" + me).remove().catch(function () { /* */ });
+          syncMicHardwareState();
+        }
+      }).catch(function () { /* */ });
+    }
+    async function resume() {
+      var t = Date.now(); if (t - lastResume < 1500) return; lastResume = t;
+      try { if (cloud.db) cloud.db.goOnline(); } catch (e) { /* */ }
+      keepAwake();
+      var id = inRoomId(); if (!id || !S || !S.me) return;
+      try { await reclaim(id); } catch (e) { /* */ }
+      try {
+        if (voice.client && voice.client.connectionState !== "CONNECTED" && voice.client.connectionState !== "CONNECTING" && !voice.joining) joinVoiceChannel(id, "publisher");
+        resumeAllRemoteAudioTracks(); syncMicHardwareState();
+      } catch (e) { /* */ }
+    }
+    document.addEventListener("visibilitychange", function () { if (document.hidden) save(); else setTimeout(resume, 400); });
+    global.addEventListener("pagehide", save);
+    global.addEventListener("online", function () { setTimeout(resume, 600); });
+    try {
+      var A = global.Capacitor && global.Capacitor.Plugins && global.Capacitor.Plugins.App;
+      if (A && A.addListener) A.addListener("appStateChange", function (st) { if (st && st.isActive) setTimeout(resume, 400); else save(); });
+    } catch (e) { /* */ }
+
+    /* فتح الغرفة تلقائيًا بعد ما التطبيق يتقفل ويتفتح من جديد */
+    function tryAutoRejoin() {
+      if (bootTried) return true;
+      if (!S || !S.me || !S.me.id || !UI.roomsSynced) return false;
+      bootTried = true;
+      var d = null; try { d = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { /* */ }
+      if (!d || d.uid !== S.me.id || Date.now() - Number(d.t || 0) > 30 * 60 * 1000) { clearSaved(); return true; }
+      var r = getRoom(d.id); if (!r || UI.roomId || UI.floatingRoomId) return true;
+      if (r.passcode && !isRoomModOrOwner(r, S.me.id)) return true;
+      wantSeat = Number(d.seat); if (!(wantSeat >= 0)) wantSeat = -1;
+      openRoom(d.id).then(function () { setTimeout(function () { reclaim(d.id); }, 1200); }).catch(function () { /* */ });
+      return true;
+    }
+    setInterval(function () {
+      if (!hooked && cloud.on && cloud.db) {
+        hooked = true;
+        var first = true;
+        cloud.db.ref(".info/connected").on("value", function (snap) { if (snap.val() === true) { if (first) first = false; else setTimeout(resume, 500); } });
+      }
+      if (!bootTried) tryAutoRejoin();
+      if (inRoomId()) { save(); keepAwake(); }
+    }, 4000);
+  })();
+
   /* الشاشة لا تبدأ إلا بعد تعريف كل المتغيرات والدوال أعلاه */
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();
 
