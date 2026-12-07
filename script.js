@@ -5027,8 +5027,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   async function sendOneLucky(r, g, to, qty) {
     var txId = newTxId(), body = { txId: txId, roomId: r.id, toUid: to, giftId: g.id, qty: qty };
-    var res = await callFunctionsApi("luckySend", body);
-    if (res && res.network) { await new Promise(function (ok) { setTimeout(ok, 1200); }); res = await callFunctionsApi("luckySend", body); } /* نفس txId = آمن من التكرار */
+    var res = await callEconomyApi("luckySend", body);
+    if (res && res.network) { await new Promise(function (ok) { setTimeout(ok, 1200); }); res = await callEconomyApi("luckySend", body); } /* نفس txId = آمن من التكرار */
     return res;
   }
   function luckyMessage(res) {

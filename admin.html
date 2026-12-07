@@ -131,7 +131,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
           <div class="mut" style="margin:6px 0">اكتب المضاعف (× سعر الهدية) ونسبة ظهوره. مجموع النسب لازم = 100%.</div>
           <div class="scroll"><table><thead><tr><th>#</th><th>المضاعف ×</th><th>النسبة %</th><th>الجائزة</th><th>الاحتمال</th></tr></thead><tbody id="lk-rows"></tbody></table></div>
           <div id="lk-sum" class="mut" style="margin:8px 0;line-height:1.9"></div>
-          <div class="row"><button class="btn ghost sm" id="lk-def" type="button">القيم الافتراضية</button><button class="btn ghost sm" id="lk-sim" type="button">🎲 محاكاة 10,000 رمية</button></div>
+          <div class="row"><button class="btn ghost sm" id="lk-def" type="button">القيم الافتراضية</button><button class="btn ghost sm" id="lk-50" type="button">🎯 نسب 5× 10× 100× 1000× (فوز 10%)</button><button class="btn ghost sm" id="lk-sim" type="button">🎲 محاكاة 10,000 رمية</button></div>
           <div id="lk-simout" class="mut" style="margin-top:6px"></div>
         </div>
         <div class="row"><label style="margin:0"><input id="g-active" type="checkbox" checked style="width:auto"> مفعّلة</label>
@@ -349,9 +349,21 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
     <section data-sec="lucky" class="hidden"><div class="card">
       <h2>🎲 هدايا الحظ</h2>
       <div class="mut" style="padding:10px 12px;margin:0 0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);line-height:1.8">
-        النظام غير مفعّل افتراضياً. المعروض هنا معاينة للاحتمالات فقط؛ لا تفتح الإرسال أو تعدّل أرصدة الإنتاج من المتصفح.
-        تفعيل النظام وإدارة الكتالوج والأرصدة يحتاجان واجهة خادم موثّقة مع صلاحيات وسجل قيود مالي.
+        🔒 الحظ بيتحسب بالكامل على السيرفر (رقم عشوائي مشفّر). فيه 3 حمايات: حد أقصى للعائد RTP، وسقف للجوائز من الإيراد الفعلي (الجوائز الكبيرة ×100 و×1000 مش بتنزل غير لو الصندوق يغطّيها)، وسقف ربح يومي للاعب.
       </div>
+      <label style="margin:0 0 10px"><input id="lk-on" type="checkbox" style="width:auto"> ✅ تفعيل نظام هدايا الحظ</label>
+      <div class="row">
+        <label class="grow">أقصى RTP مسموح %<input id="lk-maxrtp" type="number" min="1" max="100" value="95"></label>
+        <label class="grow">سقف الجوائز من الإيراد %<input id="lk-pool" type="number" min="0" max="1000" value="100"></label>
+      </div>
+      <div class="row">
+        <label class="grow">احتياطي البداية 🪙<input id="lk-res" type="number" min="0" value="2000"></label>
+        <label class="grow">سقف صافي ربح اللاعب يومياً 🪙 (0 = بدون)<input id="lk-day" type="number" min="0" value="500000"></label>
+      </div>
+      <div class="row"><button class="btn ok" id="lk-save" type="button">💾 حفظ إعدادات الحظ</button></div>
+      <h3 style="margin:16px 0 6px">📊 حسابات هدايا الحظ</h3>
+      <div class="scroll"><table><thead><tr><th>الهدية</th><th>الإيراد 🪙</th><th>الجوائز 🪙</th><th>ربح المنصة 🪙</th><th>العائد الفعلي</th><th>الرميات</th><th>الفوز %</th><th>أكبر جايزة</th></tr></thead><tbody id="lk-stats"></tbody></table></div>
+      <h3 style="margin:16px 0 6px">معاينة الجوائز</h3>
       <div class="scroll"><table><thead><tr><th>المضاعف</th><th>النسبة</th><th>الجائزة (لهدية 100)</th></tr></thead><tbody>
         <tr><td><b>0×</b></td><td>45%</td><td>0</td></tr><tr><td><b>0.5×</b></td><td>20%</td><td>50</td></tr>
         <tr><td><b>1×</b></td><td>20%</td><td>100</td></tr><tr><td><b>2×</b></td><td>10%</td><td>200</td></tr>
@@ -484,9 +496,10 @@ function start(){
   on("profileFrames/catalog",v=>{FR=v||{};frameUsers();frameRows();storeRows()});
   on("appConfig/theme",v=>{TH=v||{};themeFill()});
   on("banners",v=>{B=Array.isArray(v)?v.filter(Boolean):Object.values(v||{});banners()});
-  on("app_settings",v=>{SET=v||{};fillSettings();fillTopupSettings();entUi()});
+  on("app_settings",v=>{SET=v||{};lkPanelFill();fillSettings();fillTopupSettings();entUi()});
   on("topups",v=>{TP=v||{};topupRows()});
   on("reports",v=>{RP=v||{};reports();stats()});
+  lkListen();
   db.ref("adminAuditLogs").limitToLast(60).on("value",s=>{
     const a=Object.values(s.val()||{}).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
     $("a-body").innerHTML=a.map(l=>`<tr><td>${esc(l.action)}</td><td><code>${esc(l.targetUid||l.target||"-")}</code></td><td>${l.oldValue!=null?esc(l.oldValue)+" ➔ "+esc(l.newValue):esc(l.delta!=null?l.delta+" (الرصيد "+l.newBalance+")":(l.note||""))}</td><td>${new Date(l.createdAt||0).toLocaleString("ar-EG")}</td></tr>`).join("")});
@@ -566,18 +579,32 @@ function gifts(){
     return `<tr>${nm(g)}<td>${inp("gi-p",price(g))}</td><td>${lkRtp(o).toFixed(1)}%</td><td>${win.toFixed(1)}%</td><td>${esc(g.order||0)}</td>${st(g)}${btn(g)}</tr>`}).join("")||`<tr><td colspan="7" class="mut">لا توجد هدايا حظ</td></tr>`;
 }
 
+
+/* ===== 🍀 تحكم الحظ ===== */
+let LKS={},LKST={};
+function lkPanelFill(){const g=LKS.general||{};$("lk-on").checked=LKS.enabled===true;$("lk-maxrtp").value=SET.luckyMaxRtp!=null?SET.luckyMaxRtp:95;$("lk-pool").value=SET.luckyPoolCapPct!=null?SET.luckyPoolCapPct:100;$("lk-res").value=SET.luckyReserve!=null?SET.luckyReserve:2000;$("lk-day").value=SET.luckyDailyNetCap!=null?SET.luckyDailyNetCap:500000}
+function lkStatsRender(){const ks=Object.keys(LKST);$("lk-stats").innerHTML=ks.map(k=>{const s=LKST[k]||{},g=G[k]||{},i=Number(s.in||0),o=Number(s.out||0),pl=Number(s.plays||0);
+  return `<tr><td><b>${esc(g.name||g.n||k)}</b></td><td>${num(i)}</td><td>${num(o)}</td><td><b style="color:${i-o>=0?"#4ade80":"#f87171"}">${num(i-o)}</b></td><td>${i?(o/i*100).toFixed(1):"0"}%</td><td>${num(pl)}</td><td>${pl?(Number(s.wins||0)/pl*100).toFixed(1):"0"}%</td><td>${num(s.maxWin||0)}</td></tr>`}).join("")||`<tr><td colspan="8" class="mut">لا توجد رميات بعد</td></tr>`}
+function lkListen(){db.ref("luckySettings").on("value",s=>{LKS=s.val()||{};lkPanelFill()},()=>{});
+  db.ref("luckyStats").on("value",s=>{LKST=s.val()||{};lkStatsRender()},()=>toast("تعذر قراءة luckyStats — انشر القواعد الجديدة"))}
+$("lk-save").onclick=()=>{const mr=Number($("lk-maxrtp").value),pc=Number($("lk-pool").value),rs=Number($("lk-res").value),dc=Number($("lk-day").value);
+  if(!(mr>0&&mr<=100))return toast("أقصى RTP لازم بين 1 و 100");if(!(pc>=0)||!(rs>=0)||!(dc>=0))return toast("اكتب أرقام صحيحة");
+  run(async()=>{await db.ref().update({"luckySettings/enabled":$("lk-on").checked,"app_settings/luckyMaxRtp":mr,"app_settings/luckyPoolCapPct":pc,"app_settings/luckyReserve":rs,"app_settings/luckyDailyNetCap":dc});
+    await audit({action:"luckySettings",note:"on="+$("lk-on").checked+" maxRtp="+mr+" pool="+pc+" reserve="+rs+" dayCap="+dc});toast("تم حفظ إعدادات الحظ ✅")})};
 const LK_DEF=[{mult:0,pct:45},{mult:0.5,pct:20},{mult:1,pct:20},{mult:2,pct:10},{mult:5,pct:4},{mult:10,pct:1}];
+const LK_50=[{mult:0,pct:90},{mult:5,pct:8.59},{mult:10,pct:1.2},{mult:100,pct:0.2},{mult:1000,pct:0.01}];
 const lkRtp=o=>(o||[]).reduce((s,x)=>s+(Number(x.mult)||0)*(Number(x.pct)||0),0);
 function lkFill(l){const o=(l&&l.odds&&l.odds.length?l.odds:LK_DEF);$("g-luck-on").checked=!!(l&&l.enabled);
-  $("lk-rows").innerHTML=Array.from({length:6},(_,i)=>{const x=o[i]||{mult:"",pct:""};return `<tr><td>${i+1}</td><td><input class="lk-m" type="number" step="0.1" min="0" value="${x.mult}" style="width:80px"></td><td><input class="lk-p" type="number" step="0.1" min="0" max="100" value="${x.pct}" style="width:80px"></td><td class="lk-r mut"></td><td class="lk-c mut"></td></tr>`}).join("");lkCalc()}
+  $("lk-rows").innerHTML=Array.from({length:6},(_,i)=>{const x=o[i]||{mult:"",pct:""};return `<tr><td>${i+1}</td><td><input class="lk-m" type="number" step="any" min="0" value="${x.mult}" style="width:80px"></td><td><input class="lk-p" type="number" step="any" min="0" max="100" value="${x.pct}" style="width:80px"></td><td class="lk-r mut"></td><td class="lk-c mut"></td></tr>`}).join("");lkCalc()}
 function lkRead(){const m=[...document.querySelectorAll(".lk-m")],p=[...document.querySelectorAll(".lk-p")];
   return {enabled:$("g-luck-on").checked,odds:m.map((e,i)=>({mult:Number(e.value||0),pct:Number(p[i].value||0)})).filter(x=>x.pct>0)}}
 function lkCalc(){const l=lkRead(),tot=l.odds.reduce((s,x)=>s+x.pct,0),rtp=lkRtp(l.odds),price=Math.floor(Number($("g-price").value||0));
   [...document.querySelectorAll("#lk-rows tr")].forEach((tr,i)=>{const m=Number(tr.querySelector(".lk-m").value||0),p=Number(tr.querySelector(".lk-p").value||0);tr.querySelector(".lk-r").textContent=p>0?Math.floor(price*m)+" 🪙":"";tr.querySelector(".lk-c").textContent=p>0?"1 من كل "+Math.round(100/p):""});
   const win=l.odds.filter(x=>x.mult>0).reduce((s,x)=>s+x.pct,0);
-  $("lk-sum").innerHTML=`المجموع: <b style="color:${Math.abs(tot-100)<0.001?"#4ade80":"#f87171"}">${tot.toFixed(1)}%</b> ${Math.abs(tot-100)<0.001?"✅":"❌ لازم 100%"}<br>احتمال الربح: <b>${win.toFixed(1)}%</b> — العائد المتوقع للاعب (RTP): <b>${rtp.toFixed(1)}%</b> من سعر الهدية — ربح المنصة المتوقع: <b>${(100-rtp).toFixed(1)}%</b>${rtp>100?" ⚠️ العائد أعلى من السعر (خسارة للمنصة)":""}`}
+  $("lk-sum").innerHTML=`المجموع: <b style="color:${Math.abs(tot-100)<0.001?"#4ade80":"#f87171"}">${tot.toFixed(1)}%</b> ${Math.abs(tot-100)<0.001?"✅":"❌ لازم 100%"}<br>احتمال الربح: <b>${win.toFixed(1)}%</b> — العائد المتوقع للاعب (RTP): <b>${rtp.toFixed(1)}%</b> من سعر الهدية — ربح المنصة المتوقع: <b>${(100-rtp).toFixed(1)}%</b>${rtp>100?" ⚠️ العائد أعلى من السعر (خسارة للمنصة)":rtp>95?" ⚠️ أعلى من 95% — السيرفر هيرفض الهدية لو أعلى من الحد المسموح":""}`}
 document.addEventListener("input",e=>{if(e.target.closest("#lk-rows")||e.target.id==="g-price")lkCalc()});
 $("lk-def").onclick=()=>lkFill({enabled:$("g-luck-on").checked,odds:LK_DEF});
+$("lk-50").onclick=()=>lkFill({enabled:$("g-luck-on").checked,odds:LK_50});
 $("lk-sim").onclick=()=>{const l=lkRead(),tot=l.odds.reduce((s,x)=>s+x.pct,0),price=Math.floor(Number($("g-price").value||0));if(!l.odds.length||tot<=0)return toast("اكتب النسب أولاً");
   let paid=0,wins=0;const N=10000;for(let i=0;i<N;i++){let x=Math.random()*tot,a=0,pk=l.odds[l.odds.length-1];for(const o of l.odds){a+=o.pct;if(x<a){pk=o;break}}const r=Math.floor(price*pk.mult);paid+=r;if(r>0)wins++}
   $("lk-simout").innerHTML=`نتيجة المحاكاة: دفع المنصة <b>${num(paid)}</b> 🪙 من أصل <b>${num(price*N)}</b> 🪙 → عائد فعلي <b>${(paid/(price*N||1)*100).toFixed(1)}%</b> — مرات الربح ${(wins/N*100).toFixed(1)}%`};
