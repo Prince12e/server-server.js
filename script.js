@@ -2761,59 +2761,182 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
   function closeUserProfile() {
     var pg = $("up-page"); if (pg) pg.classList.remove("open");
-    UI.upId = null;
+    UI.upId = null; if (UI.upTimer) { clearInterval(UI.upTimer); UI.upTimer = null; }
+  }
+
+  /* ===== بروفايل المستخدم — تصميم بنفسجي 3D + تتبع الغرفة ===== */
+  function pvShort(n) {
+    n = Number(n) || 0;
+    if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+    if (n >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, "") + "M";
+    if (n >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+    return String(Math.floor(n));
+  }
+  function roomOfUser(id) {
+    var l = (S && S.rooms) || [];
+    for (var i = 0; i < l.length; i++) if (inRoom(l[i], id)) return l[i];
+    return null;
+  }
+  function pvRoomChip(id, u) {
+    var r = roomOfUser(id);
+    if (!r) return "";
+    var fem = u && u.gender === "\u0623\u0646\u062b\u0649";
+    var thumb = r.roomPhoto ? "<img src='" + esc(r.roomPhoto) + "' alt=''>" : "<span>\ud83c\udf99\ufe0f</span>";
+    var priv = !!r.priv;
+    return "<button type='button' class='pv-room' id='pv-room' data-rid='" + esc(r.id) + "'>" +
+      "<span class='pv-room-th'>" + thumb + "</span>" +
+      "<span class='pv-room-tx'><b>" + (priv ? "\u063a\u0631\u0641\u0629 \u062e\u0627\u0635\u0629" : esc(r.name || "REAL VOICE")) + "</b>" +
+      "<small>" + (fem ? "\u0647\u064a \u0641\u064a \u0627\u0644\u063a\u0631\u0641\u0629" : "\u0647\u0648 \u0641\u064a \u0627\u0644\u063a\u0631\u0641\u0629") + " \u2022 \u0627\u0636\u063a\u0637 \u0644\u0644\u0627\u0646\u0636\u0645\u0627\u0645</small></span>" +
+      "<span class='pv-eq'><i></i><i></i><i></i></span></button>";
+  }
+  function pvUpdateRoomChip() {
+    var id = UI.upId, pg = $("up-page"); if (!id || !pg || !pg.classList.contains("open")) return;
+    var box = $("pv-room-box"); if (!box) return;
+    var html = pvRoomChip(id, resolveLiveUser(id));
+    if (box.__h !== html) { box.innerHTML = html; box.__h = html; pvBindRoom(); }
+  }
+  function pvBindRoom() {
+    var b = $("pv-room"); if (!b) return;
+    b.onclick = function () {
+      var rid = b.getAttribute("data-rid"), r = getRoom(rid); if (!r) return;
+      if (r.priv && !isRoomModOrOwner(r, S.me.id)) { toast("\u0647\u0630\u0647 \u063a\u0631\u0641\u0629 \u062e\u0627\u0635\u0629"); return; }
+      closeUserProfile(); openRoom(rid);
+    };
+  }
+  function ensurePvStyle() {
+    if ($("pv-style")) return;
+    var st = document.createElement("style"); st.id = "pv-style";
+    st.textContent = [
+      "#up-page{background:#0b0519!important;padding-bottom:0!important}",
+      ".pv-hero{position:relative;height:52vh;min-height:360px;max-height:520px;background:linear-gradient(160deg,#5b21b6,#2e1065 60%,#0b0519);background-size:cover;background-position:center top;flex:0 0 auto}",
+      ".pv-hero::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,6,50,.35) 0%,rgba(20,6,50,0) 30%,rgba(20,6,50,.15) 55%,rgba(14,6,36,.92) 100%);pointer-events:none}",
+      ".pv-hero>*{position:absolute;z-index:2}",
+      ".pv-top{left:0;right:0;top:calc(10px + var(--safe-top,0px));display:flex;justify-content:space-between;padding:0 12px}",
+      ".pv-ib{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(40,16,90,.55);backdrop-filter:blur(8px);color:#fff;font-size:18px;font-weight:800;box-shadow:0 4px 12px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35)}",
+      "#pv-room-box{left:0;top:30%;max-width:78%}",
+      ".pv-room{display:flex;align-items:center;gap:9px;border:0;color:#fff;font:inherit;padding:7px 12px 7px 8px;border-radius:0 999px 999px 0;background:linear-gradient(135deg,rgba(124,58,237,.92),rgba(59,18,140,.92));box-shadow:0 8px 22px rgba(80,30,200,.55),inset 0 1px 0 rgba(255,255,255,.4);backdrop-filter:blur(6px);animation:pvSlide .45s ease-out}",
+      "@keyframes pvSlide{from{transform:translateX(-60%);opacity:0}to{transform:none;opacity:1}}",
+      ".pv-room-th{width:40px;height:40px;border-radius:12px;overflow:hidden;flex:0 0 auto;background:#1e0b4a;display:flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.55)}",
+      ".pv-room-th img{width:100%;height:100%;object-fit:cover}",
+      ".pv-room-tx{display:flex;flex-direction:column;text-align:right;min-width:0}.pv-room-tx b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}.pv-room-tx small{font-size:10.5px;opacity:.85}",
+      ".pv-eq{display:flex;align-items:flex-end;gap:2px;height:16px}.pv-eq i{width:3px;background:#a5f3fc;border-radius:2px;animation:pvEq .8s ease-in-out infinite}.pv-eq i:nth-child(1){height:60%}.pv-eq i:nth-child(2){height:100%;animation-delay:.2s}.pv-eq i:nth-child(3){height:45%;animation-delay:.4s}",
+      "@keyframes pvEq{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1)}}",
+      ".pv-av{right:18px;top:36%}",
+      ".pv-av .avatar{width:96px!important;height:96px!important;min-width:96px!important;border-radius:50%!important;border:3px solid #fff!important;box-shadow:0 0 0 3px #8b5cf6,0 10px 26px rgba(124,58,237,.7),0 0 30px rgba(168,85,247,.6)!important;overflow:visible}",
+      ".pv-av .avatar>.avatar-photo{width:100%;height:100%;border-radius:50%;object-fit:cover}",
+      ".pv-on{position:absolute;left:4px;bottom:4px;width:18px;height:18px;border-radius:50%;background:#22c55e;border:3px solid #fff;box-shadow:0 0 10px #22c55e;z-index:7}.pv-on.off{background:#94a3b8;box-shadow:none}",
+      ".pv-info{right:16px;left:16px;bottom:14px;text-align:right}",
+      ".pv-nm{font-size:25px;font-weight:900;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.7);line-height:1.2;word-break:break-word}",
+      ".pv-row{display:flex;align-items:center;gap:7px;justify-content:flex-start;flex-wrap:wrap;margin-top:8px;direction:rtl}",
+      ".pv-pill{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 10px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;background:rgba(255,255,255,.18);backdrop-filter:blur(6px);border:1px solid rgba(255,255,255,.22)}",
+      ".pv-pill.f{background:linear-gradient(135deg,#ec4899,#f472b6)}.pv-pill.m{background:linear-gradient(135deg,#3b82f6,#60a5fa)}",
+      ".pv-id{border:0;font:inherit;cursor:pointer;background:rgba(0,0,0,.35)}",
+      ".pv-lv{display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap;direction:rtl}.pv-lv .rvb{transform:scale(.9);transform-origin:right center}",
+      ".pv-sheet{position:relative;z-index:3;margin-top:-22px;border-radius:28px 28px 0 0;padding:16px 14px calc(104px + var(--safe-bot,0px));background:linear-gradient(180deg,#2b1166 0%,#170a3a 38%,#0b0519 100%);border-top:1.5px solid rgba(196,160,255,.55);box-shadow:0 -10px 34px rgba(124,58,237,.45)}",
+      ".pv-stats{display:grid;grid-template-columns:repeat(4,1fr);border-radius:20px;padding:12px 4px;background:linear-gradient(160deg,rgba(139,92,246,.5),rgba(76,29,149,.55));border:1px solid rgba(196,160,255,.45);box-shadow:0 10px 22px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.35),inset 0 -8px 16px rgba(30,8,80,.5)}",
+      ".pv-st{text-align:center;border-left:1px solid rgba(255,255,255,.14)}.pv-st:last-child{border-left:0}.pv-st b{display:block;color:#fff;font-size:20px;font-weight:900;text-shadow:0 2px 6px rgba(0,0,0,.45)}.pv-st span{font-size:11.5px;color:#d8c8ff}",
+      ".pv-bio{margin:14px 4px 0;font-size:13.5px;line-height:1.7;color:#cdbdf2;text-align:right}",
+      ".pv-cards{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;perspective:700px}",
+      ".pv-card{position:relative;height:92px;border-radius:18px;padding:10px 12px;overflow:hidden;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;color:#fff;transform:rotateX(5deg);box-shadow:0 14px 22px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.45),inset 0 -10px 18px rgba(0,0,0,.3);border:1.5px solid rgba(255,255,255,.35)}",
+      ".pv-card.vip{background:linear-gradient(135deg,#7e22ce,#3b0764 70%,#a855f7)}.pv-card.rich{background:linear-gradient(135deg,#2563eb,#1e3a8a 70%,#60a5fa)}",
+      ".pv-card::before{content:'';position:absolute;left:8px;top:50%;transform:translateY(-50%);font-size:50px;line-height:1;filter:drop-shadow(0 6px 10px rgba(0,0,0,.5))}",
+      ".pv-card.vip::before{content:'\\1F451'}.pv-card.rich::before{content:'\\1F48E'}",
+      ".pv-card::after{content:'';position:absolute;inset:0;background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.25) 48%,transparent 62%);transform:translateX(-120%);animation:pvShine 4s ease-in-out infinite}",
+      "@keyframes pvShine{0%{transform:translateX(-120%)}50%,100%{transform:translateX(120%)}}",
+      ".pv-card small{font-size:12.5px;font-weight:800;color:#f3e8ff}.pv-card b{font-size:30px;font-weight:900;line-height:1.1;text-shadow:0 3px 8px rgba(0,0,0,.5)}",
+      ".pv-h{display:flex;justify-content:space-between;align-items:center;margin:20px 4px 10px;color:#fff;font-size:16px;font-weight:900}.pv-h span{font-size:12px;font-weight:700;color:#c4b5fd}",
+      ".pv-hon{display:flex;gap:8px;flex-wrap:wrap;direction:rtl;margin:0 4px}",
+      ".pv-hb{display:flex;align-items:center;justify-content:center;min-width:38px;height:38px;padding:0 8px;border-radius:12px;font-size:12px;font-weight:800;color:#fff;background:linear-gradient(160deg,rgba(139,92,246,.6),rgba(59,18,140,.7));border:1px solid rgba(196,160,255,.5);box-shadow:0 5px 10px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.4)}",
+      ".pv-car{display:flex;align-items:center;gap:12px;margin:0 4px;padding:10px;border-radius:18px;background:linear-gradient(160deg,rgba(139,92,246,.35),rgba(30,8,80,.6));border:1px solid rgba(196,160,255,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}",
+      ".pv-car img{width:112px;height:72px;object-fit:cover;border-radius:12px;box-shadow:0 8px 16px rgba(0,0,0,.45)}.pv-car b{color:#fff;font-size:14px}",
+      ".pv-empty{text-align:center;color:#a99bd0;padding:18px 0;font-size:13px}",
+      ".pv-wall{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}",
+      "#up-page .up-g{background:linear-gradient(160deg,rgba(139,92,246,.35),rgba(30,8,80,.6));border:1px solid rgba(196,160,255,.3)}#up-page .up-g .n{color:#ede9fe}",
+      ".pv-bar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:10px;padding:12px 14px calc(14px + var(--safe-bot,0px));background:linear-gradient(180deg,rgba(11,5,25,0),rgba(11,5,25,.96) 40%)}",
+      ".pv-btn{flex:1;height:52px;border:0;border-radius:26px;font:inherit;font-size:16px;font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;box-shadow:0 10px 20px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.4),inset 0 -5px 10px rgba(0,0,0,.25);transition:transform .12s}.pv-btn:active{transform:translateY(2px) scale(.98)}",
+      ".pv-btn.fol{background:linear-gradient(135deg,#a855f7,#6d28d9)}.pv-btn.fol.on{background:linear-gradient(135deg,#475569,#1e293b)}.pv-btn.msg{background:linear-gradient(135deg,#c4b5fd,#8b5cf6);color:#2e1065}.pv-btn.gift{background:linear-gradient(135deg,#f472b6,#a855f7)}"
+    ].join("");
+    document.head.appendChild(st);
   }
 
   function openUserProfile(id) {
     if (!S || !S.me || !id) return;
-    ensureUserPageStyle();
+    ensureUserPageStyle(); ensurePvStyle(); try { RVB.ensure(); } catch (e) { /* */ }
     var pg = $("up-page");
     if (!pg) { pg = document.createElement("div"); pg.id = "up-page"; document.body.appendChild(pg); }
     var me = S.me.id, mine = id === me, u = resolveLiveUser(id), r = UI.roomId ? getRoom(UI.roomId) : null;
     UI.upId = id;
-    var cov = /^(https?:|data:image\/)/.test(String(u.coverPhoto || "")) ? " style='background-image:url(\"" + esc(u.coverPhoto) + "\")'" : "";
+    var img = /^(https?:|data:image\/)/.test(String(u.coverPhoto || "")) ? u.coverPhoto : (/^(https?:|data:image\/)/.test(String(u.photo || "")) ? u.photo : "");
+    var cov = img ? " style='background-image:url(\"" + esc(img) + "\")'" : "";
     var lvl = computeLevelFromXp(u.xp || 0), ch = getCharmLevel(u.charm || 0), vip = getEffectiveVip(u);
-    var badges = "";
-    var agb = agentBadgeOf(id);
-    if (agb) badges += RVB.agent(agb);
-    if (u.isAdmin) badges += RVB.admin();
-    if (u.verified) badges += "<span class='up-b vf'>✓ موثق</span>";
-    if (vip) badges += "<span class='up-b vip'>VIP " + vip + " 👑</span>";
-    badges += RVB.level(lvl) + RVB.charm(ch);
-    var ga = [u.gender, u.age].filter(Boolean).join(" • "); if (ga) badges += "<span class='up-b'>" + esc(ga) + "</span>";
-
+    var agb = agentBadgeOf(id), fem = u.gender === "\u0623\u0646\u062b\u0649";
+    var hon = "";
+    if (agb) hon += "<span class='pv-hb'>" + RVB.agent(agb) + "</span>";
+    if (u.isAdmin) hon += "<span class='pv-hb'>" + RVB.admin() + "</span>";
+    if (u.verified) hon += "<span class='pv-hb'>\u2705 \u0645\u0648\u062b\u0642</span>";
+    if (vip) hon += "<span class='pv-hb'>\ud83d\udc51 VIP" + vip + "</span>";
+    hon += "<span class='pv-hb'>" + RVB.level(lvl) + "</span><span class='pv-hb'>" + RVB.charm(ch) + "</span>";
     var items = getGiftWallItems(u), total = 0; items.forEach(function (x) { total += x.c; });
     var canGift = !!(r && inRoom(r, id) && (mine || !isBlockedEitherWay(id)));
+    var ae = u.activeEntrance && typeof u.activeEntrance === "object" ? u.activeEntrance : null;
+    var following = !mine && isFollowingUser(id);
+    var genderPill = (u.gender || u.age) ? "<span class='pv-pill " + (fem ? "f" : "m") + "'>" + (u.age ? esc(u.age) + " " : "") + (fem ? "\u2640" : "\u2642") + "</span>" : "";
     var html =
-      "<div class='up-hero'" + cov + ">" +
-        "<div class='up-bar'><button type='button' class='up-x' id='up-close'>→</button><span></span></div>" +
-        "<div class='up-who'>" + avatarHTML(u, "") +
-          "<div style='min-width:0'><div class='up-nm'>" + esc(u.name) + (mine ? " <small style='opacity:.8;font-size:13px'>(أنا)</small>" : "") + "</div>" +
-          idFrameHTML("up-copy", u.specialId) + "</div></div>" +
-        "<div class='up-badges'>" + badges + "</div>" +
+      "<div class='pv-hero'" + cov + ">" +
+        "<div class='pv-top'><button type='button' class='pv-ib' id='up-close'>\u2192</button><button type='button' class='pv-ib' id='up-more'>\u22ee</button></div>" +
+        "<div id='pv-room-box'></div>" +
+        "<div class='pv-av'>" + avatarHTML(u, "") + "<span class='pv-on" + (u.online ? "" : " off") + "'></span></div>" +
+        "<div class='pv-info'><div class='pv-nm'>" + esc(u.name) + (mine ? " <small style='font-size:13px;opacity:.8'>(\u0623\u0646\u0627)</small>" : "") + "</div>" +
+          "<div class='pv-row'>" + genderPill + "<button type='button' class='pv-pill pv-id' id='up-copy'>ID " + esc(u.specialId || "\u2014") + " \ud83d\udccb</button></div>" +
+        "</div>" +
       "</div>" +
-      (u.bio ? "<div class='up-bio'>" + esc(u.bio) + "</div>" : "") +
-      "<div class='up-stats'><div class='up-st'><b>" + Number(u.followersCount || 0) + "</b><span>المتابعون</span></div>" +
-        "<div class='up-st'><b>" + Number(u.followingCount || 0) + "</b><span>أتابع</span></div>" +
-        "<div class='up-st'><b>" + Number(u.friendsCount || 0) + "</b><span>الأصدقاء</span></div></div>" +
-      (mine ? "<div class='up-wal'><div class='up-wc c'><span>🪙 عملاتي</span><b>" + fmtCoins(getTotalSpendableCoins()) + "</b></div>" +
-        "<div class='up-wc d'><span>💎 الماسات</span><b>" + fmtCoins(Math.floor(Number(S.me.diamonds || 0))) + "</b></div></div>" : "") +
-      "<div class='up-act'>" +
-        (canGift ? "<button type='button' class='pri' id='up-gift'>🎁 " + (mine ? "هدية لنفسي" : "إرسال هدية") + "</button>" : "") +
-        (!mine && isFriendWith(id) ? "<button type='button' id='up-dm'>💬 مراسلة</button>" : "") +
-        "<button type='button' id='up-more'>⋯ المزيد</button></div>" +
-      "<div class='up-sec'><h3>🎁 حائط الهدايا</h3><span class='up-cnt'>" + total + " هدية</span></div>" +
-      "<div class='up-wall'>" + (items.length ? items.map(function (x) {
-        return "<div class='up-g'><span class='q'>x" + x.c + "</span><div class='e'>" + (x.image ? "<img src='" + esc(x.image) + "' alt=''>" : esc(x.e)) + "</div><div class='n'>" + esc(x.n) + "</div></div>";
-      }).join("") : "<div class='up-empty'>" + (mine ? "لم تستلم هدايا بعد" : "لم يستلم هدايا بعد") + "</div>") + "</div>";
+      "<div class='pv-sheet'>" +
+        "<div class='pv-stats'>" +
+          "<div class='pv-st'><b id='pv-fc'>" + Number(u.followersCount || 0) + "</b><span>\u0627\u0644\u0645\u062a\u0627\u0628\u0639\u0648\u0646</span></div>" +
+          "<div class='pv-st'><b>" + Number(u.followingCount || 0) + "</b><span>\u0645\u062a\u0627\u0628\u0639\u0648\u0646</span></div>" +
+          "<div class='pv-st'><b>" + pvShort(u.charm || 0) + "</b><span>\u0627\u0644\u062c\u0627\u0630\u0628\u064a\u0629</span></div>" +
+          "<div class='pv-st'><b>" + Number(u.friendsCount || 0) + "</b><span>\u0627\u0644\u0623\u0635\u062f\u0642\u0627\u0621</span></div>" +
+        "</div>" +
+        "<div class='pv-bio'>" + (u.bio ? esc(u.bio) : "\u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645 \u063a\u0627\u0645\u0636 \u0648 \u0644\u0645 \u064a\u0643\u062a\u0628 \u0627\u064a \u062a\u0628\u064a\u0627\u0646\u0627\u062a.") + "</div>" +
+        "<div class='pv-cards'>" +
+          "<div class='pv-card vip'><small>\u0645\u0633\u062a\u0648\u0649 VIP</small><b>LV." + vip + "</b></div>" +
+          "<div class='pv-card rich'><small>\u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062b\u0631\u0648\u0629</small><b>LV." + lvl + "</b></div>" +
+        "</div>" +
+        (mine ? "<div class='up-wal'><div class='up-wc c'><span>\ud83e\ude99 \u0639\u0645\u0644\u0627\u062a\u064a</span><b>" + fmtCoins(getTotalSpendableCoins()) + "</b></div><div class='up-wc d'><span>\ud83d\udc8e \u0627\u0644\u0645\u0627\u0633\u0627\u062a</span><b>" + fmtCoins(Math.floor(Number(S.me.diamonds || 0))) + "</b></div></div>" : "") +
+        "<div class='pv-h'>\u0634\u0631\u0641</div><div class='pv-hon'>" + hon + "</div>" +
+        "<div class='pv-h'>\u0627\u0644\u0633\u064a\u0627\u0631\u0629</div>" +
+        (ae && (ae.imageUrl || ae.name) ? "<div class='pv-car'>" + (ae.imageUrl ? "<img src='" + esc(ae.imageUrl) + "' alt=''>" : "") + "<b>" + esc(ae.name || "\u062f\u062e\u0648\u0644\u064a\u0629") + "</b></div>" : "<div class='pv-empty'>\u0644\u0627 \u062a\u0648\u062c\u062f \u0633\u064a\u0627\u0631\u0629 \u0645\u0641\u0639\u0651\u0644\u0629</div>") +
+        "<div class='pv-h'>\ud83c\udf81 \u062d\u0627\u0626\u0637 \u0627\u0644\u0647\u062f\u0627\u064a\u0627<span>" + total + " \u0647\u062f\u064a\u0629</span></div>" +
+        "<div class='pv-wall'>" + (items.length ? items.map(function (x) {
+          return "<div class='up-g'><span class='q'>x" + x.c + "</span><div class='e'>" + (x.image ? "<img src='" + esc(x.image) + "' alt=''>" : esc(x.e)) + "</div><div class='n'>" + esc(x.n) + "</div></div>";
+        }).join("") : "<div class='pv-empty' style='grid-column:1/-1'>" + (mine ? "\u0644\u0645 \u062a\u0633\u062a\u0644\u0645 \u0647\u062f\u0627\u064a\u0627 \u0628\u0639\u062f" : "\u0644\u0645 \u064a\u0633\u062a\u0644\u0645 \u0647\u062f\u0627\u064a\u0627 \u0628\u0639\u062f") + "</div>") + "</div>" +
+      "</div>" +
+      "<div class='pv-bar'>" +
+        (mine ? (canGift ? "<button type='button' class='pv-btn gift' id='up-gift'>\ud83c\udf81 \u0647\u062f\u064a\u0629 \u0644\u0646\u0641\u0633\u064a</button>" : "") :
+          "<button type='button' class='pv-btn fol" + (following ? " on" : "") + "' id='up-follow'>" + (following ? "\u062a\u062a\u0627\u0628\u0639\u0647 \u2713" : "\u0645\u062a\u0627\u0628\u0639\u0629 +") + "</button>" +
+          "<button type='button' class='pv-btn msg' id='up-dm'>\ud83d\udcac \u0631\u0633\u0627\u0644\u0629</button>" +
+          (canGift ? "<button type='button' class='pv-btn gift' id='up-gift' style='flex:0 0 56px'>\ud83c\udf81</button>" : "")) +
+      "</div>";
     pg.innerHTML = html; pg.scrollTop = 0; pg.classList.add("open");
+    var bx = $("pv-room-box"); if (bx) { var ch0 = pvRoomChip(id, u); bx.innerHTML = ch0; bx.__h = ch0; pvBindRoom(); }
+    if (UI.upTimer) clearInterval(UI.upTimer);
+    UI.upTimer = setInterval(pvUpdateRoomChip, 3000);
 
     function h(bid, fn) { var el = $(bid); if (el) el.onclick = fn; }
     h("up-close", closeUserProfile);
-    h("up-copy", function () { try { navigator.clipboard.writeText(String(u.specialId || "")); toast("تم نسخ الـ ID"); } catch (e) { /* */ } });
+    h("up-copy", function () { try { navigator.clipboard.writeText(String(u.specialId || "")); toast("\u062a\u0645 \u0646\u0633\u062e \u0627\u0644\u0640 ID"); } catch (e) { /* */ } });
     h("up-gift", function () { UI.giftTarget = id; setTimeout(giftSheet, 30); });
     h("up-dm", function () { closeUserProfile(); openDM(id); });
     h("up-more", function () { showUserSheet(id); });
+    h("up-follow", async function () {
+      var btn = this, was = isFollowingUser(id);
+      btn.disabled = true;
+      try { await toggleFollowUser(id); } catch (e) { /* */ }
+      btn.disabled = false;
+      var now2 = isFollowingUser(id);
+      btn.classList.toggle("on", now2); btn.textContent = now2 ? "\u062a\u062a\u0627\u0628\u0639\u0647 \u2713" : "\u0645\u062a\u0627\u0628\u0639\u0629 +";
+      var fc = $("pv-fc"); if (fc && now2 !== was) fc.textContent = Math.max(0, Number(fc.textContent || 0) + (now2 ? 1 : -1));
+    });
   }
 
   /* تصميم الـ ID (إطار ملكي) — بيظهر لكل المستخدمين في حسابي وفي بروفايل الغرفة */
