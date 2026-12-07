@@ -33,8 +33,9 @@ const wrap = (fn) => async (req, res) => {
   try { res.json(Object.assign({ ok: true }, await fn(req, req.uid)) ); }
   catch (e) {
     if (e instanceof ApiError) return res.status(e.status).json({ ok: false, code: e.code, error: e.message });
-    console.error("[error]", req.path, e);
-    res.status(500).json({ ok: false, code: "SERVER", error: "خطأ في السيرفر" });
+    console.error("[error]", req.path, e && e.stack || e);
+    const detail = process.env.HIDE_ERRORS === "1" ? "" : " — " + String(e && e.message || e).slice(0, 160);
+    res.status(500).json({ ok: false, code: "SERVER", error: "خطأ في السيرفر" + detail });
   }
 };
 async function auth(req, res, next) {
@@ -51,6 +52,7 @@ async function requireAdmin(uid) {
 const num = (v, d) => { v = Number(v); return Number.isFinite(v) ? v : (d || 0); };
 const val = async (p) => (await db.ref(p).once("value")).val();
 function normWallet(w) {
+  if (typeof w === "number" || typeof w === "string") w = { balance: num(w) }; /* محافظ قديمة كانت رقم بس */
   w = (w && typeof w === "object") ? w : {};
   return Object.assign({}, w, {
     balance: Math.max(0, num(w.balance != null ? w.balance : w.coins)),
