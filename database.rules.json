@@ -1,0 +1,191 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "appConfig": {
+      "theme": {
+        ".read": true,
+        ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+      }
+    },
+
+    "app_settings": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+
+    "banners": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+
+    "gifts": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "giftSounds": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "giftEvents": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "giftBanners": {
+      ".read": "auth != null",
+      ".indexOn": ["t"],
+      "$id": {
+        ".write": "auth != null && !data.exists() && newData.child('from').val() === auth.uid"
+      }
+    },
+    "luckyGifts": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "luckySettings": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "profileFrames": {
+      ".read": "auth != null",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+
+    "economy": {
+      "wallets": {
+        ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true",
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      }
+    },
+
+    "topups": {
+      ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "topupShots": {
+      ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "userTopups": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "checkinLog": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".indexOn": ["t"]
+      }
+    },
+    "luckyTx": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "giftLog": {
+      ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true"
+    },
+    "adminAuditLogs": {
+      ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true",
+      ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true",
+      ".indexOn": ["createdAt"]
+    },
+
+    "publicProfiles": {
+      ".read": "auth != null",
+      ".indexOn": ["specialId", "online"],
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('isAdmin').val() === true)"
+      }
+    },
+
+    "users": {
+      "$uid": {
+        ".read": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('isAdmin').val() === true)",
+
+        "isAdmin":        { ".write": false },
+        "entrances":      { ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true" },
+        "profileFrames":  { ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true" },
+        "checkin":        { ".write": false },
+        "vip":            { ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true" },
+        "vipExpiresAt":   { ".write": "root.child('users').child(auth.uid).child('isAdmin').val() === true" },
+
+        "friends":               { "$other": { ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)" } },
+        "friendRequestsSent":    { "$other": { ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)" } },
+        "friendRequestsReceived":{ "$other": { ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)" } },
+        "followers":             { "$other": { ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)" } },
+        "following":             { "$other": { ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)" } },
+        "blockedUsers":          { "$other": { ".write": "auth != null && auth.uid === $uid" } },
+        "blockedBy":             { "$other": { ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)" } },
+
+        "$field": {
+          ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('isAdmin').val() === true)"
+        }
+      }
+    },
+
+    "userRoomIndex": {
+      ".read": "auth != null",
+      "$uid": {
+        ".write": "auth != null && (auth.uid === $uid || root.child('users').child(auth.uid).child('isAdmin').val() === true)"
+      }
+    },
+
+    "system": {
+      "userIdCounter": {
+        ".read": "auth != null",
+        ".write": "auth != null"
+      }
+    },
+
+    "rooms": {
+      ".read": "auth != null",
+      ".indexOn": ["owner"],
+      "$roomId": {
+        ".write": "auth != null && (!data.exists() || data.child('owner').val() === auth.uid || root.child('users').child(auth.uid).child('isAdmin').val() === true)",
+
+        "seats":         { ".write": "auth != null" },
+        "listeners":     { ".write": "auth != null" },
+        "msgs":          { ".write": "auth != null" },
+        "handRequests":  { ".write": "auth != null" },
+        "seatHearts":    { ".write": "auth != null" },
+        "giftTotal":     { ".write": "auth != null" },
+        "giftSenders":   { ".write": "auth != null" },
+        "giftFx":        { ".write": "auth != null" },
+        "music":         { ".write": "auth != null" },
+        "yt":            { ".write": "auth != null" },
+        "ytPrevSeatCount": { ".write": "auth != null" },
+        "bans":          { ".write": "auth != null && (data.parent().child('owner').val() === auth.uid || root.child('users').child(auth.uid).child('isAdmin').val() === true)" }
+      }
+    },
+
+    "dms": {
+      "$tid": {
+        ".read": "auth != null && ($tid.contains(auth.uid))",
+        ".write": "auth != null && ($tid.contains(auth.uid))",
+        ".indexOn": ["t", "createdAt"]
+      }
+    },
+    "userDms": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$other": { ".write": "auth != null && (auth.uid === $uid || auth.uid === $other)" }
+      }
+    },
+
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+
+    "reports": {
+      ".read": "root.child('users').child(auth.uid).child('isAdmin').val() === true",
+      "$id": {
+        ".write": "auth != null && (!data.exists() || root.child('users').child(auth.uid).child('isAdmin').val() === true)"
+      }
+    }
+  }
+}

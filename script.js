@@ -13,10 +13,10 @@
     appId: "1:1051527775983:web:ae3794c162184fd56b7d1a"
   };
 
-  var RTC_TOKEN_ENDPOINT = "https://realvoice-server-production-bd63dd30.up.railway.app/rtc-token";
-  var FALLBACK_TOKEN_URL = "https://realvoice-server-production-bd63dd30.up.railway.app/rtc-token";
-  var ECONOMY_API_BASE = "https://realvoice-server-production-bd63dd30.up.railway.app";
-  var FUNCTIONS_BASE = "https://us-central1-real-voice-aec71.cloudfunctions.net";
+  var RTC_TOKEN_ENDPOINT = "https://realvoice-server-production-dbc79a9c.up.railway.app/rtc-token";
+  var FALLBACK_TOKEN_URL = "https://realvoice-server-production-dbc79a9c.up.railway.app/rtc-token";
+  var ECONOMY_API_BASE = "https://realvoice-server-production-dbc79a9c.up.railway.app";
+  var FUNCTIONS_BASE = "https://realvoice-server-production-dbc79a9c.up.railway.app"; /* luckySend دلوقتي على Railway */
 
   var CONFIG = {
     storageKeyPrefix: "rv_state_v27_",
