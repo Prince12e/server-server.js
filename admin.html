@@ -597,7 +597,6 @@ const LK_DEF=[
  {mult:50,pct:0.12},{mult:100,pct:0.03},{mult:500,pct:0.004}
 ];
 const LK_50=LK_DEF;
-const LK_50=[{mult:0,pct:90},{mult:5,pct:8.59},{mult:10,pct:1.2},{mult:100,pct:0.2},{mult:1000,pct:0.01}];
 const lkRtp=o=>(o||[]).reduce((s,x)=>s+(Number(x.mult)||0)*(Number(x.pct)||0),0);
 function lkFill(l){const o=(l&&l.odds&&l.odds.length?l.odds:LK_DEF);$("g-luck-on").checked=!!(l&&l.enabled);
   $("lk-rows").innerHTML=Array.from({length:11},(_,i)=>{const x=o[i]||{mult:"",pct:""};return `<tr><td>${i+1}</td><td><input class="lk-m" type="number" step="any" min="0" value="${x.mult}" style="width:80px"></td><td><input class="lk-p" type="number" step="any" min="0" max="100" value="${x.pct}" style="width:80px"></td><td class="lk-r mut"></td><td class="lk-c mut"></td></tr>`}).join("");lkCalc()}
