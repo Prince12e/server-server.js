@@ -16,6 +16,7 @@
   var RTC_TOKEN_ENDPOINT = "https://rv-api-prince12yua.vercel.app/rtc-token";
   var FALLBACK_TOKEN_URL = "https://rv-api-prince12yua.vercel.app/rtc-token";
   var ECONOMY_API_BASE = "https://rv-api-prince12yua.vercel.app";
+  var AGORA_APP_ID = "582dadd9dbff40f7bddb64b66d9a1e8b"; /* App ID عام (مش سر) — بيمنع مشكلة رجوع Certificate بدله من السيرفر */
   var FUNCTIONS_BASE = "https://us-central1-real-voice-aec71.cloudfunctions.net";
 
   var CONFIG = {
@@ -355,10 +356,10 @@
     try { data = await response.json(); } catch (e) { data = null; }
     if (!data) {
       try { console.error("[economy] non-JSON reply from /" + endpoint + " HTTP " + response.status); } catch (e) { /* */ }
-      if (response.status === 404) return { ok: false, error: "السيرفر على Railway نسخته قديمة وما فيهوش /" + endpoint + " — اعمل Redeploy لآخر نسخة" };
+      if (response.status === 404) return { ok: false, error: "السيرفر على Vercel نسخته قديمة وما فيهوش /" + endpoint + " — اعمل Redeploy لآخر نسخة" };
       return { ok: false, error: "رد غير صالح من خادم المحفظة (HTTP " + response.status + " على /" + endpoint + ")" };
     }
-    if (!response.ok || !data.ok) return { ok: false, code: data.code, error: (data.error ? data.error : "تعذر تنفيذ العملية") + " [Railway /" + endpoint + " HTTP " + response.status + "]" };
+    if (!response.ok || !data.ok) return { ok: false, code: data.code, error: (data.error ? data.error : "تعذر تنفيذ العملية") + " [Vercel /" + endpoint + " HTTP " + response.status + "]" };
     return data;
   }
 
@@ -807,7 +808,7 @@
       if (voice.client.connectionState !== "DISCONNECTED") await leaveVoiceChannel(true);
       if (!UI.roomId && !UI.floatingRoomId) { voice.joining = false; return false; }
       var tokenData = await fetchRtcToken(channelName, targetUid, "publisher");
-      await voice.client.join(tokenData.appId, channelName, tokenData.token, tokenData.uid || targetUid);
+      await voice.client.join(AGORA_APP_ID, channelName, tokenData.token, tokenData.uid || targetUid);
       voice.channel = channelName;
       voice.role = desiredRole || "publisher";
       if (Array.isArray(voice.client.remoteUsers)) {
@@ -3426,7 +3427,7 @@
     var d = Number(r.days || 0);
     return "\u062a\u0645 \u0627\u0633\u062a\u0644\u0627\u0645 " + (r.type === "frame" ? "\u0625\u0637\u0627\u0631" : "\u062f\u062e\u0648\u0644\u064a\u0629") + " \u00ab" + (r.name || "") + "\u00bb" + (d ? " \u0644\u0645\u062f\u0629 " + d + " \u0623\u064a\u0627\u0645" : "") + " \ud83c\udf81 \u0647\u062a\u0644\u0627\u0642\u064a\u0647\u0627 \u0641\u064a \ud83c\udf92 \u0627\u0644\u062d\u0642\u064a\u0628\u0629";
   }
-  /* ===== بديل مباشر على Firebase: بيشتغل لو سيرفر Railway رجّع خطأ 5xx أو مفيش اتصال ===== */
+  /* ===== بديل مباشر على Firebase: بيشتغل لو سيرفر Vercel رجّع خطأ 5xx أو مفيش اتصال ===== */
   function ckDayKey(ms) { try { return new Date(ms).toLocaleDateString("en-CA", { timeZone: "Africa/Cairo" }); } catch (e) { return new Date(ms).toISOString().slice(0, 10); } }
   function ckPrevKey(k) { var d = new Date(k + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); }
   async function ckClaimDirect() {
@@ -3639,7 +3640,7 @@
       if (!RBG.warned) { RBG.warned = true; toast("تعذر قراءة خلفية الغرفة — راجع قواعد Firebase (roomBackgrounds)"); }
     });
   }
-  /* ===== كل شي هنا بيشتغل مباشرة على Firebase (من غير سيرفر Railway) ===== */
+  /* ===== كل شي هنا بيشتغل مباشرة على Firebase ===== */
   var RBG_DEFAULT_PRICE = 7000, RBG_DEFAULT_DAYS = 15;
   function rbgSettings() {
     return cloud.db.ref("app_settings/roomBackground").once("value").then(function (s) {

@@ -44,8 +44,8 @@ try {
     databaseURL: process.env.FIREBASE_DATABASE_URL || "https://real-voice-aec71-default-rtdb.firebaseio.com",
   });
 } catch (e) {
-  console.error("[firebase] فشل التهيئة — راجع متغيرات Railway:", e.message);
-  process.exit(1);
+  console.error("[firebase] فشل التهيئة — راجع متغيرات Vercel:", e.message);
+  if (!process.env.VERCEL) process.exit(1);
 }
 const db = admin.database();
 const INITIAL_COINS = Math.max(0, Number(process.env.INITIAL_COINS || 0));
@@ -128,13 +128,27 @@ function adminOnly(req, res, next) {
 }
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
+app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
 app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-05-room-backgrounds", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup"] }));
 
 /* ---------- Agora token ---------- */
+/* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
+   ده بيصلّح الغلطة الشائعة على Vercel: لصق الـ Certificate في AGORA_APP_ID أو العكس. */
+const DEFAULT_AGORA_APP_ID = "582dadd9dbff40f7bddb64b66d9a1e8b";
+function agoraCreds() {
+  const clean = (v) => String(v || "").trim().replace(/^["']|["']$/g, "");
+  const a = clean(process.env.AGORA_APP_ID), c = clean(process.env.AGORA_APP_CERTIFICATE);
+  const known = clean(process.env.AGORA_REAL_APP_ID) || DEFAULT_AGORA_APP_ID;
+  const appId = known;
+  /* الـ Certificate هو أي قيمة من الاتنين مش بتساوي الـ App ID */
+  const cert = [c, a].find((v) => v && v.toLowerCase() !== appId.toLowerCase()) || "";
+  return { appId, cert, swapped: !!a && a.toLowerCase() !== appId.toLowerCase() };
+}
 function buildRtc(req, res, body, forceAudience) {
   try {
-    const appId = process.env.AGORA_APP_ID, cert = process.env.AGORA_APP_CERTIFICATE;
-    if (!appId || !cert) { console.error("[rtc-token] AGORA_APP_ID / AGORA_APP_CERTIFICATE ناقصين في Railway"); return res.status(500).json({ ok: false, error: "إعدادات Agora ناقصة في السيرفر" }); }
+    const { appId, cert, swapped } = agoraCreds();
+    if (swapped) console.warn("[rtc-token] تحذير: AGORA_APP_ID في متغيرات Vercel مش هو الـ App ID الصحيح (غالباً الـ Certificate) — اتصلّح تلقائياً، صحّح المتغير.");
+    if (!appId || !cert) { console.error("[rtc-token] AGORA_APP_CERTIFICATE ناقص في متغيرات Vercel"); return res.status(500).json({ ok: false, error: "إعدادات Agora ناقصة في السيرفر" }); }
     const channelName = String((body && body.channelName) || "").trim();
     const uid = Number((body && body.uid) || 0) >>> 0;
     if (!channelName) return res.status(400).json({ ok: false, error: "channelName مطلوب" });
@@ -771,5 +785,9 @@ app.post("/admin/rejectTopup", auth, adminOnly, (req, res) => decideTopup(req, r
 /* أي مسار غير موجود يرجّع JSON بدل صفحة HTML */
 app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, "0.0.0.0", () => console.log("REAL VOICE server on :" + PORT));
+/* Vercel: بيستورد الـ app كـ serverless function (مفيش listen). Railway/محلي: بيشتغل عادي. */
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, "0.0.0.0", () => console.log("REAL VOICE server on :" + PORT));
+}
+module.exports = app;
