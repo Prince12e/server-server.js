@@ -794,6 +794,7 @@ app.post("/admin/rejectTopup", auth, adminOnly, (req, res) => decideTopup(req, r
    agents/{uid} = { active, balance, totalIn, totalOut, createdAt }  (يكتبها السيرفر فقط)
    الأدمن بيدّي الوكيل رصيد وكيل، والوكيل مايقدرش يبعت لأي مستخدم أكتر من رصيده. */
 const AGENT_MAX = 1e12;
+const AGENT_BADGES = ["seller", "agent", "royal", "diamond", "legend"];
 async function findUserByAny(input) {
   input = String(input == null ? "" : input).trim(); if (!input) return null;
   const k = cleanKey(input);
@@ -816,8 +817,11 @@ app.post("/admin/agentSet", auth, adminOnly, async (req, res) => {
     const u = await findUserByAny(req.body && req.body.user);
     if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
     const active = !(req.body && req.body.active === false);
-    await db.ref("agents/" + u.uid).transaction((a) => Object.assign({ balance: 0, totalIn: 0, totalOut: 0, createdAt: Date.now() }, a || {}, { active }));
+    const old = (await db.ref("agents/" + u.uid + "/badge").once("value")).val();
+    const badge = AGENT_BADGES.includes(req.body && req.body.badge) ? req.body.badge : (AGENT_BADGES.includes(old) ? old : "seller");
+    await db.ref("agents/" + u.uid).transaction((a) => Object.assign({ balance: 0, totalIn: 0, totalOut: 0, createdAt: Date.now() }, a || {}, { active, badge }));
     await db.ref("users/" + u.uid + "/isAgent").set(active);
+    await db.ref("agentBadges/" + u.uid).set(active ? badge : null);
     audit({ action: active ? "agentOn" : "agentOff", adminUid: req.uid, targetUid: u.uid });
     res.json({ ok: true, uid: u.uid, active });
   } catch (e) { console.error("[agentSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
@@ -850,7 +854,7 @@ app.post("/admin/agentList", auth, adminOnly, async (_req, res) => {
   try {
     const all = (await db.ref("agents").once("value")).val() || {};
     const list = await Promise.all(Object.keys(all).map(async (uid) => Object.assign({}, await userBrief(uid), {
-      active: !!all[uid].active, balance: Number(all[uid].balance) || 0, totalIn: Number(all[uid].totalIn) || 0, totalOut: Number(all[uid].totalOut) || 0 })));
+      active: !!all[uid].active, badge: all[uid].badge || "seller", balance: Number(all[uid].balance) || 0, totalIn: Number(all[uid].totalIn) || 0, totalOut: Number(all[uid].totalOut) || 0 })));
     res.json({ ok: true, agents: list });
   } catch (e) { console.error("[agentList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
