@@ -66,7 +66,13 @@ jobs:
           cp debug.keystore android/app/debug.keystore
           echo "=== REPO KEYSTORE ==="
           keytool -list -v -keystore debug.keystore -storepass android | grep -E "Alias|SHA1" || true
-          echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+          else
+            echo "::notice::مفيش KEYSTORE secrets — هيتوقّع بـ debug.keystore اللي في الريبو (نفس بصمة Google Sign-In)"
+            cp debug.keystore android/app/release.keystore
+            export KEYSTORE_PASSWORD=android KEY_ALIAS=androiddebugkey KEY_PASSWORD=android
+          fi
           sed -i '0,/^android {/s//android {\n    signingConfigs {\n        debug {\n            storeFile file("debug.keystore")\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n        release {\n            storeFile file("release.keystore")\n            storePassword System.getenv("KEYSTORE_PASSWORD")\n            keyAlias System.getenv("KEY_ALIAS")\n            keyPassword System.getenv("KEY_PASSWORD")\n        }\n    }/' android/app/build.gradle
           sed -i '/buildTypes {/,/release {/ s/release {/release {\n            signingConfig signingConfigs.release/' android/app/build.gradle
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
