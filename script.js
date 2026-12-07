@@ -3335,9 +3335,9 @@
    * - بتظهر تلقائياً أول ما المستخدم يدخل (مرة واحدة في اليوم لو قفلها بزرار ✕)، وتتفتح دايماً من حسابي ← تسجيل يومي.
    * =================================================================== */
   var CK_SLOTS = [
-    [11.75, 33.98, 23.04, 14.98], [38.98, 33.98, 23.04, 14.98], [66.21, 33.98, 23.04, 14.98],
-    [11.75, 52.14, 23.04, 14.98], [38.98, 52.14, 23.04, 14.98], [66.21, 52.14, 23.04, 14.98],
-    [38.98, 69.72, 23.04, 15.56]
+    [12.76, 34.81, 20.19, 13.24], [40.14, 34.81, 19.95, 13.24], [67.15, 34.81, 20.14, 13.24],
+    [12.76, 52.68, 20.19, 13.37], [40.14, 52.68, 19.95, 13.37], [67.15, 52.68, 20.14, 13.37],
+    [40.14, 70.56, 19.95, 13.24]
   ];
   var CK = { data: null, busy: false, autoFor: "", popDay: 0, logLoading: false };
   function ckDismissKey() { return "rv_ck_dismiss_" + (S && S.me ? S.me.id : "") + "_" + (CK.data ? CK.data.today : ""); }
@@ -3382,7 +3382,7 @@
       var r = rewards[i]; if (!r) return "";
       var day = i + 1, st = day <= d.streak ? "st-claimed" : (!d.claimedToday && day === d.streak + 1 ? "st-today" : "st-locked");
       var vis = r.type === "coins" ? '<span class="ck-coin">\ud83e\ude99</span>'
-        : (efOkUrl(r.imageUrl) ? '<img src="' + esc(r.imageUrl) + '" alt="" loading="lazy" draggable="false">' : '<span class="ck-coin">' + (r.type === "frame" ? "\ud83d\udc51" : "\ud83d\ude97") + '</span>');
+        : (efOkUrl(r.imageUrl) ? '<img src="' + esc(r.imageUrl) + '" alt="" draggable="false" onerror="this.outerHTML=&quot;<span class=ck-coin>' + (r.type === "frame" ? "\ud83d\udc51" : "\ud83d\ude97") + '</span>&quot;">' : '<span class="ck-coin">' + (r.type === "frame" ? "\ud83d\udc51" : "\ud83d\ude97") + '</span>');
       return '<div class="ck-slot ' + st + (CK.popDay === day ? " ck-pop" : "") + '" style="left:' + pos[0] + '%;top:' + pos[1] + '%;width:' + pos[2] + '%;height:' + pos[3] + '%">' +
         '<span class="ck-day">' + day + '</span><div class="ck-vis">' + vis + '</div><div class="ck-cap">' + ckCaption(r) + '</div><span class="ck-tick">\u2713</span></div>';
     }).join("");
