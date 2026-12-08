@@ -4638,6 +4638,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var t = Date.now();
     giftFxNext = Math.max(giftFxNext, t);
     var d = giftFxNext - t;
+    if (d > (ev.lk ? 2600 : 4800)) return; /* طابور تأثيرات طويل = هنج: نتجاهل الزيادة */
     giftFxNext += ev.lk ? 650 : 2400; /* لو رميت على أكتر من واحد: بتظهر واحدة ورا التانية */
     setTimeout(function () { playGiftFx(ev); }, d);
   }
@@ -5110,8 +5111,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
     if (giftDiamonds > 0 && sentTo.indexOf(me) >= 0 && sentTo.length === 1) toast("💎 رجع لمحفظتك " + fmtCoins(giftDiamonds) + " ماسة");
-    try { closeSheet(); renderTop(); } catch (e) { /* */ }
+    try { if (!job.combo) closeSheet(); renderTop(); } catch (e) { /* */ }
     try { if (lucky && !job.combo) comboShow(job, g); } catch (e) { /* */ }
+    try { var dk = $("room-dock-input"); if (dk && dk.style.display !== "none") dk.style.display = "none"; } catch (e) { /* */ }
+    if (job.combo) return true; /* الكومبو: رسالة النتيجة كفاية، منكتبش رسالة تانية في كل ضغطة */
     pushRoomMsg(r, { uid: me, from: me, text: "أرسل " + (g.e || "🎁") + " " + (g.n || "") + (qty > 1 ? " ×" + qty : "") + " إلى " + sentTo.map(function (t) { return t === me ? "نفسه" : resolveLiveUser(t).name; }).join("، "), type: "gift" });
     return true;
   }
@@ -5123,7 +5126,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
    * زر الكومبو 3D — بعد أي هدية حظ يظهر زر دائري، كل ضغطة = إرسال نفس الهدية لنفس الأشخاص
    * بيختفي لوحده بعد ٩ ثواني من آخر ضغطة أو لو خرجت من الغرفة
    * =================================================================== */
-  var CB = { job: null, count: 1, busy: false, iv: null }, CB_MS = 9000;
+  var CB = { job: null, count: 1, busy: false, iv: null, last: 0 }, CB_MS = 9000;
   function ensureComboStyle() {
     if ($("rv-cb-style")) return;
     var st = document.createElement("style"); st.id = "rv-cb-style";
@@ -5183,6 +5186,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   async function comboPress() {
     var el = $("rv-combo"); if (!el || !CB.job || CB.busy || giftBusy) return;
+    var nowT = Date.now(); if (nowT - CB.last < 700) return; CB.last = nowT; /* منع الضغط السريع جداً */
     if (UI.roomId !== CB.job.roomId) { comboHide(); return; }
     CB.busy = true; el.classList.add("busy");
     if (global.navigator && navigator.vibrate) { try { navigator.vibrate(18); } catch (e) { /* */ } }
