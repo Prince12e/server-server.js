@@ -402,7 +402,7 @@ app.post("/luckySend", auth, async (req, res) => {
 
     try {
       const minP = Math.max(0, Number(await getSetting("giftBannerMin", 0)) || 0);
-      if (outcome.payout > 0 && price >= minP) {
+      if (outcome.payout > total && price >= minP) {
         const [fp, tp] = await Promise.all([db.ref("publicProfiles/" + from).once("value"), db.ref("publicProfiles/" + to).once("value")]);
         const F = fp.val() || {}, T = tp.val() || {};
         await cleanOldGiftBanners();
