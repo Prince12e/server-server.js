@@ -4434,7 +4434,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var W = global.innerWidth, H = global.innerHeight, p = Number(ev.p) || 0, mine = ev.to === (S && S.me && S.me.id);
     var size = Math.round(Math.min(W * 0.8, H * 0.5)), dur = p >= 2000 ? 5200 : 3600;
     var icon = ev.img ? '<img src="' + esc(ev.img) + '" alt="" />' : '<span style="font-size:' + Math.round(size * 0.68) + 'px;line-height:1">' + esc(ev.e || "🎁") + '</span>';
-    var fullBleed = !!(ev.img && ev.fs !== 0);
+    /* لا تعرض صور الهدايا العادية كطبقة ملء شاشة إلا إذا طلبت ذلك صراحةً.
+       صور هدايا الحظ/الإطارات العريضة يجب أن تبقى داخل مساحة الهدية حتى لا تغطي الغرفة. */
+    var fullBleed = !!(ev.img && ev.fs === 1 && ev.lk !== 1);
     var wrap = document.createElement("div"); wrap.className = "gfull";
     wrap.innerHTML = '<div class="gf-bg"></div>' + (fullBleed ? "" : '<div class="gf-rays"></div><div class="gf-glow"></div>') +
       '<div class="gf-main' + (fullBleed ? " bleed" : "") + '" style="' + (fullBleed ? "" : "width:" + size + "px;height:" + size + "px") + '">' + icon + '</div>' +
@@ -4654,10 +4656,21 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     });
     q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
   }
+  function isLuckyGiftVisual(g) {
+    if (!g) return false;
+    /* تصنيف بصري مستقل عن تحميل إعدادات LUCKY من Firebase؛ يمنع أول إرسال
+       بعد فتح الغرفة من الوقوع في مؤثر ملء الشاشة بسبب تأخر مستمع الإعدادات. */
+    var id = String(g.id || "").toLowerCase();
+    return isLuckyGift(g) || String(g.type || "").toLowerCase() === "lucky" ||
+      !!(g.luck && g.luck.enabled === true) || id.indexOf("lucky_") === 0 ||
+      String(g.category || "").toLowerCase() === "lucky";
+  }
   function broadcastGiftFx(r, g, to) {
+    var luckyVisual = isLuckyGiftVisual(g);
     var ev = {
       from: S.me.id, to: to, fromName: S.me.name || "", toName: resolveLiveUser(to).name || "",
-      gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: Number(g.p) || 0, lk: isLuckyGift(g) ? 1 : 0, snd: g.sound || "", fs: g.full === false ? 0 : 1, t: serverTs()
+      gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: Number(g.p) || 0,
+      lk: luckyVisual ? 1 : 0, snd: g.sound || "", fs: luckyVisual ? 0 : (g.full === false ? 0 : 1), t: serverTs()
     };
     if (!cloud.on || !cloud.db) { queueGiftFx(ev); return; }
     var ref = roomRef(r.id).child("giftFx").push();
