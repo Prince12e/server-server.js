@@ -4436,7 +4436,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   function bigFxBusy() { return efActive === 1 || Date.now() < gfUntil; }
   function clearLuckyFx() {
-    Array.prototype.forEach.call(document.querySelectorAll("#rv-lfx-bar,.rv-lfx-i,#rv-lp"), function (n) { n.parentNode.removeChild(n); });
+    Array.prototype.forEach.call(document.querySelectorAll("#rv-lfx-rows,.rv-lfx-i,#rv-lp,#rv-lm"), function (n) { n.parentNode.removeChild(n); });
   }
   function playGiftFull(ev) {
     if (!UI.roomId || Date.now() < luckyUntil) return;
@@ -4680,98 +4680,126 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     });
     q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
   }
-  /* ===== مؤثر هدية الحظ لكل اللي في الغرفة: هدايا طايرة + شريط كومبو ===== */
-  var lfxCombo = {}, lfxTimer = 0, lfxBusyUntil = 0;
-  function broadcastLuckyFx(r, g, to, res, qty, price) {
+  /* ===== مؤثرات هدية الحظ (خفيفة): هدايا فردية طايرة للمقاعد + شرائط كومبو =====
+     كله transform/opacity بس (بيشتغل على الـ GPU) وبحد أقصى للعناصر، فمفيش تهنيج. */
+  var lfxCombo = {}, lfxLive = 0, lfxRows = {}, LFX_MAX = 18, lastLuckyMsg = 0;
+  function broadcastLuckyFx(r, g, to, res, qty, price, nAll) {
     var k = g.id + ">" + to, now = Date.now(), c = lfxCombo[k];
     c = lfxCombo[k] = { n: (c && now - c.t < 8000 ? c.n : 0) + qty, t: now };
-    var cost = price * qty, pay = Number(res && res.payout) || 0;
+    var pay = Number(res && res.payout) || 0;
     var ev = { lc: 1, from: S.me.id, to: to, fromName: S.me.name || "", toName: resolveLiveUser(to).name || "",
       gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: price, lk: 0, fs: 0, snd: "",
-      c: c.n, q: Math.min(qty, 6), win: pay > cost ? pay : 0, t: serverTs() };
+      all: nAll > 1 ? 1 : 0, q: Math.min(qty, 6), c: c.n, win: pay, t: serverTs() };
     if (!cloud.on || !cloud.db) { showLuckyFx(ev); return; }
     var ref = roomRef(r.id).child("giftFx").push();
-    ref.set(ev).then(function () { setTimeout(function () { ref.remove().catch(function () { /* */ }); }, 20000); })
+    ref.set(ev).then(function () { setTimeout(function () { ref.remove().catch(function () { /* */ }); }, 15000); })
       .catch(function () { showLuckyFx(ev); });
   }
   function ensureLuckyFxStyle() {
     if ($("rv-lfx-style")) return;
     var st = document.createElement("style"); st.id = "rv-lfx-style";
-    st.textContent = "#rv-lfx-bar{position:fixed;right:6px;top:56%;z-index:9991;pointer-events:none;direction:rtl;display:flex;align-items:center;gap:8px;max-width:92vw;padding:5px 5px 5px 18px;border-radius:40px;border:1.5px solid #ffd45a;background:linear-gradient(270deg,#7a1fe0,#3a0b86 60%,rgba(58,11,134,.35));box-shadow:0 0 16px rgba(170,80,255,.7);color:#fff;font-weight:900;font-size:12px}" +
-      "#rv-lfx-bar .av{width:42px;height:42px;border-radius:50%;border:2px solid #ffd45a;background:#2a0766 center/cover;flex:none}" +
-      "#rv-lfx-bar .nm{max-width:30vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#rv-lfx-bar .g{width:36px;height:36px;object-fit:contain;font-size:28px;line-height:36px}" +
-      "#rv-lfx-bar .w{color:#ffe14d;font-size:17px}#rv-lfx-bar .x{color:#ffd45a;font-size:28px;font-style:italic;text-shadow:0 2px 0 #7a4300;direction:ltr}" +
-      ".rv-lfx-i{position:fixed;left:0;top:0;z-index:9990;pointer-events:none;object-fit:contain;text-align:center}";
+    st.textContent =
+      "#rv-lfx-rows{position:fixed;right:0;top:34%;z-index:9991;pointer-events:none;display:flex;flex-direction:column;gap:6px;width:min(96vw,380px);direction:rtl}" +
+      ".lfx-r{display:flex;align-items:center;gap:7px;height:46px;padding:0 6px;border-radius:26px 0 0 26px;background:linear-gradient(90deg,rgba(14,165,198,0) 0%,#22d3ee 22%,#0e9fc4 100%);color:#fff;font-weight:900;font-size:12px;will-change:transform,opacity;contain:layout paint}" +
+      ".lfx-r .av{width:38px;height:38px;border-radius:50%;border:2px solid #fff;background:#0b5d78 center/cover no-repeat;flex:none}" +
+      ".lfx-r .tx{display:flex;flex-direction:column;line-height:1.25;min-width:0;max-width:34vw}" +
+      ".lfx-r .tx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lfx-r .tx span+span{color:#fff7c2;font-size:11px}" +
+      ".lfx-r .g{width:30px;height:30px;object-fit:contain;font-size:24px;line-height:30px;text-align:center;flex:none}" +
+      ".lfx-r .x{font-size:20px;font-style:italic;color:#fff;direction:ltr;text-shadow:0 2px 0 #075a73;display:inline-block}" +
+      ".lfx-r .w{margin-right:auto;font-size:17px;color:#ffe14d;direction:ltr;text-shadow:0 2px 0 #7a4300;white-space:nowrap;padding-left:10px}" +
+      ".rv-lfx-i{position:fixed;left:0;top:0;z-index:9990;pointer-events:none;object-fit:contain;text-align:center;will-change:transform,opacity}" +
+      "#rv-lm{position:fixed;left:50%;top:27%;z-index:9993;pointer-events:none;width:210px;margin-left:-105px;text-align:center;direction:rtl;font-weight:900;color:#fff;will-change:transform,opacity}" +
+      "#rv-lm .m{position:relative;width:138px;height:138px;margin:26px auto 0;border-radius:50%;background:radial-gradient(circle at 50% 30%,#f0abfc,#a21caf 55%,#581c87);border:6px solid #fbbf24;box-shadow:0 0 0 3px #7a4300,0 6px 16px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center}" +
+      "#rv-lm .c{position:absolute;top:-30px;font-size:42px;line-height:1}#rv-lm .n{font-size:56px;line-height:1;color:#fff8d6;text-shadow:0 3px 0 #92400e}" +
+      "#rv-lm .t{font-size:15px;background:#d97706;border-radius:10px;padding:0 12px;margin-top:2px}" +
+      "#rv-lm .rb{position:relative;margin:-16px auto 0;width:196px;padding:5px 0;background:linear-gradient(#fcd34d,#d97706);border-radius:8px;color:#4a1d00;font-size:18px;box-shadow:0 3px 0 #7a4300}" +
+      "#rv-lm .a{margin-top:8px;font-size:24px;color:#ffe14d;text-shadow:0 2px 4px #000}";
     document.head.appendChild(st);
   }
   function lfxIcon(ev) {
     var isImg = /^(https?:|data:image\/|\.\/)/.test(String(ev.img || ""));
     var n = document.createElement(isImg ? "img" : "span");
-    if (isImg) { n.src = ev.img; n.alt = ""; } else n.textContent = ev.e || "🎁";
+    if (isImg) { n.src = ev.img; n.alt = ""; n.decoding = "async"; } else n.textContent = ev.e || "🎁";
     return n;
   }
-  function showLuckyFx(ev) {
-    if (!UI.roomId || document.hidden) return;
-    startLuckyMode();
+  function lfxSeatPt(uid) {
+    var grid = $("room-seats"); if (!grid || !uid) return null;
+    var all = grid.querySelectorAll(".seat"), hit = null, k;
+    for (k = 0; k < all.length; k++) if (all[k].getAttribute("data-uid") === String(uid)) { hit = all[k]; break; }
+    if (!hit) { var r0 = getRoom(UI.roomId), ix = r0 ? seatIndexOf(r0, uid) : -1; if (ix >= 0) hit = grid.querySelector('[data-seat="' + ix + '"]'); }
+    if (!hit) return null;
+    var o = hit.querySelector(".seat-orb") || hit, bb = o.getBoundingClientRect();
+    if (!bb.width && !bb.height) return null;
+    return { x: bb.left + bb.width / 2, y: bb.top + bb.height / 2, w: bb.width };
+  }
+  /* هدية طايرة فردية من المرسل لمقعد المستلم (للمرسل بتشتغل فوراً قبل رد السيرفر) */
+  function luckyFly(ev) {
+    if (!UI.roomId || document.hidden || !ev) return;
     ensureLuckyFxStyle();
-    var bar = $("rv-lfx-bar");
-    if (!bar) { bar = document.createElement("div"); bar.id = "rv-lfx-bar"; document.body.appendChild(bar); }
-    bar.innerHTML = '<div class="av"></div><div><div class="nm">' + esc(ev.fromName || "مستخدم") + '</div><div class="nm">إلى ' + esc(ev.toName || "") + '</div></div>' +
-      (Number(ev.win) > 0 ? '<div class="w">+' + fmtCoins(Number(ev.win)) + '</div>' : '') + '<div class="x">×' + (Number(ev.c) || 1) + '</div>';
-    var gi = lfxIcon(ev); gi.className = "g"; bar.insertBefore(gi, bar.children[2]);
-    var photo = String(resolveLiveUser(ev.from).photo || "");
-    if (/^(https?:|data:image\/)/.test(photo)) bar.firstChild.style.backgroundImage = 'url("' + photo.replace(/["\\\n]/g, "") + '")';
-    clearTimeout(lfxTimer);
-    lfxTimer = setTimeout(function () { if (bar.parentNode) bar.parentNode.removeChild(bar); }, 3500);
-    if (!bar.animate) return;
-    /* كل هدية حظ تطير فردية من المرسل لمقعد المستلم (وكل مستلم في "الجميع" ليه هديته على مقعده) */
-    var grid = $("room-seats"), W = global.innerWidth, H = global.innerHeight;
-    function seatPt(uid) {
-      if (!grid || !uid) return null;
-      var all = grid.querySelectorAll(".seat"), hit = null, k;
-      for (k = 0; k < all.length; k++) if (all[k].getAttribute("data-uid") === String(uid)) { hit = all[k]; break; }
-      if (!hit) { var r0 = getRoom(UI.roomId), ix = r0 ? seatIndexOf(r0, uid) : -1; if (ix >= 0) hit = grid.querySelector('[data-seat="' + ix + '"]'); }
-      if (!hit) return null;
-      var o = hit.querySelector(".seat-orb") || hit, bb = o.getBoundingClientRect();
-      if (!bb.width && !bb.height) return null;
-      return { x: bb.left + bb.width / 2, y: bb.top + bb.height / 2, w: bb.width };
-    }
-    var dst = seatPt(ev.to), src = seatPt(ev.from) || { x: W / 2, y: H * 0.86, w: 40 };
-    if (!dst) dst = { x: W / 2, y: H * 0.32, w: 60 };
-    var isSelf = String(ev.from) === String(ev.to);
-    var s = Math.round(Math.min(dst.w * 0.8, W * 0.14)), n = Math.max(1, Math.min(6, Number(ev.q) || 1));
-    var startX = isSelf ? W / 2 : src.x, startY = isSelf ? H * 0.86 : src.y;
+    var W = global.innerWidth, H = global.innerHeight;
+    var n = ev.all ? 1 : Math.max(1, Math.min(4, Number(ev.q) || 1));
+    if (lfxLive + n > LFX_MAX) n = LFX_MAX - lfxLive;
+    if (n <= 0) return;
+    var dst = lfxSeatPt(ev.to) || { x: W / 2, y: H * 0.3, w: 60 };
+    var isSelf = String(ev.from) === String(ev.to), sp = isSelf ? null : lfxSeatPt(ev.from);
+    var sx = sp ? sp.x : W / 2, sy = sp ? sp.y : H * 0.86;
+    var s = Math.round(Math.max(28, Math.min(dst.w * 0.75, W * 0.13)));
     for (var i = 0; i < n; i++) (function (i) {
       var el = lfxIcon(ev); el.className = "rv-lfx-i";
       el.style.width = el.style.height = s + "px"; el.style.fontSize = Math.round(s * 0.8) + "px";
-      document.body.appendChild(el);
-      var x0 = startX - s / 2, y0 = startY - s / 2, x1 = dst.x - s / 2, y1 = dst.y - s / 2;
-      var mx = (x0 + x1) / 2 + (i % 2 ? 40 : -40), my = Math.min(y0, y1) - 70;
+      if (!el.animate) return;
+      document.body.appendChild(el); lfxLive++;
+      var x0 = sx - s / 2, y0 = sy - s / 2, x1 = dst.x - s / 2, y1 = dst.y - s / 2;
+      var mx = (x0 + x1) / 2 + (i % 2 ? 36 : -36), my = Math.min(y0, y1) - 60;
       var a = el.animate([
-        { transform: "translate(" + x0 + "px," + y0 + "px) scale(.4)", opacity: 0 },
-        { transform: "translate(" + mx + "px," + my + "px) scale(1.15)", opacity: 1, offset: 0.45 },
-        { transform: "translate(" + x1 + "px," + y1 + "px) scale(.7)", opacity: 1, offset: 0.92 },
-        { transform: "translate(" + x1 + "px," + y1 + "px) scale(.2)", opacity: 0 }
-      ], { duration: 900, delay: i * 140, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" });
-      a.onfinish = function () {
-        if (el.parentNode) el.parentNode.removeChild(el);
-        var ring = document.createElement("div");
-        ring.style.cssText = "position:fixed;z-index:9990;pointer-events:none;border-radius:50%;border:3px solid #ffd45a;box-shadow:0 0 14px #ffd45a;left:" + (dst.x - s) + "px;top:" + (dst.y - s) + "px;width:" + (s * 2) + "px;height:" + (s * 2) + "px";
-        document.body.appendChild(ring);
-        var ra = ring.animate([{ transform: "scale(.3)", opacity: 1 }, { transform: "scale(1.2)", opacity: 0 }], { duration: 600, easing: "ease-out" });
-        ra.onfinish = function () { if (ring.parentNode) ring.parentNode.removeChild(ring); };
-        setTimeout(function () { if (ring.parentNode) ring.parentNode.removeChild(ring); }, 900);
-        if (i === n - 1 && Number(ev.win) > 0) {
-          var w = document.createElement("div");
-          w.textContent = "+" + fmtCoins(Number(ev.win)) + " 🪙";
-          w.style.cssText = "position:fixed;z-index:9992;pointer-events:none;font-weight:900;font-size:20px;color:#ffe14d;text-shadow:0 2px 4px #000;white-space:nowrap;left:" + dst.x + "px;top:" + dst.y + "px";
-          document.body.appendChild(w);
-          var wa = w.animate([{ transform: "translate(-50%,-50%) scale(.6)", opacity: 0 }, { transform: "translate(-50%,-90%) scale(1.2)", opacity: 1, offset: 0.3 }, { transform: "translate(-50%,-220%) scale(1)", opacity: 0 }], { duration: 1600, easing: "ease-out" });
-          wa.onfinish = function () { if (w.parentNode) w.parentNode.removeChild(w); };
-          setTimeout(function () { if (w.parentNode) w.parentNode.removeChild(w); }, 2000);
-        }
-      };
+        { transform: "translate3d(" + x0 + "px," + y0 + "px,0) scale(.4)", opacity: 0 },
+        { transform: "translate3d(" + mx + "px," + my + "px,0) scale(1.1)", opacity: 1, offset: 0.45 },
+        { transform: "translate3d(" + x1 + "px," + y1 + "px,0) scale(.8)", opacity: 1, offset: 0.9 },
+        { transform: "translate3d(" + x1 + "px," + y1 + "px,0) scale(.3)", opacity: 0 }
+      ], { duration: 800, delay: i * 130, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" });
+      a.onfinish = a.oncancel = function () { if (el.parentNode) { el.parentNode.removeChild(el); lfxLive = Math.max(0, lfxLive - 1); } };
     })(i);
+  }
+  function lfxRowDrop(key) {
+    var R = lfxRows[key]; if (!R) return;
+    clearTimeout(R.tm); delete lfxRows[key];
+    var el = R.el; if (!el.parentNode) return;
+    if (!el.animate) { el.parentNode.removeChild(el); return; }
+    var a = el.animate([{ transform: "translateX(0)", opacity: 1 }, { transform: "translateX(100%)", opacity: 0 }], { duration: 220, fill: "forwards" });
+    a.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+  }
+  /* شريط تركواز: المرسل + المستلم/جميع الميك + الهدية + عدّاد الكومبو + الربح (بيتحدث مكانه بدل ما يتكرر) */
+  function lfxRow(ev) {
+    var host = $("rv-lfx-rows");
+    if (!host) { host = document.createElement("div"); host.id = "rv-lfx-rows"; document.body.appendChild(host); }
+    var key = ev.from + ">" + ev.gid + ">" + (ev.all ? "all" : ev.to), R = lfxRows[key];
+    var win = Number(ev.win) || 0, cnt = Number(ev.c) || 1;
+    if (R && R.el.parentNode) { R.win += win; R.n = Math.max(R.n, cnt); }
+    else {
+      var keys = Object.keys(lfxRows); if (keys.length >= 3) lfxRowDrop(keys[0]);
+      var el = document.createElement("div"); el.className = "lfx-r";
+      el.innerHTML = '<i class="av"></i><div class="tx"><span></span><span></span></div><span class="gi"></span><b class="x"></b><b class="w"></b>';
+      el.querySelector(".tx span").textContent = ev.fromName || "مستخدم";
+      el.querySelectorAll(".tx span")[1].textContent = ev.all ? "جميع الميك" : "إلى " + (ev.toName || "");
+      var gi = lfxIcon(ev); gi.className = "g"; el.replaceChild(gi, el.querySelector(".gi"));
+      var photo = String(resolveLiveUser(ev.from).photo || "");
+      if (/^(https?:|data:image\/)/.test(photo)) el.firstChild.style.backgroundImage = 'url("' + photo.replace(/["\\\n]/g, "") + '")';
+      host.appendChild(el);
+      R = lfxRows[key] = { el: el, n: cnt, win: win, tm: 0 };
+      if (el.animate) el.animate([{ transform: "translateX(100%)", opacity: 0 }, { transform: "translateX(0)", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.2,1,.3,1)" });
+    }
+    var xe = R.el.querySelector(".x"), we = R.el.querySelector(".w");
+    xe.textContent = R.n + "x";
+    we.textContent = R.win > 0 ? "+" + fmtCoins(R.win) + " 🪙" : "";
+    if (xe.animate) xe.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" });
+    clearTimeout(R.tm); R.tm = setTimeout(function () { lfxRowDrop(key); }, 3200);
+  }
+  function showLuckyFx(ev) {
+    if (!UI.roomId || document.hidden || !ev) return;
+    startLuckyMode();
+    ensureLuckyFxStyle();
+    if (String(ev.from) !== String(S.me && S.me.id)) luckyFly(ev); /* أنا طيّرتها فوراً وقت الضغط */
+    lfxRow(ev);
   }
   function broadcastGiftFx(r, g, to) {
     /* لا ننشر أحداث مؤثرات لهدايا الحظ؛ شريط الفوز ورسالة النتيجة مستقلان */
@@ -4836,15 +4864,20 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function showLuckyPopup(res) {
     if (!res || !(Number(res.payout) > 0) || res.refunded > 0) return;
     if (bigFxBusy()) { setTimeout(function () { showLuckyPopup(res); }, 600); return; }
-    ensureGiftBannerStyle();
-    var old = $("rv-lp"); if (old) old.parentNode.removeChild(old);
+    ensureLuckyFxStyle();
+    var old = $("rv-lm"); if (old && old.parentNode) old.parentNode.removeChild(old);
     clearTimeout(lpTimer);
-    var el = document.createElement("div"); el.id = "rv-lp";
-    el.innerHTML = '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
-      (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') + '</div>';
+    var el = document.createElement("div"); el.id = "rv-lm";
+    el.innerHTML = '<div class="m"><span class="c">🪙</span><span class="n">' + (Number(res.wins) > 0 ? Number(res.wins) : 1) + '</span><span class="t">مرة</span></div>' +
+      '<div class="rb">مكافأة الحظ</div><div class="a">+' + fmtCoins(Number(res.payout)) + ' 🪙</div>';
     document.body.appendChild(el);
-    if (el.animate) el.animate([{ opacity: 0, transform: "translate(-50%,-50%) scale(.6)" }, { opacity: 1, transform: "translate(-50%,-50%) scale(1)" }], { duration: 350, easing: "cubic-bezier(.2,1.4,.4,1)" });
-    lpTimer = setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2500);
+    if (el.animate) el.animate([{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "scale(1.06)", offset: 0.6 }, { opacity: 1, transform: "scale(1)" }], { duration: 320, easing: "ease-out" });
+    lpTimer = setTimeout(function () {
+      if (!el.parentNode) return;
+      if (!el.animate) { el.parentNode.removeChild(el); return; }
+      var a2 = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: "forwards" });
+      a2.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+    }, 2200);
   }
   function queueGiftBanner(ev) {
     if (!ev || !(Number(ev.win) > 0)) return; /* الشريط للفوز بهدايا الحظ فقط */
@@ -5144,6 +5177,17 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
   /* ---------- إرسال الهدية (عادية أو محظوظة) ---------- */
   var giftBusy = false, lastGiftJob = null, lastGiftEnd = 0, sheetClosedAt = 0;
+  /* عدّادات الغرفة في كتابة واحدة بدل 3 transactions (أخف بكتير مع الكومبو) */
+  function bumpGiftStats(rid, to, me, amt) {
+    if (!(amt > 0) || !cloud.on || !cloud.db) return;
+    var SV = global.firebase && firebase.database && firebase.database.ServerValue;
+    if (SV && SV.increment) {
+      var u = {}; u["seatHearts/" + to] = SV.increment(amt); u["giftTotal"] = SV.increment(amt); u["giftSenders/" + me] = SV.increment(amt);
+      roomRef(rid).update(u).catch(function () { /* */ }); return;
+    }
+    var add = function (c) { return (Number(c) || 0) + amt; };
+    roomRef(rid).child("seatHearts/" + to).transaction(add); roomRef(rid).child("giftTotal").transaction(add); roomRef(rid).child("giftSenders/" + me).transaction(add);
+  }
   async function sendOneNormal(r, g, to) {
     return await callEconomyApi("sendGift", { roomId: r.id, toUid: to, giftId: g.id });
   }
@@ -5167,25 +5211,28 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var price = Math.max(0, Number(g.p) || 0), qty = Math.max(1, job.qty || 1), me = S.me.id, lucky = isLuckyGift(g);
     if (price * job.targets.length * qty > getTotalSpendableCoins()) { toast("رصيدك غير كافٍ لإرسال هذه الهدية — اشحن رصيدك أولاً 🪙"); return false; }
     giftBusy = true;
-    var sentTo = [], failMsg = "", giftDiamonds = 0;
+    var sentTo = [], failMsg = "", giftDiamonds = 0, pre = {};
+    var lkPay = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0, lkBal = null;
+    if (lucky) {
+      /* الهدايا تطير فوراً، وكل الطلبات تتبعت مع بعض (مش واحد ورا التاني) = سلاسة حتى مع "الجميع" */
+      startLuckyMode();
+      job.targets.forEach(function (t) {
+        luckyFly({ from: me, to: t, e: g.e, img: g.image, gid: g.id, q: qty, all: job.targets.length > 1 ? 1 : 0 });
+        pre[t] = sendOneLucky(r, g, t, qty).catch(function () { return { ok: false, network: true, error: "لا يوجد اتصال بالإنترنت" }; });
+      });
+    }
     try {
       for (var j = 0; j < job.targets.length; j++) {
         var to = job.targets[j], res, okCount = 0;
-        /* إرسال الهدية للنفس مسموح دائماً. هدايا الحظ عند إرسالها للنفس
-           تُنفّذ كهدية عادية عبر خادم المحفظة حتى لا تُرفض بواسطة luckySend
-           الذي يمنع حالياً استهداف نفس الحساب. يحصل الحساب على الماسات كالمعتاد. */
+        /* هدايا الحظ بتتبعت عبر luckySend حتى لو للنفس (السيرفر بقى بيسمح بكده) */
         var useLucky = lucky;
         if (useLucky) {
-          startLuckyMode();
-          res = await sendOneLucky(r, g, to, qty);
-          if (!(res && res.ok)) { failMsg = luckyErrorText(res); break; }
-          if (res.balance != null) S.me.coins = Math.max(0, Number(res.balance));
+          res = await pre[to];
+          if (!(res && res.ok)) { if (!failMsg) failMsg = luckyErrorText(res); continue; }
+          if (res.balance != null) lkBal = lkBal == null ? Math.max(0, Number(res.balance)) : Math.min(lkBal, Math.max(0, Number(res.balance)));
           okCount = qty;
-          var lm = luckyMessage(res);
-          if (res.payout > 0 && !(res.refunded > 0) && Number(res.payout) <= price * qty) lm = "🍀 رجعلك " + fmtCoins(res.payout) + " عملة من " + fmtCoins(price * qty);
-          pushRoomMsg(r, { uid: me, from: me, text: lm, type: "gift" }); toast(lm);
-          if (Number(res.payout) > price * qty) showLuckyPopup(res);
-          broadcastLuckyFx(r, g, to, res, qty, price);
+          lkOk++; lkPay += Number(res.payout) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
+          broadcastLuckyFx(r, g, to, res, qty, price, job.targets.length);
         } else {
           for (var q = 0; q < qty; q++) {
             res = await sendOneNormal(r, g, to);
@@ -5200,13 +5247,24 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           sentTo.push(to);
           if (!(lucky || (g.luck && g.luck.enabled === true))) broadcastGiftFx(r, g, to);
           pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > price * qty ? res : null);
-          roomRef(r.id).child("seatHearts/" + to).transaction(function (c) { return (Number(c) || 0) + price * okCount; });
-          roomRef(r.id).child("giftTotal").transaction(function (c) { return (Number(c) || 0) + price * okCount; });
-          roomRef(r.id).child("giftSenders/" + me).transaction(function (c) { return (Number(c) || 0) + price * okCount; });
+          bumpGiftStats(r.id, to, me, price * okCount);
         }
-        if (failMsg) break;
+        if (failMsg && !lucky) break;
       }
     } finally { giftBusy = false; lastGiftEnd = Date.now(); }
+    if (lucky && lkOk) {
+      /* رسالة/توست/نافذة واحدة مجمّعة لكل المستلمين بدل واحدة لكل مقعد */
+      if (lkBal != null) S.me.coins = lkBal;
+      var lmsg;
+      if (lkRef > 0) lmsg = luckyMessage({ refunded: lkRef, payout: lkPay });
+      else if (lkPay > lkCost) lmsg = "🍀 ربحت " + fmtCoins(lkPay) + " 🪙";
+      else if (lkPay > 0) lmsg = "🍀 رجعلك " + fmtCoins(lkPay) + " عملة من " + fmtCoins(lkCost);
+      else lmsg = "🍀 لم تربح هذه المرة";
+      var tnow = Date.now();
+      if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
+      toast(lmsg);
+      if (lkPay > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins });
+    }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
     if (giftDiamonds > 0 && sentTo.indexOf(me) >= 0 && sentTo.length === 1) toast("💎 رجع لمحفظتك " + fmtCoins(giftDiamonds) + " ماسة");
