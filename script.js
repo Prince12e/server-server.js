@@ -4699,14 +4699,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if ($("rv-lfx-style")) return;
     var st = document.createElement("style"); st.id = "rv-lfx-style";
     st.textContent =
-      "#rv-lfx-rows{position:fixed;right:0;top:34%;z-index:9991;pointer-events:none;display:flex;flex-direction:column;gap:6px;width:min(96vw,380px);direction:rtl}" +
-      ".lfx-r{display:flex;align-items:center;gap:7px;height:46px;padding:0 6px;border-radius:26px 0 0 26px;background:linear-gradient(90deg,rgba(14,165,198,0) 0%,#22d3ee 22%,#0e9fc4 100%);color:#fff;font-weight:900;font-size:12px;will-change:transform,opacity;contain:layout paint}" +
-      ".lfx-r .av{width:38px;height:38px;border-radius:50%;border:2px solid #fff;background:#0b5d78 center/cover no-repeat;flex:none}" +
-      ".lfx-r .tx{display:flex;flex-direction:column;line-height:1.25;min-width:0;max-width:34vw}" +
-      ".lfx-r .tx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lfx-r .tx span+span{color:#fff7c2;font-size:11px}" +
-      ".lfx-r .g{width:30px;height:30px;object-fit:contain;font-size:24px;line-height:30px;text-align:center;flex:none}" +
-      ".lfx-r .x{font-size:20px;font-style:italic;color:#fff;direction:ltr;text-shadow:0 2px 0 #075a73;display:inline-block}" +
-      ".lfx-r .w{margin-right:auto;font-size:17px;color:#ffe14d;direction:ltr;text-shadow:0 2px 0 #7a4300;white-space:nowrap;padding-left:10px}" +
+      "#rv-lfx-rows{position:fixed;right:6px;top:56%;z-index:9991;pointer-events:none;display:flex;flex-direction:column;align-items:flex-end;gap:5px;max-width:92vw;direction:rtl}" +
+      ".lfx-r{display:flex;align-items:center;gap:6px;height:36px;padding:2px 2px 2px 12px;border-radius:40px;border:1.5px solid #ffd45a;background:linear-gradient(270deg,#7a1fe0,#3a0b86 60%,rgba(58,11,134,.45));box-shadow:0 0 10px rgba(170,80,255,.6);color:#fff;font-weight:900;font-size:10px;will-change:transform,opacity}" +
+      ".lfx-r .av{width:30px;height:30px;border-radius:50%;border:1.5px solid #ffd45a;background:#2a0766 center/cover no-repeat;flex:none}" +
+      ".lfx-r .tx{display:flex;flex-direction:column;line-height:1.2;min-width:0;max-width:26vw}" +
+      ".lfx-r .tx span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".lfx-r .g{width:24px;height:24px;object-fit:contain;font-size:19px;line-height:24px;text-align:center;flex:none}" +
+      ".lfx-r .w{color:#ffe14d;font-size:12px;direction:ltr;white-space:nowrap}" +
+      ".lfx-r .x{color:#ffd45a;font-size:20px;font-style:italic;text-shadow:0 2px 0 #7a4300;direction:ltr;display:inline-block;padding-right:4px}" +
       ".rv-lfx-i{position:fixed;left:0;top:0;z-index:9990;pointer-events:none;object-fit:contain;text-align:center;will-change:transform,opacity}" +
       "#rv-lm{position:fixed;left:50%;top:27%;z-index:9993;pointer-events:none;width:210px;margin-left:-105px;text-align:center;direction:rtl;font-weight:900;color:#fff;will-change:transform,opacity}" +
       "#rv-lm .m{position:relative;width:138px;height:138px;margin:26px auto 0;border-radius:50%;background:radial-gradient(circle at 50% 30%,#f0abfc,#a21caf 55%,#581c87);border:6px solid #fbbf24;box-shadow:0 0 0 3px #7a4300,0 6px 16px rgba(0,0,0,.5);display:flex;flex-direction:column;align-items:center;justify-content:center}" +
@@ -4778,7 +4778,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     else {
       var keys = Object.keys(lfxRows); if (keys.length >= 3) lfxRowDrop(keys[0]);
       var el = document.createElement("div"); el.className = "lfx-r";
-      el.innerHTML = '<i class="av"></i><div class="tx"><span></span><span></span></div><span class="gi"></span><b class="x"></b><b class="w"></b>';
+      el.innerHTML = '<i class="av"></i><div class="tx"><span></span><span></span></div><span class="gi"></span><b class="w"></b><b class="x"></b>';
       el.querySelector(".tx span").textContent = ev.fromName || "مستخدم";
       el.querySelectorAll(".tx span")[1].textContent = ev.all ? "جميع الميك" : "إلى " + (ev.toName || "");
       var gi = lfxIcon(ev); gi.className = "g"; el.replaceChild(gi, el.querySelector(".gi"));
@@ -4789,7 +4789,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (el.animate) el.animate([{ transform: "translateX(100%)", opacity: 0 }, { transform: "translateX(0)", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.2,1,.3,1)" });
     }
     var xe = R.el.querySelector(".x"), we = R.el.querySelector(".w");
-    xe.textContent = R.n + "x";
+    xe.textContent = "×" + R.n;
     we.textContent = R.win > 0 ? "+" + fmtCoins(R.win) + " 🪙" : "";
     if (xe.animate) xe.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" });
     clearTimeout(R.tm); R.tm = setTimeout(function () { lfxRowDrop(key); }, 3200);
