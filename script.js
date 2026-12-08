@@ -4669,11 +4669,15 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     giftFxNext += ev.lk ? 650 : 2400; /* لو رميت على أكتر من واحد: بتظهر واحدة ورا التانية */
     setTimeout(function () { playGiftFx(ev); }, d);
   }
+  var gfxSeen = {}, gfxSeenN = 0;
   function attachGiftFx(id) {
-    offDb("giftFx");
+    offDb("giftFx"); gfxSeen = {}; gfxSeenN = 0;
     if (!cloud.on || !cloud.db) return;
     var q = roomRef(id).child("giftFx").limitToLast(30), ready = false;
     onDb("giftFx", q, "child_added", function (snap) {
+      /* كل حدث يتنفذ مرة واحدة بس — حتى لو Firebase رجّعه تاني لما النافذة اتحركت */
+      if (gfxSeen[snap.key]) return;
+      gfxSeen[snap.key] = 1; if (++gfxSeenN > 400) { gfxSeen = {}; gfxSeenN = 0; }
       if (!ready) return;
       var ev = snap.val();
       if (ev) { if (ev.lc) showLuckyFx(ev); else queueGiftFx(ev); }
@@ -4760,11 +4764,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       a.onfinish = a.oncancel = function () { if (el.parentNode) { el.parentNode.removeChild(el); lfxLive = Math.max(0, lfxLive - 1); } };
     })(i);
   }
-  function lfxRowDrop(key) {
+  function lfxRowDrop(key, instant) {
     var R = lfxRows[key]; if (!R) return;
     clearTimeout(R.tm); delete lfxRows[key];
     var el = R.el; if (!el.parentNode) return;
-    if (!el.animate) { el.parentNode.removeChild(el); return; }
+    if (instant || !el.animate) { el.parentNode.removeChild(el); return; }
     var a = el.animate([{ transform: "translateX(0)", opacity: 1 }, { transform: "translateX(100%)", opacity: 0 }], { duration: 220, fill: "forwards" });
     a.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
   }
@@ -4773,10 +4777,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var host = $("rv-lfx-rows");
     if (!host) { host = document.createElement("div"); host.id = "rv-lfx-rows"; document.body.appendChild(host); }
     var key = ev.from + ">" + ev.gid + ">" + (ev.all ? "all" : ev.to), R = lfxRows[key];
+    /* شريط واحد بس: أي هدية جديدة بتشيل اللي قبلها فوراً، وأي شريط عالق بيتنضف */
+    Object.keys(lfxRows).forEach(function (k) { if (k !== key) lfxRowDrop(k, true); });
+    Array.prototype.forEach.call(host.querySelectorAll(".lfx-r"), function (n) { if (!R || n !== R.el) { if (n.parentNode) n.parentNode.removeChild(n); } });
     var win = Number(ev.win) || 0, cnt = Number(ev.c) || 1;
     if (R && R.el.parentNode) { R.win += win; R.n = Math.max(R.n, cnt); }
     else {
-      var keys = Object.keys(lfxRows); if (keys.length >= 3) lfxRowDrop(keys[0]);
       var el = document.createElement("div"); el.className = "lfx-r";
       el.innerHTML = '<i class="av"></i><div class="tx"><span></span><span></span></div><span class="gi"></span><b class="w"></b><b class="x"></b>';
       el.querySelector(".tx span").textContent = ev.fromName || "مستخدم";
@@ -4785,7 +4791,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var photo = String(resolveLiveUser(ev.from).photo || "");
       if (/^(https?:|data:image\/)/.test(photo)) el.firstChild.style.backgroundImage = 'url("' + photo.replace(/["\\\n]/g, "") + '")';
       host.appendChild(el);
-      R = lfxRows[key] = { el: el, n: cnt, win: win, tm: 0 };
+      R = lfxRows[key] = { el: el, n: cnt, win: win, tm: setTimeout(function () { lfxRowDrop(key); }, 3200) };
       if (el.animate) el.animate([{ transform: "translateX(100%)", opacity: 0 }, { transform: "translateX(0)", opacity: 1 }], { duration: 260, easing: "cubic-bezier(.2,1,.3,1)" });
     }
     var xe = R.el.querySelector(".x"), we = R.el.querySelector(".w");
@@ -5191,10 +5197,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var SV = global.firebase && firebase.database && firebase.database.ServerValue;
     if (SV && SV.increment) {
       var u = {}; u["seatHearts/" + to] = SV.increment(amt); u["giftTotal"] = SV.increment(amt); u["giftSenders/" + me] = SV.increment(amt);
-      roomRef(rid).update(u).catch(function () { /* */ }); return;
+      roomRef(rid).update(u).catch(function () { bumpOld(); }); return;
     }
-    var add = function (c) { return (Number(c) || 0) + amt; };
-    roomRef(rid).child("seatHearts/" + to).transaction(add); roomRef(rid).child("giftTotal").transaction(add); roomRef(rid).child("giftSenders/" + me).transaction(add);
+    bumpOld();
+    function bumpOld() {
+      var add = function (c) { return (Number(c) || 0) + amt; };
+      roomRef(rid).child("seatHearts/" + to).transaction(add); roomRef(rid).child("giftTotal").transaction(add); roomRef(rid).child("giftSenders/" + me).transaction(add);
+    }
   }
   async function sendOneNormal(r, g, to) {
     return await callEconomyApi("sendGift", { roomId: r.id, toUid: to, giftId: g.id });
@@ -5211,8 +5220,15 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     return "🍀 لم تربح هذه المرة";
   }
   /* returns true إذا نجح الإرسال لمستلم واحد على الأقل */
+  var lastSendSig = "", lastSendAt = 0;
   async function sendGiftAction(job) {
     if (giftBusy) return false;
+    job.targets = (job.targets || []).filter(function (t, i, a) { return t && a.indexOf(t) === i; });
+    if (!job.combo) {
+      var sig = job.giftId + "|" + job.targets.join(",") + "|" + (job.qty || 1), nowS = Date.now();
+      if (sig === lastSendSig && nowS - lastSendAt < 700) return false;
+      lastSendSig = sig; lastSendAt = nowS;
+    }
     var r = getRoom(job.roomId); if (!r) { toast("الغرفة غير متاحة"); return false; }
     var g = getActiveGifts().filter(function (x) { return x.id === job.giftId; })[0];
     if (!g) { toast("الهدية غير متاحة حالياً"); return false; }
