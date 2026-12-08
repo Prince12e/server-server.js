@@ -4434,9 +4434,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var W = global.innerWidth, H = global.innerHeight, p = Number(ev.p) || 0, mine = ev.to === (S && S.me && S.me.id);
     var size = Math.round(Math.min(W * 0.8, H * 0.5)), dur = p >= 2000 ? 5200 : 3600;
     var icon = ev.img ? '<img src="' + esc(ev.img) + '" alt="" />' : '<span style="font-size:' + Math.round(size * 0.68) + 'px;line-height:1">' + esc(ev.e || "🎁") + '</span>';
-    /* لا تعرض صور الهدايا العادية كطبقة ملء شاشة إلا إذا طلبت ذلك صراحةً.
-       صور هدايا الحظ/الإطارات العريضة يجب أن تبقى داخل مساحة الهدية حتى لا تغطي الغرفة. */
-    var fullBleed = !!(ev.img && ev.fs === 1 && ev.lk !== 1);
+    var fullBleed = !!(ev.img && ev.fs !== 0);
     var wrap = document.createElement("div"); wrap.className = "gfull";
     wrap.innerHTML = '<div class="gf-bg"></div>' + (fullBleed ? "" : '<div class="gf-rays"></div><div class="gf-glow"></div>') +
       '<div class="gf-main' + (fullBleed ? " bleed" : "") + '" style="' + (fullBleed ? "" : "width:" + size + "px;height:" + size + "px") + '">' + icon + '</div>' +
@@ -4476,9 +4474,17 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }
     if (mine && global.navigator && navigator.vibrate) { try { navigator.vibrate(p >= 500 ? [30, 40, 30] : 25); } catch (e) { /* */ } }
   }
+  function isLuckyFxEvent(ev) {
+    if (!ev) return false;
+    if (ev.lk === 1 || ev.lk === true || ev.lucky === true || ev.type === "lucky") return true;
+    var cfg = LUCKY && LUCKY.gifts && ev.gid != null ? LUCKY.gifts[ev.gid] : null;
+    return !!(cfg && cfg.enabled === true);
+  }
   function playGiftFx(ev) {
     var id = UI.roomId;
     if (!ev || !id) return;
+    /* هدايا الحظ لا تعرض أي مؤثرات شاشة أو صور متحركة أو شرارات */
+    if (isLuckyFxEvent(ev)) return;
     if (!ev.lk) { playGiftFull(ev); return; }
     ensureGiftFxStyle();
     var layer = $("rv-gfx-layer");
@@ -4638,6 +4644,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }
   }
   function queueGiftFx(ev) {
+    if (isLuckyFxEvent(ev)) return;
     var t = Date.now();
     giftFxNext = Math.max(giftFxNext, t);
     var d = giftFxNext - t;
@@ -4656,21 +4663,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     });
     q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
   }
-  function isLuckyGiftVisual(g) {
-    if (!g) return false;
-    /* تصنيف بصري مستقل عن تحميل إعدادات LUCKY من Firebase؛ يمنع أول إرسال
-       بعد فتح الغرفة من الوقوع في مؤثر ملء الشاشة بسبب تأخر مستمع الإعدادات. */
-    var id = String(g.id || "").toLowerCase();
-    return isLuckyGift(g) || String(g.type || "").toLowerCase() === "lucky" ||
-      !!(g.luck && g.luck.enabled === true) || id.indexOf("lucky_") === 0 ||
-      String(g.category || "").toLowerCase() === "lucky";
-  }
   function broadcastGiftFx(r, g, to) {
-    var luckyVisual = isLuckyGiftVisual(g);
+    /* لا ننشر أحداث مؤثرات لهدايا الحظ؛ شريط الفوز ورسالة النتيجة مستقلان */
+    if (isLuckyGift(g) || (g && g.luck && g.luck.enabled === true)) return;
     var ev = {
       from: S.me.id, to: to, fromName: S.me.name || "", toName: resolveLiveUser(to).name || "",
-      gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: Number(g.p) || 0,
-      lk: luckyVisual ? 1 : 0, snd: g.sound || "", fs: luckyVisual ? 0 : (g.full === false ? 0 : 1), t: serverTs()
+      gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: Number(g.p) || 0, lk: 0, snd: g.sound || "", fs: g.full === false ? 0 : 1, t: serverTs()
     };
     if (!cloud.on || !cloud.db) { queueGiftFx(ev); return; }
     var ref = roomRef(r.id).child("giftFx").push();
@@ -5113,7 +5111,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         }
         if (okCount > 0) {
           sentTo.push(to);
-          broadcastGiftFx(r, g, to);
+          if (!(lucky || (g.luck && g.luck.enabled === true))) broadcastGiftFx(r, g, to);
           pushGiftBanner(g, to, r.id, useLucky ? res : null);
           roomRef(r.id).child("seatHearts/" + to).transaction(function (c) { return (Number(c) || 0) + price * okCount; });
           roomRef(r.id).child("giftTotal").transaction(function (c) { return (Number(c) || 0) + price * okCount; });
