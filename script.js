@@ -4707,7 +4707,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       '<div class="gf">' + gift + '</div>' +
       '<img class="fr" src="' + GB_FRAME + '" alt="" />' +
       '<div class="tx"><div class="l1"><span class="nm">' + esc(fn) + '</span>' + (fsid ? '<span class="id">ID:' + esc(fsid) + '</span>' : "") + '</div>' +
-      '<div class="l2"><span>أرسل إلى</span><b>' + esc(tn) + '</b></div></div>' +
+      '<div class="l2"><span>أرسل إلى</span><b>' + esc(tn) + '</b></div>' +
+      (ev.win != null ? '<div class="l3">🍀 ربح <b>' + fmtCoins(ev.win) + '</b> عملة' + (Number(ev.mult) > 0 ? ' · ' + esc(String(ev.mult)) + '×' : '') + '</div>' : '') + '</div>' +
       '';
     return el;
   }
@@ -5078,7 +5079,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         if (okCount > 0) {
           sentTo.push(to);
           broadcastGiftFx(r, g, to);
-          pushGiftBanner(g, to, r.id);
+          /* هدايا الحظ: السيرفر ينشر الشريط العام متضمناً نتيجة الربح؛ لا ننشر نسخة عميل مكررة */
+          if (!useLucky) pushGiftBanner(g, to, r.id);
           roomRef(r.id).child("seatHearts/" + to).transaction(function (c) { return (Number(c) || 0) + price * okCount; });
           roomRef(r.id).child("giftTotal").transaction(function (c) { return (Number(c) || 0) + price * okCount; });
           roomRef(r.id).child("giftSenders/" + me).transaction(function (c) { return (Number(c) || 0) + price * okCount; });
@@ -5088,6 +5090,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     } finally { giftBusy = false; }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
+    lastGiftJob = { roomId: r.id, giftId: g.id, targets: sentTo.slice(), qty: qty };
+    var repeatBtn = $("rv-repeat-lucky");
+    if (repeatBtn) repeatBtn.classList.remove("hidden");
     if (giftDiamonds > 0 && sentTo.indexOf(me) >= 0 && sentTo.length === 1) toast("💎 رجع لمحفظتك " + fmtCoins(giftDiamonds) + " ماسة");
     try { closeSheet(); renderTop(); } catch (e) { /* */ }
     pushRoomMsg(r, { uid: me, from: me, text: "أرسل " + (g.e || "🎁") + " " + (g.n || "") + (qty > 1 ? " ×" + qty : "") + " إلى " + sentTo.map(function (t) { return t === me ? "نفسه" : resolveLiveUser(t).name; }).join("، "), type: "gift" });
@@ -5506,6 +5511,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       });
     }
     on("room-gift-dock", giftSheet);
+    on("rv-repeat-lucky", async function () {
+      if (!lastGiftJob || giftBusy) return;
+      var activeRoom = getRoom(UI.roomId);
+      if (!activeRoom || String(lastGiftJob.roomId) !== String(UI.roomId)) { toast("افتح نفس الغرفة أولاً لإعادة إرسال الهدية"); return; }
+      var targets = (lastGiftJob.targets || []).filter(function (uid) { return uid === S.me.id || inRoom(activeRoom, uid); });
+      if (!targets.length) { toast("المستلم لم يعد داخل الغرفة — اختر هدية جديدة"); return; }
+      await sendGiftAction({ roomId: UI.roomId, giftId: lastGiftJob.giftId, targets: targets, qty: lastGiftJob.qty });
+    });
     on("room-games-dock", function () { toast("\ud83c\udfae \u0627\u0644\u0623\u0644\u0639\u0627\u0628 \u0642\u0631\u064a\u0628\u0627\u064b"); });
     var tbx = document.querySelector(".room-toolbar");
     on("chip-presence", presenceSheet); on("chip-guide", giftGuideSheet);

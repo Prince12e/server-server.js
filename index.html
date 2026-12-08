@@ -2387,6 +2387,18 @@ html,body{overscroll-behavior-y:auto}
 .pf2-tile.has-dot::after{content:"";position:absolute;top:7px;right:9px;width:10px;height:10px;border-radius:50%;background:#ff3b5c;box-shadow:0 0 8px #ff3b5c;animation:ckGlow 1.2s infinite}
 @media (prefers-reduced-motion:reduce){.ck-slot.st-today,.ck-claim.ready,.pf2-tile.has-dot::after{animation:none}}
 </style>
+
+<style id="rv-lucky-room-ui-v1">
+/* REAL VOICE — شريط نتيجة الحظ وزر إعادة الإرسال */
+#room-view .room-fab .rv-repeat-lucky{pointer-events:auto;display:flex;align-items:center;justify-content:center;gap:7px;min-width:104px;height:42px;padding:0 13px;border-radius:999px;border:1px solid rgba(210,185,255,.9);color:#fff;font-size:12px;font-weight:900;background:linear-gradient(145deg,rgba(185,145,255,.55),rgba(75,35,160,.88) 55%,rgba(35,15,88,.96));box-shadow:0 0 14px rgba(158,105,255,.65),inset 0 1px 2px rgba(255,255,255,.55),inset 0 -5px 10px rgba(20,5,55,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);text-shadow:0 1px 3px #21094d;cursor:pointer;align-self:center;white-space:nowrap}
+#room-view .room-fab .rv-repeat-lucky.hidden{display:none!important}
+#room-view .room-fab .rv-repeat-ico{width:23px;height:23px;border-radius:50%;display:grid;place-items:center;font-size:19px;background:linear-gradient(145deg,#e9d9ff,#9c70ef);color:#321064;box-shadow:0 1px 5px #16052f}
+#rv-gb-layer .rv-gb .tx{height:52%;top:24%;gap:.6cqw}
+#rv-gb-layer .rv-gb .l3{max-width:100%;font-size:3.2cqw;font-weight:900;color:#9cffb0;text-shadow:0 1px 4px #16052f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rv-gb-layer .rv-gb .l3 b{color:#ffe27a}
+@media(max-width:380px){#room-view .room-fab .rv-repeat-lucky{min-width:90px;height:38px;padding:0 9px;font-size:11px}}
+</style>
+
 </head>
 <body>
   <div id="splash-screen">
@@ -2778,7 +2790,8 @@ html,body{overscroll-behavior-y:auto}
     </div>
     <div class="room-fab">
       <button class="dock-ic rv-game" id="room-games-dock" type="button" title="ألعاب">🎮</button>
-      <button class="dock-ic rv-gift" id="room-gift-dock" type="button" title="هدية">🎁</button>
+      <button class="dock-ic rv-gift" id="room-gift-dock" type="button" title="إرسال هدية">🎁</button>
+      <button class="rv-repeat-lucky hidden" id="rv-repeat-lucky" type="button" title="إرسال نفس الهدية مرة أخرى"><span class="rv-repeat-ico">↻</span><span>إرسال تاني</span></button>
     </div>
     <div class="room-bar">
       <button class="dock-ic" id="room-grid-btn" type="button" title="القائمة">⊞</button>
