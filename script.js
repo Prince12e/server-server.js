@@ -4031,7 +4031,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (UI.roomId || UI.floatingRoomId) await leaveRoom(true);
     var me = S.me.id;
     if ((r.bans || []).indexOf(me) >= 0) { toast("\u0623\u0646\u062a \u0645\u062d\u0638\u0648\u0631 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u063a\u0631\u0641\u0629"); return; }
-    if (isBlockedEitherWay(r.owner)) { toast("\u0644\u0627 \u064a\u0645\u0643\u0646 \u062f\u062e\u0648\u0644 \u0647\u0630\u0647 \u0627\u0644\u063a\u0631\u0641\u0629"); return; }
+    if (isBlockedEitherWay(r.owner)) { toast(hasBlockedUser(r.owner) ? "أنت حاظر صاحب الغرفة، الغي الحظر الأول" : "صاحب الغرفة مسجل عنده حظر ليك"); return; }
     if (r.passcode && !isRoomModOrOwner(r, me)) {
       var p = global.prompt("\u0643\u0644\u0645\u0629 \u0633\u0631 \u0627\u0644\u063a\u0631\u0641\u0629");
       if (p !== r.passcode) { toast("\u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631 \u063a\u064a\u0631 \u0635\u062d\u064a\u062d\u0629"); return; }
@@ -4659,9 +4659,72 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     onDb("giftFx", q, "child_added", function (snap) {
       if (!ready) return;
       var ev = snap.val();
-      if (ev) queueGiftFx(ev);
+      if (ev) { if (ev.lc) showLuckyFx(ev); else queueGiftFx(ev); }
     });
     q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
+  }
+  /* ===== مؤثر هدية الحظ لكل اللي في الغرفة: هدايا طايرة + شريط كومبو ===== */
+  var lfxCombo = {}, lfxTimer = 0, lfxBusyUntil = 0;
+  function broadcastLuckyFx(r, g, to, res, qty, price) {
+    var k = g.id + ">" + to, now = Date.now(), c = lfxCombo[k];
+    c = lfxCombo[k] = { n: (c && now - c.t < 8000 ? c.n : 0) + qty, t: now };
+    var cost = price * qty, pay = Number(res && res.payout) || 0;
+    var ev = { lc: 1, from: S.me.id, to: to, fromName: S.me.name || "", toName: resolveLiveUser(to).name || "",
+      gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: price, lk: 0, fs: 0, snd: "",
+      c: c.n, win: pay > cost ? pay : 0, t: serverTs() };
+    if (!cloud.on || !cloud.db) { showLuckyFx(ev); return; }
+    var ref = roomRef(r.id).child("giftFx").push();
+    ref.set(ev).then(function () { setTimeout(function () { ref.remove().catch(function () { /* */ }); }, 20000); })
+      .catch(function () { showLuckyFx(ev); });
+  }
+  function ensureLuckyFxStyle() {
+    if ($("rv-lfx-style")) return;
+    var st = document.createElement("style"); st.id = "rv-lfx-style";
+    st.textContent = "#rv-lfx-bar{position:fixed;right:6px;top:56%;z-index:9991;pointer-events:none;direction:rtl;display:flex;align-items:center;gap:8px;max-width:92vw;padding:5px 5px 5px 18px;border-radius:40px;border:1.5px solid #ffd45a;background:linear-gradient(270deg,#7a1fe0,#3a0b86 60%,rgba(58,11,134,.35));box-shadow:0 0 16px rgba(170,80,255,.7);color:#fff;font-weight:900;font-size:12px}" +
+      "#rv-lfx-bar .av{width:42px;height:42px;border-radius:50%;border:2px solid #ffd45a;background:#2a0766 center/cover;flex:none}" +
+      "#rv-lfx-bar .nm{max-width:30vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#rv-lfx-bar .g{width:36px;height:36px;object-fit:contain;font-size:28px;line-height:36px}" +
+      "#rv-lfx-bar .w{color:#ffe14d;font-size:17px}#rv-lfx-bar .x{color:#ffd45a;font-size:28px;font-style:italic;text-shadow:0 2px 0 #7a4300;direction:ltr}" +
+      ".rv-lfx-i{position:fixed;left:0;top:0;z-index:9990;pointer-events:none;object-fit:contain;text-align:center;filter:drop-shadow(0 0 8px rgba(255,200,80,.8))}";
+    document.head.appendChild(st);
+  }
+  function lfxIcon(ev) {
+    var isImg = /^(https?:|data:image\/|\.\/)/.test(String(ev.img || ""));
+    var n = document.createElement(isImg ? "img" : "span");
+    if (isImg) { n.src = ev.img; n.alt = ""; } else n.textContent = ev.e || "🎁";
+    return n;
+  }
+  function showLuckyFx(ev) {
+    if (!UI.roomId || document.hidden) return;
+    ensureLuckyFxStyle();
+    var bar = $("rv-lfx-bar");
+    if (!bar) { bar = document.createElement("div"); bar.id = "rv-lfx-bar"; document.body.appendChild(bar); }
+    bar.innerHTML = '<div class="av"></div><div><div class="nm">' + esc(ev.fromName || "مستخدم") + '</div><div class="nm">إلى ' + esc(ev.toName || "") + '</div></div>' +
+      (Number(ev.win) > 0 ? '<div class="w">+' + fmtCoins(Number(ev.win)) + '</div>' : '') + '<div class="x">×' + (Number(ev.c) || 1) + '</div>';
+    var gi = lfxIcon(ev); gi.className = "g"; bar.insertBefore(gi, bar.children[2]);
+    var photo = String(resolveLiveUser(ev.from).photo || "");
+    if (/^(https?:|data:image\/)/.test(photo)) bar.firstChild.style.backgroundImage = 'url("' + photo.replace(/["\\\n]/g, "") + '")';
+    clearTimeout(lfxTimer);
+    lfxTimer = setTimeout(function () { if (bar.parentNode) bar.parentNode.removeChild(bar); }, 3500);
+    if (Date.now() < lfxBusyUntil || !bar.animate) return;
+    lfxBusyUntil = Date.now() + 2600;
+    var W = global.innerWidth, H = global.innerHeight, s = Math.round(W * 0.17);
+    /* 15 هدية تتجمع على شكل هرم مقلوب وبعدين تطلع لفوق */
+    [5, 4, 3, 2, 1].forEach(function (count, row) {
+      for (var i = 0; i < count; i++) (function (i) {
+        var el = lfxIcon(ev); el.className = "rv-lfx-i";
+        el.style.width = el.style.height = s + "px"; el.style.fontSize = Math.round(s * 0.8) + "px";
+        document.body.appendChild(el);
+        var x = W / 2 - s / 2 + (i - (count - 1) / 2) * s * 0.85, y = H * 0.3 + row * s * 0.7;
+        var at = "translate(" + x + "px," + y + "px)";
+        var a = el.animate([
+          { transform: "translate(" + (W / 2 - s / 2) + "px," + H + "px) scale(.3)", opacity: 0 },
+          { transform: at + " scale(1)", opacity: 1, offset: 0.3 },
+          { transform: at + " scale(1.08)", opacity: 1, offset: 0.75 },
+          { transform: "translate(" + x + "px," + (y - H * 0.2) + "px) scale(.5)", opacity: 0 }
+        ], { duration: 2200, delay: (row * 5 + i) * 18, easing: "ease-in-out", fill: "both" });
+        a.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
+      })(i);
+    });
   }
   function broadcastGiftFx(r, g, to) {
     /* لا ننشر أحداث مؤثرات لهدايا الحظ؛ شريط الفوز ورسالة النتيجة مستقلان */
@@ -5069,6 +5132,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           if (res.payout > 0 && !(res.refunded > 0) && Number(res.payout) <= price * qty) lm = "🍀 رجعلك " + fmtCoins(res.payout) + " 🪙 من " + fmtCoins(price * qty);
           pushRoomMsg(r, { uid: me, from: me, text: lm, type: "gift" }); toast(lm);
           if (Number(res.payout) > price * qty) showLuckyPopup(res);
+          broadcastLuckyFx(r, g, to, res, qty, price);
         } else {
           for (var q = 0; q < qty; q++) {
             res = await sendOneNormal(r, g, to);
