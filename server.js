@@ -304,7 +304,6 @@ app.post("/luckySend", auth, async (req, res) => {
   const txId = String(b.txId || ""), roomId = String(b.roomId || ""), to = String(b.toUid || ""), giftId = String(b.giftId || "");
   const qty = clamp(Math.floor(Number(b.qty) || 1), 1, 99);
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(txId) || !roomId || !to || !giftId) return res.status(400).json({ ok: false, error: "بيانات الهدية ناقصة" });
-  if (to === from) return res.status(400).json({ ok: false, code: "RECIPIENT", error: "لا يمكن إرسال هدية حظ لنفسك" });
 
   const txRef = db.ref("luckyTx/" + from + "/" + txId);
   let claimed = false, spent = null, credited = false, statsApplied = null;
