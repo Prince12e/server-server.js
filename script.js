@@ -4737,7 +4737,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!UI.roomId || document.hidden || !ev) return;
     ensureLuckyFxStyle();
     var W = global.innerWidth, H = global.innerHeight;
-    var n = ev.all ? 1 : Math.max(1, Math.min(4, Number(ev.q) || 1));
+    var n = 1; /* هدية واحدة طايرة لكل مستلم في كل إرسال */
     if (lfxLive + n > LFX_MAX) n = LFX_MAX - lfxLive;
     if (n <= 0) return;
     var dst = lfxSeatPt(ev.to) || { x: W / 2, y: H * 0.3, w: 60 };
@@ -4794,8 +4794,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (xe.animate) xe.animate([{ transform: "scale(1.5)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" });
     clearTimeout(R.tm); R.tm = setTimeout(function () { lfxRowDrop(key); }, 3200);
   }
+  var lfxSeen = {};
   function showLuckyFx(ev) {
     if (!UI.roomId || document.hidden || !ev) return;
+    var dk = (ev.from || "") + ">" + (ev.to || "") + ">" + (ev.gid || "") + ">" + (ev.c || 0) + ">" + (ev.t || "");
+    if (typeof ev.t === "number" || ev.t) { if (lfxSeen[dk]) return; lfxSeen[dk] = 1; var ks = Object.keys(lfxSeen); if (ks.length > 60) delete lfxSeen[ks[0]]; }
     startLuckyMode();
     ensureLuckyFxStyle();
     if (String(ev.from) !== String(S.me && S.me.id)) luckyFly(ev); /* أنا طيّرتها فوراً وقت الضغط */
@@ -4864,20 +4867,15 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function showLuckyPopup(res) {
     if (!res || !(Number(res.payout) > 0) || res.refunded > 0) return;
     if (bigFxBusy()) { setTimeout(function () { showLuckyPopup(res); }, 600); return; }
-    ensureLuckyFxStyle();
-    var old = $("rv-lm"); if (old && old.parentNode) old.parentNode.removeChild(old);
+    ensureGiftBannerStyle();
+    var old = $("rv-lp"); if (old) old.parentNode.removeChild(old);
     clearTimeout(lpTimer);
-    var el = document.createElement("div"); el.id = "rv-lm";
-    el.innerHTML = '<div class="m"><span class="c">🪙</span><span class="n">' + (Number(res.wins) > 0 ? Number(res.wins) : 1) + '</span><span class="t">مرة</span></div>' +
-      '<div class="rb">مكافأة الحظ</div><div class="a">+' + fmtCoins(Number(res.payout)) + ' 🪙</div>';
+    var el = document.createElement("div"); el.id = "rv-lp";
+    el.innerHTML = '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
+      (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') + '</div>';
     document.body.appendChild(el);
-    if (el.animate) el.animate([{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "scale(1.06)", offset: 0.6 }, { opacity: 1, transform: "scale(1)" }], { duration: 320, easing: "ease-out" });
-    lpTimer = setTimeout(function () {
-      if (!el.parentNode) return;
-      if (!el.animate) { el.parentNode.removeChild(el); return; }
-      var a2 = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: "forwards" });
-      a2.onfinish = function () { if (el.parentNode) el.parentNode.removeChild(el); };
-    }, 2200);
+    if (el.animate) el.animate([{ opacity: 0, transform: "translate(-50%,-50%) scale(.6)" }, { opacity: 1, transform: "translate(-50%,-50%) scale(1)" }], { duration: 350, easing: "cubic-bezier(.2,1.4,.4,1)" });
+    lpTimer = setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 2500);
   }
   function queueGiftBanner(ev) {
     if (!ev || !(Number(ev.win) > 0)) return; /* الشريط للفوز بهدايا الحظ فقط */
