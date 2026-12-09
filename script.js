@@ -4684,7 +4684,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       gfxSeen[snap.key] = 1; if (++gfxSeenN > 400) { gfxSeen = {}; gfxSeenN = 0; }
       if (!ready) return;
       var ev = snap.val();
-      if (ev) { if (ev.lc) showLuckyFx(ev); else queueGiftFx(ev); }
+      if (ev) {
+        if (ev.emo) { if (S && S.me && String(ev.uid) !== String(S.me.id)) showEmotion(ev); }
+        else if (ev.lc) showLuckyFx(ev); else queueGiftFx(ev);
+      }
     });
     q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
   }
@@ -5821,6 +5824,88 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     paint();
   }
 
+
+  /* ===== الموشن: إيموجي متحرك بيظهر فوق مقعد اللي ضغط عليه (الكتالوج من لوحة التحكم ← 🎭 الموشن) =====
+     الكتالوج:  app_settings/emotions/{id} = { id, name, imageUrl, sec, active, order }
+     البث للغرفة: بنستخدم rooms/{id}/giftFx بعلامة emo:1 + lk:1 (النسخ القديمة بتتجاهلها ومفيش تغيير في قواعد Firebase). */
+  var emoLast = 0, emoLive = {};
+  function emoCatalog() {
+    var o = (S && S.appSettings && S.appSettings.emotions) || {}, a = [];
+    Object.keys(o).forEach(function (k) {
+      var v = o[k];
+      if (!v || typeof v !== "object" || v.active === false) return;
+      if (!/^https:\/\//.test(String(v.imageUrl || ""))) return;
+      a.push({ id: v.id || k, name: v.name || "", imageUrl: v.imageUrl, sec: v.sec, order: v.order, createdAt: v.createdAt });
+    });
+    a.sort(function (x, y) { return (Number(x.order) || 0) - (Number(y.order) || 0) || (Number(x.createdAt) || 0) - (Number(y.createdAt) || 0); });
+    return a;
+  }
+  function ensureEmoStyle() {
+    if ($("rv-emo-style")) return;
+    var st = document.createElement("style"); st.id = "rv-emo-style";
+    st.textContent =
+      ".rv-emo{position:fixed;z-index:9992;pointer-events:none!important;object-fit:contain;will-change:transform,opacity;filter:drop-shadow(0 3px 6px rgba(0,0,0,.45))}" +
+      ".emo-wrap{padding:6px 14px 18px;direction:rtl;color:#fff}" +
+      ".emo-h{font-weight:900;font-size:16px;text-align:center;padding:4px 0 12px;color:#ffe9a0}" +
+      ".emo-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px 6px;max-height:44vh;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:2px}" +
+      ".emo-it{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:4px 0;color:#d9d2ff;font:inherit;font-size:10px;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}" +
+      ".emo-it img{width:min(15vw,62px);height:min(15vw,62px);object-fit:contain;transition:transform .12s}" +
+      ".emo-it:active img{transform:scale(.88)}" +
+      ".emo-it span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".emo-empty{text-align:center;padding:34px 10px 26px;color:#b9a9ee;font-weight:800;line-height:1.9}" +
+      ".emo-empty b{display:block;font-size:44px;margin-bottom:6px;opacity:.85}";
+    document.head.appendChild(st);
+  }
+  function emoSheet() {
+    if (!S || !S.me) { toast("انتظر تحميل الحساب"); return; }
+    if (!getRoom(UI.roomId)) { toast("ادخل غرفة أولاً"); return; }
+    ensureEmoStyle();
+    var list = emoCatalog();
+    var body = list.length
+      ? '<div class="emo-grid">' + list.map(function (e, i) {
+          return '<button type="button" class="emo-it" data-emo="' + i + '"><img src="' + esc(e.imageUrl) + '" alt="" decoding="async" draggable="false"><span>' + esc(e.name) + '</span></button>';
+        }).join("") + '</div>'
+      : '<div class="emo-empty"><b>🎭</b>لسه مفيش موشن<br>هيتضاف قريباً</div>';
+    openSheet('<div class="emo-wrap"><div class="emo-h">🎭 الموشن</div>' + body + '</div>');
+    var sh = $("sheet"); if (sh) sh.classList.add("gift-sheet");
+    var g = sh && sh.querySelector(".emo-grid");
+    if (g) g.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-emo]"); if (!b) return;
+      var it = list[Number(b.getAttribute("data-emo"))]; if (it) sendEmotion(it);
+    });
+  }
+  function sendEmotion(it) {
+    var r = getRoom(UI.roomId); if (!r || !S || !S.me) return;
+    if (seatIndexOf(r, S.me.id) < 0) { toast("اطلع على المايك الأول عشان تستخدم الموشن 🎙️"); return; }
+    var now = Date.now(); if (now - emoLast < 1200) return; emoLast = now;
+    var sec = Math.max(2, Math.min(8, Number(it.sec) || 4));
+    var ev = { emo: 1, lk: 1, uid: S.me.id, id: it.id || "", img: it.imageUrl, sec: sec, t: serverTs() };
+    closeSheet();
+    showEmotion(ev);
+    if (!cloud.on || !cloud.db) return;
+    var ref = roomRef(r.id).child("giftFx").push();
+    ref.set(ev).then(function () { setTimeout(function () { ref.remove().catch(function () { /* */ }); }, 8000); }).catch(function () { /* */ });
+  }
+  function showEmotion(ev) {
+    if (!ev || !UI.roomId || document.hidden || !/^https:\/\//.test(String(ev.img || ""))) return;
+    var pt = lfxSeatPt(ev.uid); if (!pt) return;
+    ensureEmoStyle();
+    var key = String(ev.uid), old = emoLive[key];
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var size = Math.round(Math.max(44, pt.w * 1.05)), sec = Math.max(2, Math.min(8, Number(ev.sec) || 4));
+    var el = document.createElement("img"); el.className = "rv-emo"; el.alt = ""; el.decoding = "async"; el.src = ev.img;
+    el.style.cssText = "left:" + Math.round(pt.x - size / 2) + "px;top:" + Math.round(pt.y - size / 2) + "px;width:" + size + "px;height:" + size + "px";
+    document.body.appendChild(el); emoLive[key] = el;
+    if (el.animate) el.animate([
+      { transform: "scale(.2)", opacity: 0 },
+      { transform: "scale(1.14)", opacity: 1, offset: 0.14 },
+      { transform: "scale(1)", opacity: 1, offset: 0.22 },
+      { transform: "scale(1)", opacity: 1, offset: 0.88 },
+      { transform: "scale(.85)", opacity: 0 }
+    ], { duration: sec * 1000, easing: "ease-out", fill: "both" });
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); if (emoLive[key] === el) delete emoLive[key]; }, sec * 1000 + 80);
+  }
+
   function wireRoomExtras() {
     on("room-seats", function (e) { var s = e.target.closest(".seat"); if (s) seatTapped(Number(s.getAttribute("data-seat"))); });
     (function () {
@@ -5848,6 +5933,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       });
     }
     on("room-gift-dock", giftSheet);
+    on("room-emo-btn", emoSheet);
     on("room-games-dock", function () { if (global.RVGames && global.RVGames.open) global.RVGames.open(); else toast("\ud83c\udfae \u0627\u0644\u0623\u0644\u0639\u0627\u0628 \u0642\u0631\u064a\u0628\u0627\u064b"); });
     var tbx = document.querySelector(".room-toolbar");
     on("chip-presence", presenceSheet); on("chip-guide", giftGuideSheet);

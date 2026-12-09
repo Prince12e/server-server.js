@@ -379,6 +379,21 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
       </div>
     </section>
 
+    <section data-sec="emotions" class="hidden">
+      <div class="card"><h2>🎭 الموشن (إيموجي المايك)</h2>
+        <p class="mut">الموشن اللي بتضيفه هنا بيظهر للمستخدمين في زرار 😀 في الشريط السفلي للغرفة، ولما حد على المايك يضغط عليه بيظهر فوق مقعده لكل اللي في الغرفة. ارفع صور GIF أو WEBP أو PNG (تقدر تختار أكتر من ملف مرة واحدة) أو حط رابط.</p>
+        <div class="row"><label class="grow">Cloudinary Cloud name<input id="em-cloud" autocomplete="off" style="direction:ltr" /></label>
+          <label class="grow">Upload preset (Unsigned)<input id="em-preset" placeholder="مثال: realvoice_unsigned" autocomplete="off" style="direction:ltr" /></label></div>
+        <div class="row"><input id="em-file" type="file" multiple accept="image/gif,image/png,image/webp,image/jpeg" class="grow" /><button class="btn ok sm" id="em-up" type="button">⬆️ رفع وإضافة</button></div>
+        <label>أو رابط صورة / GIF (https)<input id="em-img" type="url" placeholder="https://res.cloudinary.com/.../emoji.gif" style="direction:ltr" /></label>
+        <div class="row"><label class="grow">اسم الموشن (اختياري)<input id="em-name" placeholder="مثال: ضحك" /></label>
+          <label style="width:150px">مدة الظهور (ثانية)<input id="em-sec" type="number" min="2" max="8" value="4" /></label></div>
+        <button class="btn ghost" id="em-add" type="button">➕ إضافة بالرابط</button>
+        <div id="em-status" class="mut" style="margin-top:8px"></div>
+      </div>
+      <div class="card"><h3>📚 مكتبة الموشن</h3><div class="scroll"><table><thead><tr><th>الصورة</th><th>الاسم</th><th>المدة</th><th>الحالة</th><th></th></tr></thead><tbody id="em-body"></tbody></table></div></div>
+    </section>
+
     <section data-sec="store" class="hidden">
       <div class="card"><h2 style="margin:0">🛍️ إدارة المتجر</h2>
         <p class="mut" style="margin:6px 0 0">كل قسم له لوحة تحكم مستقلة — اللي بتضيفه هنا بيظهر للمستخدمين في «البروفايل ← المتجر»، وبعد الشراء بيروح على «🎒 حقيبتي» والمستخدم هو اللي يفعّله أو يوقّفه.</p>
@@ -536,7 +551,7 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
 function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
@@ -587,7 +602,7 @@ function start(){
   on("profileFrames/catalog",v=>{FR=v||{};frameUsers();frameRows();storeRows()});
   on("appConfig/theme",v=>{TH=v||{};themeFill()});
   on("banners",v=>{B=Array.isArray(v)?v.filter(Boolean):Object.values(v||{});banners()});
-  on("app_settings",v=>{SET=v||{};lkPanelFill();fillSettings();fillTopupSettings();entUi();ckFill()});
+  on("app_settings",v=>{SET=v||{};lkPanelFill();fillSettings();fillTopupSettings();entUi();ckFill();if(typeof emoRows==="function")emoRows()});
   on("topups",v=>{TP=v||{};topupRows()});
   on("reports",v=>{RP=v||{};reports();stats()});
   lkListen();
@@ -912,6 +927,41 @@ $("en-add").onclick=()=>run(async()=>{
   await audit({action:"addEntrance",note:f.name});
   ["en-name","en-img","en-snd"].forEach(i=>$(i).value="");$("en-snd-pick").value="";dspWrite("en",{});$("en-status").textContent="✅ تم الحفظ في المكتبة";toast("تمت إضافة الدخولية");
 });
+/* ===== 🎭 الموشن ===== */
+function emoList(){const o=(SET&&SET.emotions)||{};return Object.keys(o).map(k=>Object.assign({},o[k],{id:k})).filter(x=>x&&x.imageUrl).sort((a,b)=>(Number(a.order)||0)-(Number(b.order)||0)||(Number(a.createdAt)||0)-(Number(b.createdAt)||0))}
+function emoRows(){const b=$("em-body");if(!b)return;const L=emoList();
+  b.innerHTML=L.length?L.map((x,i)=>`<tr><td><img src="${esc(x.imageUrl)}" alt="" style="width:46px;height:46px;object-fit:contain;background:#0003;border-radius:10px"></td>
+  <td>${esc(x.name||"—")}</td><td>${esc(x.sec||4)} ث</td>
+  <td>${x.active===false?"⛔ مخفي":"✅ ظاهر"}</td>
+  <td style="white-space:nowrap"><button class="btn ghost sm" data-em-up="${esc(x.id)}" ${i?"":"disabled"}>▲</button> <button class="btn ghost sm" data-em-dn="${esc(x.id)}" ${i<L.length-1?"":"disabled"}>▼</button>
+  <button class="btn ghost sm" data-em-nm="${esc(x.id)}">✏️</button> <button class="btn ghost sm" data-em-tg="${esc(x.id)}">${x.active===false?"إظهار":"إخفاء"}</button> <button class="btn bad sm" data-em-del="${esc(x.id)}">🗑️</button></td></tr>`).join(""):`<tr><td colspan="5" class="mut">مفيش موشن لسه — ارفع أول واحد من فوق.</td></tr>`}
+(function(){
+  try{const c=JSON.parse(localStorage.getItem("rvCld")||"null");if(c){$("em-cloud").value=c.cloud||"";$("em-preset").value=c.preset||""}}catch(e){}
+  if(!$("em-cloud").value)$("em-cloud").value=($("en-cloud")&&$("en-cloud").value)||"lplvzed5";
+  if(!$("em-preset").value&&$("en-preset")&&$("en-preset").value)$("em-preset").value=$("en-preset").value;
+  const secVal=()=>{let n=Math.round(Number($("em-sec").value));if(!(n>=2))n=4;return Math.min(8,n)};
+  const nextOrder=()=>emoList().reduce((m,x)=>Math.max(m,Number(x.order)||0),0)+1;
+  async function addOne(imageUrl,name,order){const id=db.ref("app_settings/emotions").push().key;
+    await db.ref("app_settings/emotions/"+id).set({id,name:name||"",imageUrl,sec:secVal(),active:true,order,createdAt:Date.now()});return id}
+  $("em-up").onclick=async()=>{const files=[...($("em-file").files||[])];if(!files.length)return toast("اختر صورة أو أكتر الأول");
+    const b=$("em-up");b.disabled=true;let ok=0,ord=nextOrder();const one=files.length===1;
+    for(let i=0;i<files.length;i++){$("em-status").textContent=`جاري رفع ${i+1} / ${files.length}...`;
+      try{const u=await cldUpload(files[i],$("em-cloud"),$("em-preset"));const nm=one&&$("em-name").value.trim()||files[i].name.replace(/\.[^.]+$/,"");
+        await addOne(u,nm,ord++);ok++}
+      catch(e){$("em-status").textContent="❌ "+(e.message||"فشل الرفع");toast(e.message||"فشل الرفع");break}}
+    b.disabled=false;if(ok){$("em-status").textContent=`✅ اتضاف ${ok} موشن`;$("em-file").value="";$("em-name").value="";try{await audit({action:"addEmotion",note:ok+" موشن"})}catch(e){}}};
+  $("em-add").onclick=()=>run(async()=>{const u=$("em-img").value.trim();if(!EN_IMG_RE.test(u))return toast("رابط الصورة لازم https وينتهي بـ GIF أو PNG أو WEBP");
+    await addOne(u,$("em-name").value.trim(),nextOrder());$("em-img").value="";$("em-name").value="";$("em-status").textContent="✅ تمت الإضافة";toast("تمت إضافة الموشن");try{await audit({action:"addEmotion",note:u})}catch(e){}});
+  $("em-body").onclick=e=>{const g=a=>{const t=e.target.closest("["+a+"]");return t&&t.getAttribute(a)};
+    const up=g("data-em-up"),dn=g("data-em-dn"),nm=g("data-em-nm"),tg=g("data-em-tg"),del=g("data-em-del");
+    const L=emoList();
+    if(up||dn){const id=up||dn,i=L.findIndex(x=>x.id===id),j=up?i-1:i+1;if(i<0||j<0||j>=L.length)return;
+      const u={};L.forEach((x,k)=>u[x.id]=k+1);const t=u[L[i].id];u[L[i].id]=u[L[j].id];u[L[j].id]=t;
+      return run(async()=>{const m={};Object.keys(u).forEach(k=>m["app_settings/emotions/"+k+"/order"]=u[k]);await db.ref().update(m)})}
+    if(nm){const x=(SET.emotions||{})[nm]||{};const v=prompt("اسم الموشن:",x.name||"");if(v===null)return;return run(async()=>{await db.ref("app_settings/emotions/"+nm+"/name").set(v.trim());toast("تم التحديث")})}
+    if(tg){const x=(SET.emotions||{})[tg]||{};return run(async()=>{await db.ref("app_settings/emotions/"+tg+"/active").set(x.active===false);toast("تم التحديث")})}
+    if(del){if(!confirm("حذف الموشن نهائياً؟"))return;return run(async()=>{await db.ref("app_settings/emotions/"+del).remove();try{await audit({action:"deleteEmotion",note:del})}catch(e){}toast("تم الحذف")})}};
+})();
 $("en-default-save").onclick=()=>run(async()=>{
   const v=$("en-default").value;
   await db.ref("app_settings").update({defaultEntrance:v});

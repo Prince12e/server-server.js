@@ -303,7 +303,96 @@
     #gdl-game .gdl-hl img{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #e2a83a}
     #gdl-game .gdl-hl small{display:block;color:#8a5a2a;font-weight:700}
     #gdl-game .gdl-hl .w{color:#c0261e;font-weight:1000}#gdl-game .gdl-hl .n{color:#7a6a5a}
+
+    /* ===== تحسينات الشكل ===== */
+    #gdl-game .gdl-sheet{background:linear-gradient(180deg,#0b3f73 0,#6a0f22 38%,#4a0a16 100%);border:1px solid rgba(255,214,120,.35);border-bottom:0;box-shadow:0 -10px 40px rgba(0,0,0,.65),0 0 0 1px rgba(0,0,0,.4)}
+    #gdl-game .gdl-top{background:linear-gradient(180deg,#1596d0,#0d78b4);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 3px 10px rgba(0,30,70,.35);position:relative;z-index:4}
+    #gdl-game .gdl-rb{background:linear-gradient(180deg,rgba(255,255,255,.25),rgba(0,40,90,.55));box-shadow:0 2px 6px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.4)}
+    #gdl-game .gdl-round{text-shadow:0 2px 6px rgba(0,30,70,.6)}
+    #gdl-game .gdl-stage{background:radial-gradient(ellipse at 85% 4%,rgba(255,255,255,.5),transparent 36%),radial-gradient(ellipse at 10% 22%,rgba(255,255,255,.22),transparent 34%),linear-gradient(180deg,#25b6e6 0,#118cc6 38%,#0a67a5 72%,#073f78 100%)}
+    #gdl-game .gdl-sea{position:absolute;inset:0;overflow:hidden;pointer-events:none!important;z-index:0}
+    #gdl-game .gdl-sea.front{z-index:2}
+    #gdl-game .gdl-sea *{pointer-events:none!important}
+    #gdl-game .gdl-rays{position:absolute;inset:-10% -20% 0;background:repeating-linear-gradient(105deg,rgba(255,255,255,.0) 0 26px,rgba(255,255,255,.10) 26px 44px,rgba(255,255,255,0) 44px 80px);transform-origin:50% 0;animation:gdlRays 9s ease-in-out infinite alternate;-webkit-mask-image:linear-gradient(180deg,#000,transparent 85%);mask-image:linear-gradient(180deg,#000,transparent 85%)}
+    @keyframes gdlRays{from{transform:rotate(-5deg);opacity:.55}to{transform:rotate(5deg);opacity:1}}
+    #gdl-game .gdl-sand{position:absolute;left:0;right:0;bottom:0;height:9%;background:linear-gradient(180deg,rgba(255,214,140,0),rgba(255,214,140,.22));}
+    #gdl-game .gdl-fish{position:absolute;left:-25%;will-change:left}
+    #gdl-game .gdl-fish.r{animation:gdlSwimR var(--t,16s) linear var(--d,0s) infinite}
+    #gdl-game .gdl-fish.l{animation:gdlSwimL var(--t,16s) linear var(--d,0s) infinite}
+    @keyframes gdlSwimR{from{left:-25%}to{left:118%}}
+    @keyframes gdlSwimL{from{left:118%}to{left:-25%}}
+    #gdl-game .gdl-fish .bob{animation:gdlBob 2.6s ease-in-out infinite;animation-delay:var(--d,0s)}
+    @keyframes gdlBob{0%,100%{transform:translateY(-5px) rotate(-3deg)}50%{transform:translateY(5px) rotate(3deg)}}
+    #gdl-game .gdl-fish.l svg{transform:scaleX(-1)}
+    #gdl-game .gdl-fish svg{display:block;width:100%;height:auto;overflow:visible;filter:drop-shadow(0 3px 3px rgba(0,30,70,.35))}
+    #gdl-game .gdl-fish .tl{transform-box:fill-box;transform-origin:100% 50%;animation:gdlTail .45s ease-in-out infinite alternate}
+    @keyframes gdlTail{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
+    #gdl-game .gdl-bub{position:absolute;bottom:-6%;border-radius:50%;background:radial-gradient(circle at 30% 30%,rgba(255,255,255,.9),rgba(255,255,255,.15) 60%,rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.45);animation:gdlBub var(--t,7s) ease-in infinite;animation-delay:var(--d,0s);opacity:0}
+    @keyframes gdlBub{0%{transform:translate(0,0) scale(.6);opacity:0}15%{opacity:.9}50%{transform:translate(8px,-170px) scale(1)}100%{transform:translate(-6px,-340px) scale(1.1);opacity:0}}
+    #gdl-game .gdl-ring{z-index:1;border-color:rgba(255,222,130,.7);box-shadow:inset 0 0 34px rgba(255,255,255,.28),0 0 22px rgba(255,214,120,.35)}
+    #gdl-game .gdl-hub{z-index:1}
+    #gdl-game .gdl-hub:before{content:"";position:absolute;inset:-9%;border-radius:50%;background:conic-gradient(from 0deg,rgba(255,215,106,0),rgba(255,215,106,.85),rgba(255,215,106,0) 40%,rgba(160,90,255,.8) 60%,rgba(160,90,255,0));animation:gdlSpin 6s linear infinite;pointer-events:none;-webkit-mask:radial-gradient(circle,transparent 62%,#000 64%);mask:radial-gradient(circle,transparent 62%,#000 64%)}
+    #gdl-game .gdl-hubimg{box-shadow:0 0 0 calc(var(--w)*.01) #7a3bd0,0 0 22px rgba(255,215,106,.55),0 8px 18px rgba(0,0,0,.5)}
+    #gdl-game .gdl-food{z-index:1;background:linear-gradient(165deg,#fffbe8,#f8cf68 55%,#c9801f);box-shadow:0 4px 0 #8c4d10,0 10px 18px rgba(0,25,60,.4),inset 0 2px 0 rgba(255,255,255,.7)}
+    #gdl-game .gdl-food:after{content:"";position:absolute;inset:0;border-radius:18px;pointer-events:none;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.55) 50%,transparent 65%);background-size:250% 100%;background-position:160% 0;animation:gdlShine 4.5s ease-in-out infinite}
+    @keyframes gdlShine{0%,55%{background-position:160% 0}100%{background-position:-60% 0}}
+    #gdl-game .gdl-food:nth-of-type(2n):after{animation-delay:1.2s}
+    #gdl-game .gdl-food:nth-of-type(3n):after{animation-delay:2.4s}
+    #gdl-game .gdl-food .fi{filter:drop-shadow(0 3px 4px rgba(60,20,0,.35))}
+    #gdl-game .gdl-food.act,#gdl-game .gdl-food.win{z-index:4}
+    #gdl-game .gdl-bottom{background:linear-gradient(180deg,#d8453b,#8a1424 38%,#4d0a17);box-shadow:inset 0 2px 0 rgba(255,255,255,.2)}
+    #gdl-game .gdl-chip{box-shadow:0 4px 0 #8a1f3a,0 8px 12px rgba(0,0,0,.3),inset 0 2px 0 rgba(255,255,255,.55)}
+    #gdl-game .gdl-chip.sel{animation:gdlChip 1.4s ease-in-out infinite alternate}
+    @keyframes gdlChip{from{box-shadow:0 4px 0 #8c5a10,0 0 10px #ffd23a}to{box-shadow:0 4px 0 #8c5a10,0 0 22px #ffd23a}}
+    #gdl-game .gdl-bal,#gdl-game .gdl-card,#gdl-game .gdl-hb{box-shadow:0 3px 0 #a8742a,inset 0 1px 0 rgba(255,255,255,.7)}
+    /* ===== شاشة Waiting ===== */
+    #gdl-wait{position:fixed;inset:0;z-index:380;display:none;align-items:center;justify-content:center;flex-direction:column;gap:18px;pointer-events:auto;direction:rtl;font-family:inherit;color:#fff;background:radial-gradient(ellipse at 50% 35%,rgba(70,30,140,.92),rgba(8,6,30,.97) 70%);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+    #gdl-wait.on{display:flex;animation:gdlWIn .2s ease-out}
+    #gdl-wait.out{animation:gdlWOut .3s ease-in forwards}
+    @keyframes gdlWIn{from{opacity:0}to{opacity:1}}
+    @keyframes gdlWOut{to{opacity:0}}
+    #gdl-wait .wl{position:relative;width:min(34vw,150px);aspect-ratio:1;display:grid;place-items:center}
+    #gdl-wait .wl i{position:absolute;inset:0;border-radius:50%;border:5px solid rgba(255,255,255,.12);border-top-color:#ffd76a;border-right-color:#b56bff;animation:gdlSpin 1s linear infinite}
+    #gdl-wait .wl img{width:78%;height:78%;border-radius:50%;object-fit:cover;border:3px solid #ffd76a;box-shadow:0 0 26px rgba(255,215,106,.55)}
+    #gdl-wait .wt{font-weight:1000;font-size:26px;letter-spacing:2px;color:#ffe9a0;text-shadow:0 2px 10px rgba(160,90,255,.8);direction:ltr}
+    #gdl-wait .wt span{display:inline-block;animation:gdlDot 1.2s infinite}
+    #gdl-wait .wt span:nth-child(2){animation-delay:.2s}#gdl-wait .wt span:nth-child(3){animation-delay:.4s}#gdl-wait .wt span:nth-child(4){animation-delay:.6s}
+    @keyframes gdlDot{0%,60%,100%{opacity:.25;transform:translateY(0)}30%{opacity:1;transform:translateY(-6px)}}
+    #gdl-wait .ws{font-weight:800;font-size:14px;color:#cdbfff}
+    #gdl-wait .wb{width:min(56vw,220px);height:6px;border-radius:6px;background:rgba(255,255,255,.14);overflow:hidden}
+    #gdl-wait .wb b{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#b56bff,#ffd76a);animation:gdlBar 2s linear forwards}
+    @keyframes gdlBar{to{width:100%}}
+    @media (prefers-reduced-motion:reduce){#gdl-game .gdl-fish,#gdl-game .gdl-bub,#gdl-game .gdl-rays{animation:none}}
     `;document.head.appendChild(st);
+  }
+
+  function gdFishSvg(c1,c2){return '<svg viewBox="0 0 64 32" aria-hidden="true"><g class="tl"><path d="M15 16 L1 3 Q6 16 1 29 Z" fill="'+c2+'"/></g><path d="M25 7 Q34 -3 44 7 Z" fill="'+c2+'"/><ellipse cx="35" cy="16" rx="24" ry="12" fill="'+c1+'"/><path d="M18 17 Q35 28 52 17 Q35 23 18 17Z" fill="#fff" opacity=".28"/><path d="M28 8 Q34 16 28 24" stroke="'+c2+'" stroke-width="1.6" fill="none" opacity=".55"/><path d="M32 19 Q40 27 44 20 Z" fill="'+c2+'" opacity=".85"/><circle cx="51" cy="13" r="3.4" fill="#fff"/><circle cx="52" cy="13" r="1.7" fill="#111"/></svg>';}
+  function gdSeaHtml(front){
+    var F=[["#ffb23a","#ff6a1a"],["#5de0ff","#1c7fe0"],["#ff7ab8","#c8326e"],["#9cf06a","#2fa84a"],["#ffe14a","#e0901a"],["#b69bff","#6a3bd0"]];
+    var cfg=front?[
+      {y:78,w:11,t:19,d:-4,dir:"r",c:3},{y:20,w:8,t:23,d:-12,dir:"l",c:1}
+    ]:[
+      {y:34,w:12,t:15,d:-3,dir:"r",c:0},{y:62,w:9,t:19,d:-9,dir:"l",c:1},{y:48,w:14,t:24,d:-14,dir:"r",c:2},
+      {y:88,w:8,t:17,d:-6,dir:"l",c:4},{y:10,w:7,t:21,d:-1,dir:"r",c:5},{y:70,w:10,t:27,d:-18,dir:"r",c:3}
+    ];
+    var h=cfg.map(function(f){var c=F[f.c];return '<div class="gdl-fish '+f.dir+'" style="top:'+f.y+'%;width:'+f.w+'%;--t:'+f.t+'s;--d:'+f.d+'s"><div class="bob">'+gdFishSvg(c[0],c[1])+'</div></div>';}).join("");
+    if(!front){
+      h='<div class="gdl-rays"></div><div class="gdl-sand"></div>'+h;
+      for(var i=0;i<9;i++){var sz=4+((i*7)%9);h+='<span class="gdl-bub" style="left:'+(6+i*11)+'%;width:'+sz+'px;height:'+sz+'px;--t:'+(6+(i%4)*1.6)+'s;--d:'+(-i*0.9)+'s"></span>';}
+    }
+    return '<div class="gdl-sea'+(front?' front':'')+'">'+h+'</div>';
+  }
+  function gdWaitShow(){
+    var w=$("gdl-wait");
+    if(!w){w=document.createElement("div");w.id="gdl-wait";document.body.appendChild(w);}
+    w.className="";
+    w.innerHTML='<div class="wl"><i></i><img src="'+GD_IMG.cat+'" alt=""></div><div class="wt">Waiting<span>.</span><span>.</span><span>.</span></div><div class="ws">جاري تجهيز اللعبة…</div><div class="wb"><b></b></div>';
+    void w.offsetWidth;w.className="on";
+  }
+  function gdWaitHide(fast){
+    var w=$("gdl-wait");if(!w)return;
+    if(fast){w.className="";return;}
+    w.className="on out";setTimeout(function(){if(w.classList.contains("out"))w.className="";},300);
   }
   function gdBuild(){
     gdInject();if($("gdl-game"))return;
@@ -311,7 +400,7 @@
     var d=document.createElement("div");d.id="gdl-game";
     d.innerHTML=`<div class="gdl-sheet">
       <div class="gdl-top"><button class="gdl-rb" id="gdl-close" type="button">↩</button><div class="gdl-tc"><span class="gdl-round">الجولة: <span id="gdl-round">—</span></span><span class="gdl-ph" id="gdl-phase">جاري التحميل…</span></div><button class="gdl-rb" id="gdl-help" type="button">؟</button></div>
-      <div class="gdl-stage" id="gdl-stage"><div class="gdl-ring"></div>${foods}<div class="gdl-hub"><div class="gdl-hubimg"><img src="${GD_IMG.cat}" alt="GreedyLion"></div><div class="gdl-clock" id="gdl-clock">—</div></div></div>
+      <div class="gdl-stage" id="gdl-stage">${gdSeaHtml(false)}<div class="gdl-ring"></div>${foods}${gdSeaHtml(true)}<div class="gdl-hub"><div class="gdl-hubimg"><img src="${GD_IMG.cat}" alt="GreedyLion"></div><div class="gdl-clock" id="gdl-clock">—</div></div></div>
       <div class="gdl-bottom">
         <div class="gdl-res"><button class="gdl-hb" id="gdl-hist" type="button">📜<small>سجلّي</small></button><div class="gdl-hist" id="gdl-history"></div></div>
         <div class="gdl-chips" id="gdl-chips"></div>
@@ -435,10 +524,18 @@
   }
   function openGreedyLion(){
     if(B.isGuest&&B.isGuest()){B.toast("🔒 سجّل الدخول بحسابك عشان تلعب");return;}
-    gdBuild();GD.on=true;GD.lastRound=0;GD.state=null;GD.result=null;gdAvatar();gdBalance();$("gdl-game").classList.add("on");
-    gdPoll();clearInterval(GD.timer);GD.timer=setInterval(gdPoll,1200);clearInterval(GD.tk);GD.tk=setInterval(gdTick,100);
+    if(GD.on)return;
+    gdBuild();GD.on=true;GD.lastRound=0;GD.state=null;GD.result=null;gdAvatar();gdBalance();
+    gdWaitShow();
+    clearTimeout(GD.wt);
+    GD.wt=setTimeout(function(){
+      if(!GD.on)return;
+      gdWaitHide();
+      $("gdl-game").classList.add("on");
+      gdPoll();clearInterval(GD.timer);GD.timer=setInterval(gdPoll,1200);clearInterval(GD.tk);GD.tk=setInterval(gdTick,100);
+    },2000);
   }
-  function closeGreedyLion(){GD.on=false;clearInterval(GD.timer);clearInterval(GD.tk);gdCloseSub();var d=$("gdl-game");if(d)d.classList.remove("on");}
+  function closeGreedyLion(){GD.on=false;clearTimeout(GD.wt);gdWaitHide(true);clearInterval(GD.timer);clearInterval(GD.tk);gdCloseSub();var d=$("gdl-game");if(d)d.classList.remove("on");}
 
   /* ================= LUCKY 77 ================= */
   var G = { acts: [], lastActs: [], auto: false, autoBusy: false, on: false, off: 0, st: null, chips: [500, 1500, 3500, 10000], sel: 1, mult: { cherry: 2, seven: 8, watermelon: 2 }, my: { cherry: 0, seven: 0, watermelon: 0 }, pend: 0, q: {}, pile: {}, sending: false, inN: 0, inCost: 0, qCost: 0, fT: null, autoRid: 0, rid: 0, spunId: 0, shownId: 0, outRot: 0, inRot: 0, tmr: null, tryRes: 0, tryRev: 0, beat: 0, polling: null, spinning: false, hist: [], players: 1, lastWin: null, resTmr: null };
