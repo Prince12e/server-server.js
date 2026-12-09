@@ -2384,6 +2384,14 @@ html,body{overscroll-behavior-y:auto}
 .pf2-tile.has-dot::after{content:"";position:absolute;top:7px;right:9px;width:10px;height:10px;border-radius:50%;background:#ff3b5c;box-shadow:0 0 8px #ff3b5c;animation:ckGlow 1.2s infinite}
 @media (prefers-reduced-motion:reduce){.ck-slot.st-today,.ck-claim.ready,.pf2-tile.has-dot::after{animation:none}}
 </style>
+<style id="rv-transparent-room">
+/* لما الروم عليها خلفية: كل أطر/خلفيات التصميم البنفسجي شفافة تماماً، والأزرار فقط هي اللي تفضل */
+#room-view.has-bg .room-top,#room-view.has-bg .room-top .rt-main,#room-view.has-bg .rv-chips,#room-view.has-bg .rv-tabs,#room-view.has-bg .room-chat,#room-view.has-bg .room-bar,#room-view.has-bg .voice-bar{background:transparent!important;background-image:none!important;border-color:transparent!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#room-view.has-bg .room-chat{border:0!important}
+#room-view.has-bg #room-bg-layer::after{background:linear-gradient(180deg,rgba(8,5,28,.12),rgba(8,5,28,0) 45%,rgba(8,5,28,.25))!important}
+/* إطار البروفايل على المقعد: أصغر عشان ما يغطيش المقاعد اللي جنبه وتحته */
+#room-view .seat-orb.has-profile-frame > .profile-frame-overlay,#room-view .seat-orb .profile-frame-overlay{left:-13%!important;top:-13%!important;width:126%!important;height:126%!important;object-fit:contain!important}
+</style>
 </head>
 <body>
   <div id="splash-screen">
@@ -3083,6 +3091,6 @@ html,body{overscroll-behavior-y:auto}
 #room-view .rt-actions .icon-btn,#room-view .rt-actions .btn.red{width:29px!important;height:29px!important;min-width:29px!important;font-size:13px!important}
 #room-view .rv-chips{transform:scale(.92);transform-origin:center top}
 </style>
-<script src="./script.js?v=80"></script>
+<script src="./script.js?v=83"></script>
 </body>
 </html>

@@ -572,6 +572,8 @@ function normReward(r, i) {
   }
   return null;
 }
+/* الأدمن يقدر يقفل تسجيل الحضور كله من لوحة التحكم: app_settings/dailyCheckin/enabled = false */
+async function checkinEnabled() { return (await getSetting("dailyCheckin/enabled", true)) !== false; }
 async function getCheckinRewards() {
   const v = await getSetting("dailyCheckin/rewards", null);
   const arr = Array.isArray(v) ? v : (v && typeof v === "object" ? Object.values(v) : []);
@@ -596,6 +598,7 @@ const publicReward = (r) => {
 app.post("/dailyCheckinStatus", auth, async (req, res) => {
   try {
     const today = dayKey(Date.now());
+    const enabled = await checkinEnabled();
     const [st, rewards, logSnap] = await Promise.all([
       db.ref("users/" + req.uid + "/dailyCheckin").once("value").then((s) => s.val()),
       getCheckinRewards(),
@@ -605,13 +608,14 @@ app.post("/dailyCheckinStatus", auth, async (req, res) => {
     const history = [];
     if (logSnap) logSnap.forEach((ch) => { const v = ch.val(); if (v && typeof v === "object") history.push(v); });
     history.reverse(); /* الأحدث أولاً */
-    res.json({ ok: true, today, streak: c.streak, claimedToday: c.claimedToday, nextDay: c.claimedToday ? null : c.streak + 1, total: Number(st && st.total) || 0, rewards: rewards.map(publicReward), history });
+    res.json({ ok: true, enabled, today, streak: c.streak, claimedToday: c.claimedToday, nextDay: c.claimedToday ? null : c.streak + 1, total: Number(st && st.total) || 0, rewards: rewards.map(publicReward), history });
   } catch (e) { console.error("[dailyCheckinStatus]", e); res.status(500).json({ ok: false, error: "تعذر تحميل التسجيل اليومي" }); }
 });
 
 app.post("/dailyCheckin", auth, async (req, res) => {
   const uid = req.uid; let claimed = false, prev = null, day = 0, today = "";
   try {
+    if (!(await checkinEnabled())) return res.status(403).json({ ok: false, code: "DISABLED", error: "تسجيل الحضور متوقف حالياً" });
     today = dayKey(Date.now());
     const rewards = await getCheckinRewards();
     const ref = db.ref("users/" + uid + "/dailyCheckin");

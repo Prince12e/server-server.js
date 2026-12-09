@@ -255,6 +255,17 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
       </div>
     </section>
 
+    <section data-sec="checkin" class="hidden"><div class="card">
+      <h2>📅 تسجيل الحضور اليومي</h2>
+      <p class="mut">7 أيام متتالية، والدورة بتبدأ من الأول بعد اليوم السابع (ولو المستخدم فوّت يوم السلسلة بترجع من اليوم الأول). عدّل مكافأة كل يوم واضغط «حفظ» — بتتطبق فوراً بدون تعديل كود.</p>
+      <label><input id="ck-on" type="checkbox" style="width:auto"> تفعيل تسجيل الحضور (لو اتقفل: الزر بيختفي والمستخدمين مايقدروش يستلموا)</label>
+      <div class="scroll"><table><thead><tr><th>اليوم</th><th>النوع</th><th>العملات</th><th>الاسم</th><th>الأيام (0 = دائم)</th><th>رابط الصورة</th><th>رابط الصوت (للدخولية)</th></tr></thead><tbody id="ck-body"></tbody></table></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ok" id="ck-save" type="button">💾 حفظ تسجيل الحضور</button>
+        <button class="btn bad" id="ck-reset" type="button">↩️ رجوع للمكافآت الافتراضية</button>
+      </div>
+    </div></section>
+
     <section data-sec="topup" class="hidden">
       <div class="card"><h2>💳 طلبات شحن العملات</h2>
         <p class="mut">المستخدم بيحوّل ويرفع سكرين. اضغط «السكرين» للمعاينة، وبعدها «موافق» عشان العملات توصله أو «رفض».</p>
@@ -445,7 +456,7 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
 function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
@@ -496,7 +507,7 @@ function start(){
   on("profileFrames/catalog",v=>{FR=v||{};frameUsers();frameRows();storeRows()});
   on("appConfig/theme",v=>{TH=v||{};themeFill()});
   on("banners",v=>{B=Array.isArray(v)?v.filter(Boolean):Object.values(v||{});banners()});
-  on("app_settings",v=>{SET=v||{};lkPanelFill();fillSettings();fillTopupSettings();entUi()});
+  on("app_settings",v=>{SET=v||{};lkPanelFill();fillSettings();fillTopupSettings();entUi();ckFill()});
   on("topups",v=>{TP=v||{};topupRows()});
   on("reports",v=>{RP=v||{};reports();stats()});
   lkListen();
@@ -960,6 +971,55 @@ $("b-body").onclick=e=>{const d=e.target.closest("[data-bd]");if(d)run(async()=>
 function fillSettings(){$("s-maint").checked=SET.maintenanceMode===true;$("s-msg").value=SET.maintenanceMessage||"";$("s-room").checked=SET.allowCreateRoom!==false;$("s-gifts").checked=SET.giftsEnabled!==false}
 $("s-save").onclick=()=>run(async()=>{const v={maintenanceMode:$("s-maint").checked,maintenanceMessage:$("s-msg").value.trim(),allowCreateRoom:$("s-room").checked,giftsEnabled:$("s-gifts").checked};
   await db.ref("app_settings").update(v);await audit({action:"updateSettings",note:JSON.stringify(v)});toast("تم حفظ الإعدادات")});
+/* ===== 📅 تسجيل الحضور اليومي: تفعيل/إيقاف + تعديل مكافآت الأيام السبعة ===== */
+var CK_DEF=[
+  {day:1,type:"frame",id:"daily_frame_d1",name:"إطار الحضور",days:5,imageUrl:"https://cdn.imagetourls.com/image/vF6LeFyw.png"},
+  {day:2,type:"entrance",id:"daily_entrance_d2",name:"دخولية عربية",days:4,imageUrl:"https://cdn.imagetourls.com/image/6M4KO1UL.gif"},
+  {day:3,type:"coins",amount:1000},
+  {day:4,type:"entrance",id:"daily_entrance_d4",name:"دخولية عربية بنفسجي",days:3,imageUrl:"https://cdn.imagetourls.com/image/nvrYcg6E.gif"},
+  {day:5,type:"coins",amount:2000},
+  {day:6,type:"coins",amount:5000},
+  {day:7,type:"entrance",id:"daily_entrance_d7",name:"دخولية عربية بنفسجي أحمر",days:2,imageUrl:"https://cdn.imagetourls.com/image/dhDSReyk.gif"}
+];
+var ckDirty=false;
+function ckCur(){const c=SET.dailyCheckin||{},v=c.rewards,a=Array.isArray(v)?v:(v&&typeof v==="object"?Object.values(v):[]);return a.length===7?a:CK_DEF}
+function ckRowTog(i){const t=$("ck_t_"+i).value,coin=t==="coins";$("ck_a_"+i).disabled=!coin;["n","d","u","s"].forEach(k=>{$("ck_"+k+"_"+i).disabled=coin;});$("ck_s_"+i).disabled=coin||t!=="entrance"}
+function ckFill(){
+  if(!$("ck-body")||ckDirty)return;
+  $("ck-on").checked=!(SET.dailyCheckin&&SET.dailyCheckin.enabled===false);
+  const cur=ckCur();
+  $("ck-body").innerHTML=cur.map((r,i)=>{r=r||{};const t=r.type||"coins";
+    return '<tr data-i="'+i+'"><td><b>'+(i+1)+'</b></td>'+
+    '<td><select id="ck_t_'+i+'"><option value="coins"'+(t==="coins"?" selected":"")+'>🪙 عملات</option><option value="frame"'+(t==="frame"?" selected":"")+'>👑 إطار</option><option value="entrance"'+(t==="entrance"?" selected":"")+'>🚗 دخولية</option></select></td>'+
+    '<td><input id="ck_a_'+i+'" type="number" min="1" value="'+esc(r.amount||"")+'" style="width:90px"></td>'+
+    '<td><input id="ck_n_'+i+'" value="'+esc(r.name||"")+'" style="width:130px"></td>'+
+    '<td><input id="ck_d_'+i+'" type="number" min="0" value="'+esc(r.days!=null?r.days:"")+'" style="width:70px"></td>'+
+    '<td><input id="ck_u_'+i+'" value="'+esc(r.imageUrl||"")+'" style="width:190px;direction:ltr"></td>'+
+    '<td><input id="ck_s_'+i+'" value="'+esc(r.soundUrl||"")+'" style="width:170px;direction:ltr"></td></tr>'}).join("");
+  cur.forEach((r,i)=>ckRowTog(i));
+}
+$("ck-body").addEventListener("input",()=>{ckDirty=true});
+$("ck-body").addEventListener("change",e=>{ckDirty=true;const tr=e.target.closest("tr");if(tr&&e.target.id&&e.target.id.indexOf("ck_t_")===0)ckRowTog(Number(tr.dataset.i))});
+$("ck-on").addEventListener("change",()=>{ckDirty=true});
+$("ck-save").onclick=()=>run(async()=>{
+  const old=ckCur(),list=[];
+  for(let i=0;i<7;i++){
+    const t=$("ck_t_"+i).value,day=i+1;
+    if(t==="coins"){const a=Math.floor(Number($("ck_a_"+i).value));if(!(a>=1))return toast("اليوم "+day+": اكتب عدد العملات (1 أو أكتر)");list.push({day,type:"coins",amount:a});continue}
+    const url=$("ck_u_"+i).value.trim();if(!/^https?:\/\//i.test(url))return toast("اليوم "+day+": رابط الصورة لازم يبدأ بـ https://");
+    const o=old[i]||{},id=(o.type===t&&o.id)?o.id:"daily_"+t+"_d"+day;
+    const item={day,type:t,id,name:$("ck_n_"+i).value.trim().slice(0,40)||(t==="frame"?"إطار":"دخولية"),days:Math.max(0,Math.floor(Number($("ck_d_"+i).value)||0)),imageUrl:url};
+    if(t==="entrance"){const so=$("ck_s_"+i).value.trim();if(so){if(!/^https?:\/\//i.test(so))return toast("اليوم "+day+": رابط الصوت لازم يبدأ بـ https://");item.soundUrl=so}}
+    list.push(item);
+  }
+  const enabled=$("ck-on").checked;
+  await db.ref("app_settings/dailyCheckin").set({enabled,rewards:list});
+  ckDirty=false;
+  await audit({action:"updateCheckin",note:(enabled?"مفعّل":"موقوف")+" — 7 مكافآت"});
+  toast("تم حفظ تسجيل الحضور ✅");
+});
+$("ck-reset").onclick=()=>{if(!confirm("رجوع لمكافآت تسجيل الحضور الافتراضية؟"))return;run(async()=>{await db.ref("app_settings/dailyCheckin/rewards").remove();ckDirty=false;await audit({action:"resetCheckinRewards"});ckFill();toast("رجعت المكافآت الافتراضية")})};
+
 
 function reports(){$("rp-body").innerHTML=Object.keys(RP).map(k=>RP[k]).sort((a,b)=>(b.t||0)-(a.t||0)).map(r=>`<tr><td>${esc(r.reporterName)}</td><td>${esc(r.targetName)}</td><td>${esc(r.reason)}</td><td><span class="pill ${r.status==="resolved"?"":"off"}">${r.status==="resolved"?"تم":"مفتوح"}</span></td>
   <td><div class="row"><button class="btn ok sm" data-rs="${esc(r.id)}">تم الحل</button><button class="btn bad sm" data-rd="${esc(r.id)}">حذف</button></div></td></tr>`).join("")||`<tr><td colspan="5" class="mut">لا توجد بلاغات</td></tr>`}

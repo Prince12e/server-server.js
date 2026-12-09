@@ -3632,7 +3632,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }).join("");
   }
   function ckUpdateBadge() {
-    var b = $("pf-checkin-btn"); if (b) b.classList.toggle("has-dot", !!(CK.data && !CK.data.claimedToday));
+    var b = $("pf-checkin-btn"); if (b) b.classList.toggle("has-dot", !!(CK.data && CK.data.enabled !== false && !CK.data.claimedToday));
   }
   function ckCaption(r) {
     if (r.type === "coins") return "<b>" + esc(fmtCoins(r.amount)) + "</b><small>\u0639\u0645\u0644\u0629</small>";
@@ -3660,6 +3660,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!S || !S.me || UI.isGuest) { if (manual) toast("\u0633\u062c\u0651\u0644 \u0627\u0644\u062f\u062e\u0648\u0644 \u0628\u062d\u0633\u0627\u0628\u0643 \u0644\u0644\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u064a\u0648\u0645\u064a"); return; }
     var ov = $("checkin-overlay"); if (!ov || ov.classList.contains("open")) return;
     var r = await ckLoad();
+    if (r && r.ok && r.enabled === false) { if (manual) toast("📅 تسجيل الحضور متوقف حالياً"); return; } /* الأدمن قافله */
     if (!r || !r.ok) { if (manual) toast((r && r.error) || "\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u064a\u0648\u0645\u064a"); return; }
     if (!manual && (CK.data.claimedToday || ckWasDismissed())) return;
     if (manual && CK.data.claimedToday) toast("✅ استلمت مكافأة النهارده بالفعل — ارجع بكرة 🌙");
@@ -3728,7 +3729,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }
   }
   async function ckClaim() {
-    if (CK.busy || !CK.data || CK.data.claimedToday) return;
+    if (CK.busy || !CK.data || CK.data.claimedToday || CK.data.enabled === false) return;
     CK.busy = true; ckRender();
     var r;
     try { r = await callEconomyApi("dailyCheckin", {}); } catch (e) { r = null; }
@@ -3752,6 +3753,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (UI.page === "profile") renderProfile();
       return;
     }
+    if (r && r.code === "DISABLED") { if (CK.data) CK.data.enabled = false; ckClose(false); ckUpdateBadge(); toast("📅 تسجيل الحضور متوقف حالياً"); return; }
     if (r && r.code === "ALREADY") { await ckLoad(); ckRender(); toast("\u0627\u0633\u062a\u0644\u0645\u062a \u0645\u0643\u0627\u0641\u0623\u0629 \u0627\u0644\u0646\u0647\u0627\u0631\u062f\u0629 \u0628\u0627\u0644\u0641\u0639\u0644 \u2014 \u0627\u0631\u062c\u0639 \u0628\u0643\u0631\u0629 \ud83c\udf19"); return; }
     ckRender(); toast((r && r.error) || "\u062a\u0639\u0630\u0631 \u062a\u0633\u062c\u064a\u0644 \u0627\u0644\u062d\u0636\u0648\u0631");
   }
@@ -3879,6 +3881,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var layer = $("room-bg-layer"); if (!layer) return;
     clearTimeout(RBG.timer);
     var d = RBG.data, ok = !!(d && d.image && Number(d.expiresAt) > Date.now());
+    var rvEl = $("room-view"); if (rvEl) rvEl.classList.toggle("has-bg", ok);
     if (ok) {
       layer.style.backgroundImage = 'url("' + String(d.image).replace(/"/g, "") + '")';
       layer.classList.add("on");
@@ -5117,7 +5120,6 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     });
   }
   function queueEntryFx(uid) {
-    return; /* الدخوليات ملغية نهائياً بطلب صاحب التطبيق — امسح السطر ده لو عايز ترجعها */
     if (!uid || !UI.roomId || Date.now() < luckyUntil) return;
     var t = Date.now();
     if (efLast[uid] && t - efLast[uid] < EF_DEDUPE_MS) return; /* نفس الشخص يدخل ويطلع بسرعة = دخولية واحدة */
@@ -5220,6 +5222,17 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     return "🍀 لم تربح هذه المرة";
   }
   /* returns true إذا نجح الإرسال لمستلم واحد على الأقل */
+  function refreshMyWallet() {
+    if (!cloud.on || !cloud.db || !S.me) return Promise.resolve();
+    return cloud.db.ref("economy/wallets/" + S.me.id).once("value").then(function (snap) {
+      var w = snap.val(); if (!w || typeof w !== "object") return;
+      var bal = Number(w.balance != null ? w.balance : w.coins);
+      if (Number.isFinite(bal)) S.me.coins = Math.max(0, bal);
+      S.me.senderBonusBalance = Math.max(0, Number(w.senderBonusBalance || 0) || 0);
+      S.me.diamonds = Math.max(0, Number(w.diamonds || 0) || 0);
+      saveLocal(); renderTop();
+    }).catch(function () { /* المستمع الحي بيصلّحها */ });
+  }
   var lastSendSig = "", lastSendAt = 0;
   async function sendGiftAction(job) {
     if (giftBusy) return false;
@@ -5237,7 +5250,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!job.combo) { cbPending = 0; cbJob = null; } /* اختيار هدية جديدة = إلغاء أي ضغطات كومبو متراكمة للهدية القديمة */
     giftBusy = true;
     var sentTo = [], failMsg = "", giftDiamonds = 0, pre = {};
-    var lkPay = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0, lkBal = null;
+    var lkPay = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0;
     if (lucky) {
       /* الهدايا تطير فوراً، وكل الطلبات تتبعت مع بعض (مش واحد ورا التاني) = سلاسة حتى مع "الجميع" */
       startLuckyMode();
@@ -5254,7 +5267,6 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         if (useLucky) {
           res = await pre[to];
           if (!(res && res.ok)) { if (!failMsg) failMsg = luckyErrorText(res); continue; }
-          if (res.balance != null) lkBal = lkBal == null ? Math.max(0, Number(res.balance)) : Math.min(lkBal, Math.max(0, Number(res.balance)));
           okCount = qty;
           lkOk++; lkPay += Number(res.payout) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
           broadcastLuckyFx(r, g, to, res, qty, price, job.targets.length);
@@ -5279,7 +5291,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     } finally { giftBusy = false; lastGiftEnd = Date.now(); }
     if (lucky && lkOk) {
       /* رسالة/توست/نافذة واحدة مجمّعة لكل المستلمين بدل واحدة لكل مقعد */
-      if (lkBal != null) S.me.coins = lkBal;
+      refreshMyWallet(); /* الرصيد الحقيقي من المحفظة (فيه الأرباح) بدل تخمين من ردود متوازية */
       var lmsg;
       if (lkRef > 0) lmsg = luckyMessage({ refunded: lkRef, payout: lkPay });
       else if (lkPay > lkCost) lmsg = "🍀 ربحت " + fmtCoins(lkPay) + " 🪙";
