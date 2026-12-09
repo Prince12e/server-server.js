@@ -1085,8 +1085,8 @@ app.post("/agent/send", auth, async (req, res) => {
    - الإعدادات من app_settings/games/lucky77 (بتتعدل من لوحة التحكم ← 🎮 الألعاب). */
 const L77 = { ROUND: 30000, BET: 20000, REVEAL: 27500 };
 const L77_BOX = ["cherry", "seven", "watermelon"];
-const L77_SYMS = ["cherry", "watermelon", "seven", "bell", "star"];
-const L77_OUTER = ["cherry", "watermelon", "cherry", "watermelon", "seven", "cherry", "watermelon", "bell", "cherry", "watermelon", "seven", "star"]; /* 12 قطاع × 30° */
+const L77_SYMS = ["cherry", "watermelon", "seven", "bell"]; /* النجمة اتشالت — وزنها القديم بيتضاف على "الجرس" (نتيجة بدون خانة) عشان الاحتمالات ما تتغيرش */
+const L77_OUTER = ["cherry", "watermelon", "cherry", "watermelon", "seven", "cherry", "watermelon", "bell", "cherry", "watermelon", "seven", "watermelon"]; /* 12 قطاع × 30° */
 const L77_INNER = [1, 1.2, 1, 1.5, 1, 2, 1, 1.2]; /* 8 قطاعات × 45° */
 const L77_IKEY = { x1: 1, x12: 1.2, x15: 1.5, x2: 2 };
 const L77_DEF = {
@@ -1105,7 +1105,8 @@ async function l77Cfg() {
   const nz = (v, d, a, b) => { v = Number(v); return Number.isFinite(v) ? clamp(v, a, b) : d; };
   const weights = {}, mult = {}, inner = {};
   L77_SYMS.forEach((s) => { weights[s] = nz(raw.weights && raw.weights[s], L77_DEF.weights[s], 0, 1000); });
-  if (!(L77_SYMS.reduce((a, s) => a + weights[s], 0) > 0)) Object.assign(weights, L77_DEF.weights);
+  weights.bell += nz(raw.weights && raw.weights.star, L77_DEF.weights.star, 0, 1000); /* وزن النجمة القديم → الجرس (بدون خانة) */
+  if (!(L77_SYMS.reduce((a, s) => a + weights[s], 0) > 0)) Object.assign(weights, L77_DEF.weights, { bell: L77_DEF.weights.bell + L77_DEF.weights.star });
   L77_BOX.forEach((s) => { mult[s] = nz(raw.mult && raw.mult[s], L77_DEF.mult[s], 1, 100); });
   Object.keys(L77_IKEY).forEach((k) => { inner[k] = nz(raw.inner && raw.inner[k], L77_DEF.inner[k], 0, 1000); });
   if (!(Object.keys(inner).reduce((a, k) => a + inner[k], 0) > 0)) Object.assign(inner, L77_DEF.inner);
@@ -1177,6 +1178,22 @@ async function l77Settle(id) {
   winners.sort((a, b) => b.win - a.win);
   const summary = { id, sym: res.sym, inner: res.inner, m: res.m, pot, paid: paidSum, n: list.length, winners: winners.slice(0, 3), t: Date.now() };
   await sumRef.set(summary);
+  /* 📣 شريط فوز عام لكل المستخدمين (أعلى 3 فايزين في الجولة) — مرة واحدة بس لكل جولة */
+  try {
+    const bc = await db.ref("lucky77/rounds/" + id + "/bannerDone").transaction((v) => (v ? undefined : true));
+    if (bc.committed && winners.length) {
+      const minW = Math.max(0, Number(await getSetting("l77BannerMin", 0)) || 0);
+      const top = winners.filter((w) => w.win >= minW).slice(0, 3);
+      if (top.length) {
+        await cleanOldGiftBanners();
+        for (const w of top) {
+          const bref = db.ref("giftBanners").push();
+          await bref.set({ kind: "l77", from: w.uid, to: "", fromName: w.name, fromPhoto: w.photo, win: w.win, sym: res.sym, inner: res.inner, round: id, n: "LUCKY 77", t: admin.database.ServerValue.TIMESTAMP });
+          setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
+        }
+      }
+    }
+  } catch (e) { console.error("[lucky77 banner]", e.message); }
   db.ref("lucky77/history/" + id).set({ sym: res.sym, inner: res.inner }).catch(() => {});
   if (pot || paidSum) db.ref("lucky77/rounds/" + id + "/statsDone").transaction((v) => (v ? undefined : true)).then((sc) => { if (!sc.committed) return; return db.ref("lucky77/stats").transaction((s) => { s = s || {}; return { bets: (Number(s.bets) || 0) + pot, paid: (Number(s.paid) || 0) + paidSum, rounds: (Number(s.rounds) || 0) + (list.length ? 1 : 0) }; }); }).catch(() => {});
   db.ref("lucky77/rounds/" + (id - 200)).remove().catch(() => {});

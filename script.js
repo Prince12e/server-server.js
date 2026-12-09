@@ -4841,7 +4841,37 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     document.head.appendChild(st);
     ["./lucky-banner.webp", "./lucky-popup.webp"].forEach(function (u) { new Image().src = u; });
   }
+  /* اختصار المبلغ: 1500 → 1.5K ، 2000000 → 2M */
+  function l77Short(n) {
+    n = Math.floor(Number(n) || 0);
+    function t(v) { return String(Math.round(v * 10) / 10).replace(/\.0$/, ""); }
+    if (n >= 1e9) return t(n / 1e9) + "B";
+    if (n >= 1e6) return t(n / 1e6) + "M";
+    if (n >= 1e3) return t(n / 1e3) + "K";
+    return String(n);
+  }
+  function ensureL77BannerStyle() {
+    if ($("rv-l77b-style")) return;
+    var st = document.createElement("style"); st.id = "rv-l77b-style";
+    st.textContent = "#rv-gb-layer .rv-lw{position:relative;flex:none;width:min(96vw,440px);height:56px;box-sizing:border-box;display:flex;align-items:center;gap:9px;direction:rtl;padding:0 8px;border-radius:99px;background:linear-gradient(90deg,#2a0a52 0%,#6a1db8 50%,#2a0a52 100%);border:2px solid #ffd45a;box-shadow:0 0 0 2px rgba(255,212,90,.25),0 6px 20px rgba(0,0,0,.55),0 0 22px rgba(168,85,247,.55);color:#fff;will-change:transform;overflow:hidden}#rv-gb-layer .rv-lw::before{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.22) 50%,transparent 65%);transform:translateX(-120%);animation:rvLwShine 1.6s ease-in-out .5s 1}@keyframes rvLwShine{to{transform:translateX(120%)}}#rv-gb-layer .rv-lw .av{flex:none;width:42px;height:42px;border-radius:50%;border:2.5px solid #ffd45a;background:#2a0766 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;box-shadow:0 2px 8px rgba(0,0,0,.5)}#rv-gb-layer .rv-lw .tx{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}#rv-gb-layer .rv-lw .nm{font-weight:900;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px #000}#rv-gb-layer .rv-lw .sb{font-weight:800;font-size:11px;color:#ffe9a8;white-space:nowrap}#rv-gb-layer .rv-lw .sy{flex:none;width:34px;height:34px;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}#rv-gb-layer .rv-lw .am{flex:none;display:flex;align-items:center;gap:5px;background:rgba(0,0,0,.38);border:1.5px solid rgba(255,212,90,.7);border-radius:99px;padding:3px 10px 3px 4px;font-weight:900;font-size:16px;color:#ffe14d;text-shadow:0 1px 3px #000}#rv-gb-layer .rv-lw .co{width:18px;height:18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff4b0,#f5b400 60%,#b97800);box-shadow:0 1px 3px rgba(0,0,0,.6);display:grid;place-items:center;font-size:10px;color:#a15d00;line-height:1}";
+    document.head.appendChild(st);
+  }
+  /* شريط فوز LUCKY 77: صورة + اسم + مبلغ (K/M) مع عملة صغيرة */
+  function gbBuildL77(ev) {
+    ensureL77BannerStyle();
+    var fn = String(ev.fromName || "") || "مستخدم", photo = String(ev.fromPhoto || "");
+    var ok = /^(https?:|data:image\/)/.test(photo) && !/['"()\\\s]/.test(photo);
+    var sy = ""; try { sy = (global.RVGames && global.RVGames.symImg && global.RVGames.symImg(ev.sym)) || ""; } catch (e) { sy = ""; }
+    var el = document.createElement("div"); el.className = "rv-lw";
+    el.innerHTML = '<div class="av">' + (ok ? "" : esc(initials(fn))) + '</div>' +
+      '<div class="tx"><div class="nm">' + esc(fn) + '</div><div class="sb">🎰 ربح في LUCKY 77' + (Number(ev.inner) > 1 ? ' · x' + esc(String(ev.inner)) : '') + '</div></div>' +
+      (sy ? '<img class="sy" alt="" src="' + sy + '">' : '') +
+      '<div class="am"><span class="co">★</span><span>' + l77Short(Number(ev.win) || 0) + '</span></div>';
+    if (ok) el.firstChild.style.backgroundImage = "url('" + photo + "')";
+    return el;
+  }
   function gbBuild(ev) {
+    if (ev && ev.kind === "l77") return gbBuildL77(ev);
     var fu = (ev.from && resolveLiveUser(ev.from)) || {};
     var fn = ev.fromName || fu.name || "مستخدم", photo = String(ev.fromPhoto || fu.photo || "");
     var ok = /^(https?:|data:image\/)/.test(photo) && !/['"()\\\s]/.test(photo);
