@@ -1078,6 +1078,187 @@ app.post("/agent/send", auth, async (req, res) => {
   } catch (e) { console.error("[agentSend]", e, deducted ? "(اترد الرصيد)" : ""); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
 });
 
+/* ---------- 🎰 LUCKY 77 — لعبة عجلة الحظ (السيرفر هو المرجع الوحيد للنتيجة والرصيد) ----------
+   - الجولة = 30 ثانية ثابتة: أول 20ث رهان، بعدها العجلة بتلف، والنتيجة بتتعلن عند الثانية 27.5.
+   - النتيجة بتتحسب من HMAC سري + رقم الجولة (مفيش حد يقدر يتوقعها) وبتتخزن مرة واحدة في lucky77/rounds/{id}/res.
+   - الرهان بيتخصم فوراً (نفس spend بتاعة الهدايا)، والجوائز بتتدفع مرة واحدة بس لكل لاعب (علامة paid بترانزاكشن).
+   - الإعدادات من app_settings/games/lucky77 (بتتعدل من لوحة التحكم ← 🎮 الألعاب). */
+const L77 = { ROUND: 30000, BET: 20000, REVEAL: 27500 };
+const L77_BOX = ["cherry", "seven", "watermelon"];
+const L77_SYMS = ["cherry", "watermelon", "seven", "bell", "star"];
+const L77_OUTER = ["cherry", "watermelon", "cherry", "watermelon", "seven", "cherry", "watermelon", "bell", "cherry", "watermelon", "seven", "star"]; /* 12 قطاع × 30° */
+const L77_INNER = [1, 1.2, 1, 1.5, 1, 2, 1, 1.2]; /* 8 قطاعات × 45° */
+const L77_IKEY = { x1: 1, x12: 1.2, x15: 1.5, x2: 2 };
+const L77_DEF = {
+  name: "LUCKY 77",
+  weights: { cherry: 39, watermelon: 39, seven: 10, bell: 6, star: 6 },
+  mult: { cherry: 2, watermelon: 2, seven: 8 },
+  inner: { x1: 55, x12: 20, x15: 15, x2: 10 },
+  chips: [500, 2500, 5000, 25000],
+  maxBox: 2000000,
+};
+const L77_SECRET = process.env.LUCKY77_SECRET || crypto.createHash("sha256").update("l77|" + String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PRIVATE_KEY || "rv")).digest("hex");
+const l77Id = (t) => Math.floor(t / L77.ROUND);
+
+async function l77Cfg() {
+  const raw = (await getSetting("games/lucky77", null)) || {};
+  const nz = (v, d, a, b) => { v = Number(v); return Number.isFinite(v) ? clamp(v, a, b) : d; };
+  const weights = {}, mult = {}, inner = {};
+  L77_SYMS.forEach((s) => { weights[s] = nz(raw.weights && raw.weights[s], L77_DEF.weights[s], 0, 1000); });
+  if (!(L77_SYMS.reduce((a, s) => a + weights[s], 0) > 0)) Object.assign(weights, L77_DEF.weights);
+  L77_BOX.forEach((s) => { mult[s] = nz(raw.mult && raw.mult[s], L77_DEF.mult[s], 1, 100); });
+  Object.keys(L77_IKEY).forEach((k) => { inner[k] = nz(raw.inner && raw.inner[k], L77_DEF.inner[k], 0, 1000); });
+  if (!(Object.keys(inner).reduce((a, k) => a + inner[k], 0) > 0)) Object.assign(inner, L77_DEF.inner);
+  let chips = Array.isArray(raw.chips) ? raw.chips : (raw.chips && typeof raw.chips === "object" ? Object.values(raw.chips) : []);
+  chips = Array.from(new Set(chips.map((c) => Math.floor(Number(c))).filter((c) => c >= 1 && c <= 10000000))).sort((a, b) => a - b).slice(0, 6);
+  if (!chips.length) chips = L77_DEF.chips.slice();
+  return {
+    enabled: raw.enabled !== false, name: String(raw.name || L77_DEF.name).slice(0, 40),
+    weights, mult, inner, chips, maxBox: Math.floor(nz(raw.maxBox, L77_DEF.maxBox, 1000, 1000000000)),
+  };
+}
+function l77Rolls(id) {
+  const h = crypto.createHmac("sha256", L77_SECRET).update("l77:" + id).digest();
+  return [0, 4, 8, 12].map((o) => h.readUInt32BE(o) / 4294967296);
+}
+function l77Weighted(keys, w, r) {
+  const total = keys.reduce((a, k) => a + w[k], 0); let x = r * total;
+  for (const k of keys) { if (x < w[k]) return k; x -= w[k]; }
+  return keys[keys.length - 1];
+}
+function l77Compute(id, cfg) {
+  const r = l77Rolls(id);
+  const sym = l77Weighted(L77_SYMS, cfg.weights, r[0]);
+  const segs = L77_OUTER.map((s, i) => (s === sym ? i : -1)).filter((i) => i >= 0);
+  const seg = segs[Math.floor(r[1] * segs.length) % segs.length];
+  const ik = l77Weighted(Object.keys(L77_IKEY), cfg.inner, r[2]), iv = L77_IKEY[ik];
+  const isegs = L77_INNER.map((v, i) => (v === iv ? i : -1)).filter((i) => i >= 0);
+  const innerSeg = isegs[Math.floor(r[3] * isegs.length) % isegs.length];
+  return { sym, seg, inner: iv, innerSeg, m: { cherry: cfg.mult.cherry, seven: cfg.mult.seven, watermelon: cfg.mult.watermelon }, t: Date.now() };
+}
+async function l77Result(id, cfg) {
+  const ref = db.ref("lucky77/rounds/" + id + "/res");
+  const cur = (await ref.once("value")).val();
+  if (cur) return cur;
+  const res = l77Compute(id, cfg);
+  const tx = await ref.transaction((c) => c || res);
+  return tx.snapshot.val() || res;
+}
+const l77Pub = (r) => r ? { sym: r.sym, seg: r.seg, inner: r.inner, innerSeg: r.innerSeg, m: r.m } : null;
+const l77Win = (b, res) => Math.floor((Number(b && b[res.sym]) || 0) * (Number(res.m && res.m[res.sym]) || 0) * res.inner);
+const l77Stake = (b) => L77_BOX.reduce((a, k) => a + (Number(b && b[k]) || 0), 0);
+
+/* تسوية جولة: آمنة لو اتنادت أكتر من مرة بالتوازي (كل لاعب بيتدفع مرة واحدة بس) */
+async function l77Settle(id) {
+  const sumRef = db.ref("lucky77/rounds/" + id + "/summary");
+  const done = (await sumRef.once("value")).val();
+  if (done) return done;
+  const res = await l77Result(id, await l77Cfg());
+  const base = "lucky77/rounds/" + id + "/bets";
+  const snap = await db.ref(base).once("value");
+  const list = []; snap.forEach((ch) => { list.push({ uid: ch.key, b: ch.val() || {} }); });
+  let failed = false, pot = 0, paidSum = 0; const winners = [];
+  await Promise.all(list.map(async ({ uid, b }) => {
+    const stake = l77Stake(b), win = l77Win(b, res);
+    pot += stake; paidSum += win;
+    if (win > 0) winners.push({ uid, name: String(b.name || ""), photo: String(b.photo || ""), win });
+    try {
+      const claim = await db.ref(base + "/" + uid + "/paid").transaction((v) => (v ? undefined : true));
+      if (!claim.committed) return;
+      if (win > 0) {
+        try { await db.ref("economy/wallets/" + uid).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + win })); }
+        catch (e) { await db.ref(base + "/" + uid + "/paid").set(false).catch(() => {}); throw e; }
+      }
+      await db.ref(base + "/" + uid + "/win").set(win).catch(() => {});
+      db.ref("lucky77/userLog/" + uid + "/" + id).set({ sym: res.sym, inner: res.inner, bet: stake, win, t: Date.now() }).catch(() => {});
+    } catch (e) { failed = true; console.error("[lucky77 settle]", id, uid, e.message); }
+  }));
+  if (failed) return null; /* هيتعاد في أول استدعاء جاي */
+  winners.sort((a, b) => b.win - a.win);
+  const summary = { id, sym: res.sym, inner: res.inner, m: res.m, pot, paid: paidSum, n: list.length, winners: winners.slice(0, 3), t: Date.now() };
+  await sumRef.set(summary);
+  db.ref("lucky77/history/" + id).set({ sym: res.sym, inner: res.inner }).catch(() => {});
+  if (pot || paidSum) db.ref("lucky77/rounds/" + id + "/statsDone").transaction((v) => (v ? undefined : true)).then((sc) => { if (!sc.committed) return; return db.ref("lucky77/stats").transaction((s) => { s = s || {}; return { bets: (Number(s.bets) || 0) + pot, paid: (Number(s.paid) || 0) + paidSum, rounds: (Number(s.rounds) || 0) + (list.length ? 1 : 0) }; }); }).catch(() => {});
+  db.ref("lucky77/rounds/" + (id - 200)).remove().catch(() => {});
+  db.ref("lucky77/history/" + (id - 120)).remove().catch(() => {});
+  return summary;
+}
+const l77My = (b) => ({ cherry: Number(b && b.cherry) || 0, seven: Number(b && b.seven) || 0, watermelon: Number(b && b.watermelon) || 0 });
+const l77PubCfg = (cfg) => ({ name: cfg.name, chips: cfg.chips, mult: cfg.mult, maxBox: cfg.maxBox, round: L77.ROUND, bet: L77.BET, reveal: L77.REVEAL });
+
+app.post("/lucky77/state", auth, async (req, res) => {
+  try {
+    const uid = req.uid, now = Date.now(), id = l77Id(now), el = now - id * L77.ROUND;
+    const cfg = await l77Cfg();
+    if (!cfg.enabled) return res.json({ ok: false, code: "DISABLED", error: "اللعبة متوقفة حالياً" });
+    db.ref("lucky77/presence/" + uid).set(now).catch(() => {});
+    if (Math.random() < 0.05) db.ref("lucky77/presence").orderByValue().endAt(now - 3600000).once("value").then((s) => s.forEach((c) => { c.ref.remove().catch(() => {}); })).catch(() => {});
+    const prevSum = await l77Settle(id - 1);
+    const curSum = el >= L77.REVEAL ? await l77Settle(id) : null;
+    const last = curSum || prevSum || null;
+    const lastId = last ? last.id : id - 1;
+    const [mySnap, lastMine, hist, pres, w] = await Promise.all([
+      db.ref("lucky77/rounds/" + id + "/bets/" + uid).once("value"),
+      db.ref("lucky77/rounds/" + lastId + "/bets/" + uid).once("value"),
+      db.ref("lucky77/history").orderByKey().limitToLast(10).once("value"),
+      db.ref("lucky77/presence").orderByValue().startAt(now - 20000).once("value"),
+      db.ref("economy/wallets/" + uid).once("value"),
+    ]);
+    const result = el >= L77.BET ? l77Pub(await l77Result(id, cfg)) : null;
+    const history = []; hist.forEach((c) => { const v = c.val() || {}; history.push({ id: Number(c.key), sym: v.sym, inner: v.inner }); }); history.reverse();
+    const lm = lastMine.val();
+    res.json({
+      ok: true, now, id, el, cfg: l77PubCfg(cfg), my: l77My(mySnap.val()), result, history, players: Math.max(1, pres.numChildren()),
+      balance: readWallet(w.val()).balance,
+      last: last ? { id: last.id, sym: last.sym, inner: last.inner, winners: last.winners || [], pot: last.pot || 0, mine: lm ? { bet: l77Stake(lm), win: l77Win(lm, last) } : null } : null,
+    });
+  } catch (e) { console.error("[lucky77/state]", e); res.status(500).json({ ok: false, error: "تعذر تحميل اللعبة" }); }
+});
+
+app.post("/lucky77/bet", auth, async (req, res) => {
+  const uid = req.uid; let parts = null;
+  try {
+    const cfg = await l77Cfg();
+    if (!cfg.enabled) return res.status(403).json({ ok: false, code: "DISABLED", error: "اللعبة متوقفة حالياً" });
+    const box = String((req.body && req.body.box) || ""), amount = Math.floor(Number(req.body && req.body.amount));
+    if (L77_BOX.indexOf(box) < 0) return res.status(400).json({ ok: false, error: "اختيار غير صالح" });
+    if (cfg.chips.indexOf(amount) < 0) return res.status(400).json({ ok: false, error: "قيمة الرهان غير صالحة" });
+    const t0 = Date.now(), id = l77Id(t0);
+    if (t0 - id * L77.ROUND >= L77.BET - 700) return res.status(409).json({ ok: false, code: "CLOSED", error: "انتهى وقت الرهان — استنى الجولة الجاية ⏳" });
+    const sp = await spend(uid, amount);
+    if (!sp.ok) return res.status(402).json({ ok: false, code: "LOW", error: "رصيدك مش كفاية 🪙" });
+    parts = { main: sp.main, bonus: sp.bonus };
+    if (Date.now() - id * L77.ROUND >= L77.BET) { await refund(uid, parts); parts = null; return res.status(409).json({ ok: false, code: "CLOSED", error: "انتهى وقت الرهان — استنى الجولة الجاية ⏳" }); }
+    const brief = await userBrief(uid).catch(() => ({ name: "", photo: "" }));
+    let over = false;
+    const r = await db.ref("lucky77/rounds/" + id + "/bets/" + uid).transaction((b) => {
+      over = false; b = b || { cherry: 0, seven: 0, watermelon: 0, paid: false };
+      if (b.paid || (Number(b[box]) || 0) + amount > cfg.maxBox) { over = true; return; }
+      b[box] = (Number(b[box]) || 0) + amount; b.name = brief.name; b.photo = brief.photo; return b;
+    });
+    if (!r.committed || over) { await refund(uid, parts); parts = null; return res.status(409).json({ ok: false, code: "MAX", error: "وصلت للحد الأقصى للرهان على الخانة دي" }); }
+    parts = null;
+    res.json({ ok: true, id, my: l77My(r.snapshot.val()), balance: sp.wallet.balance });
+  } catch (e) {
+    console.error("[lucky77/bet]", e);
+    if (parts) { try { await refund(uid, parts); } catch (e2) { console.error("[lucky77/bet] refund failed", uid, parts, e2.message); } }
+    res.status(500).json({ ok: false, error: "تعذر تسجيل الرهان — اترد رصيدك" });
+  }
+});
+
+app.post("/lucky77/myHistory", auth, async (req, res) => {
+  try {
+    const s = await db.ref("lucky77/userLog/" + req.uid).orderByKey().limitToLast(30).once("value");
+    const list = []; s.forEach((c) => { const v = c.val() || {}; list.push({ id: Number(c.key), sym: v.sym, inner: v.inner, bet: v.bet, win: v.win, t: v.t }); });
+    list.reverse(); res.json({ ok: true, list });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل السجل" }); }
+});
+
+app.post("/admin/lucky77Stats", auth, adminOnly, async (req, res) => {
+  try { const s = (await db.ref("lucky77/stats").once("value")).val() || {}; res.json({ ok: true, bets: Number(s.bets) || 0, paid: Number(s.paid) || 0, rounds: Number(s.rounds) || 0 }); }
+  catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الإحصائيات" }); }
+});
+
 /* أي مسار غير موجود يرجّع JSON بدل صفحة HTML */
 app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));
 

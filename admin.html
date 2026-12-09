@@ -304,6 +304,59 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <div class="scroll"><table><thead><tr><th>الوكيل</th><th>ID</th><th>الرصيد 🪙</th><th>استلم</th><th>أرسل</th><th>الشارة</th><th>الحالة</th></tr></thead><tbody id="ag-body"></tbody></table></div>
       </div>
     </section>
+    <section data-sec="games" class="hidden">
+      <div class="card">
+        <h2>🎮 الألعاب (قسم الألعاب جوه الغرفة)</h2>
+        <p class="mut">من هنا بتتحكم في اللعبة: <b>إظهار/إخفاء</b>، <b>الترتيب</b> (رقم أصغر = بيظهر الأول)، وتقدر تضيف ألعاب «قريباً». اضغط «حفظ الترتيب» بعد التعديل — بيتطبق فوراً على كل المستخدمين.</p>
+        <div class="scroll"><table><thead><tr><th>اللعبة</th><th>الاسم</th><th>الترتيب</th><th>ظاهرة؟</th><th></th></tr></thead><tbody id="gm-body"></tbody></table></div>
+        <div class="row" style="margin-top:10px"><button class="btn ok" id="gm-save" type="button">💾 حفظ الترتيب والظهور</button></div>
+        <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+        <h3 style="margin:0 0 8px;font-size:14px">➕ إضافة لعبة «قريباً»</h3>
+        <div class="row"><label class="grow">اسم اللعبة<input id="gm-new-name" type="text" maxlength="30" /></label><label class="grow">رابط الأيقونة (اختياري)<input id="gm-new-icon" type="text" dir="ltr" placeholder="https://…" /></label></div>
+        <button class="btn" id="gm-add" type="button">إضافة</button>
+      </div>
+      <div class="card">
+        <h2>🎰 إعدادات LUCKY 77</h2>
+        <label><input id="l7-on" type="checkbox" style="width:auto"> تفعيل اللعبة (لو اتقفلت: مبتتفتحش ولا الرهانات بتتقبل)</label>
+        <h3 style="margin:10px 0 6px;font-size:14px">🎯 احتمالات الرموز (أوزان — النسبة = الوزن ÷ مجموع الأوزان)</h3>
+        <div class="row">
+          <label class="grow">🍒 كرز<input id="l7-w-cherry" type="number" min="0" step="1" /></label>
+          <label class="grow">🍉 بطيخ<input id="l7-w-watermelon" type="number" min="0" step="1" /></label>
+          <label class="grow">7️⃣ سبعة<input id="l7-w-seven" type="number" min="0" step="1" /></label>
+          <label class="grow">🔔 جرس (بدون خانة)<input id="l7-w-bell" type="number" min="0" step="1" /></label>
+          <label class="grow">⭐ نجمة (بدون خانة)<input id="l7-w-star" type="number" min="0" step="1" /></label>
+        </div>
+        <h3 style="margin:10px 0 6px;font-size:14px">✖️ مضاعف كل خانة</h3>
+        <div class="row">
+          <label class="grow">🍒 كرز ×<input id="l7-m-cherry" type="number" min="1" step="0.1" /></label>
+          <label class="grow">7️⃣ سبعة ×<input id="l7-m-seven" type="number" min="1" step="0.1" /></label>
+          <label class="grow">🍉 بطيخ ×<input id="l7-m-watermelon" type="number" min="1" step="0.1" /></label>
+        </div>
+        <h3 style="margin:10px 0 6px;font-size:14px">🌀 أوزان مضاعفات العجلة الداخلية</h3>
+        <div class="row">
+          <label class="grow">x1<input id="l7-i-x1" type="number" min="0" step="1" /></label>
+          <label class="grow">x1.2<input id="l7-i-x12" type="number" min="0" step="1" /></label>
+          <label class="grow">x1.5<input id="l7-i-x15" type="number" min="0" step="1" /></label>
+          <label class="grow">x2<input id="l7-i-x2" type="number" min="0" step="1" /></label>
+        </div>
+        <div class="row">
+          <label class="grow">قيم الرقاقات (فاصلة بينهم، حد أقصى 6)<input id="l7-chips" type="text" dir="ltr" placeholder="500,2500,5000,25000" /></label>
+          <label class="grow">أقصى رهان على الخانة الواحدة في الجولة<input id="l7-max" type="number" min="1000" step="1000" /></label>
+        </div>
+        <div class="card" style="background:var(--panel2);margin:10px 0 0"><b>📈 نسبة الرجوع للاعبين (RTP) المحسوبة:</b>
+          <div id="l7-rtp" class="mut" style="margin-top:6px;line-height:1.9"></div></div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ok" id="l7-save" type="button">💾 حفظ إعدادات اللعبة</button>
+          <button class="btn bad" id="l7-reset" type="button">↩️ الرجوع للإعدادات الافتراضية</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>📊 إحصائيات LUCKY 77</h2>
+        <div class="grid" id="l7-stats"><div class="mut">جاري التحميل…</div></div>
+        <button class="btn ghost sm" id="l7-refresh" type="button" style="margin-top:8px">🔄 تحديث</button>
+      </div>
+    </section>
+
     <section data-sec="store" class="hidden">
       <div class="card"><h2 style="margin:0">🛍️ إدارة المتجر</h2>
         <p class="mut" style="margin:6px 0 0">كل قسم له لوحة تحكم مستقلة — اللي بتضيفه هنا بيظهر للمستخدمين في «البروفايل ← المتجر»، وبعد الشراء بيروح على «🎒 حقيبتي» والمستخدم هو اللي يفعّله أو يوقّفه.</p>
@@ -461,9 +514,9 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
-function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad()}
+function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
 
 $("login-btn").onclick=async()=>{
@@ -1425,6 +1478,102 @@ $("th-reset").onclick=()=>{if(!confirm("الرجوع للألوان الافتر
   thCur=Object.assign({},TH_PRESETS[0].c);thBuild();toast("تم الرجوع للألوان الافتراضية");
 })};
 thBuild();
+</script>
+<script>
+/* ===== 🎮 الألعاب + LUCKY 77 ===== */
+const GM_DEF={name:"LUCKY 77",weights:{cherry:39,watermelon:39,seven:10,bell:6,star:6},mult:{cherry:2,seven:8,watermelon:2},inner:{x1:55,x12:20,x15:15,x2:10},chips:[500,2500,5000,25000],maxBox:2000000};
+const GM_IV={x1:1,x12:1.2,x15:1.5,x2:2};
+let GM={};
+function gmArr(v){return Array.isArray(v)?v:(v&&typeof v==="object"?Object.values(v):[])}
+async function gmLoad(){
+  try{
+    const snap=await db.ref("app_settings/games").once("value");GM=snap.val()||{};
+    if(!GM.lucky77)GM.lucky77={};
+    gmRender();gmFillCfg();l7Stats();
+  }catch(e){toast("تعذر تحميل الألعاب — تحقق من الصلاحيات")}
+}
+function gmRender(){
+  const ids=Object.keys(GM).filter(k=>GM[k]&&typeof GM[k]==="object");
+  ids.sort((a,b)=>(Number(GM[a].order)||99)-(Number(GM[b].order)||99));
+  $("gm-body").innerHTML=ids.map((id,i)=>{const g=GM[id],built=id==="lucky77";
+    return `<tr data-id="${esc(id)}"><td>${built?"🎰":"🎮"} <small class="mut">${esc(id)}</small></td>
+      <td><input data-f="name" value="${esc(g.name||(built?"LUCKY 77":id))}" ${built?"":""}></td>
+      <td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-mv="-1" ${i===0?"disabled":""}>▲</button><input data-f="order" type="number" min="1" step="1" value="${i+1}" style="width:64px"><button class="btn sm ghost" data-mv="1" ${i===ids.length-1?"disabled":""}>▼</button></div></td>
+      <td><input data-f="enabled" type="checkbox" style="width:auto" ${g.enabled!==false?"checked":""}></td>
+      <td>${built?`<span class="mut">${g.enabled===false?"مخفية":"ظاهرة"}</span>`:`<button class="btn bad sm" data-del="${esc(id)}">حذف</button>`}</td></tr>`}).join("")||`<tr><td colspan="5" class="mut">لا توجد ألعاب</td></tr>`;
+}
+function gmRows(){return Array.from($("gm-body").querySelectorAll("tr[data-id]"))}
+$("gm-body").onclick=e=>{
+  const mv=e.target.closest("[data-mv]"),del=e.target.closest("[data-del]");
+  if(mv){const rows=gmRows(),tr=mv.closest("tr"),i=rows.indexOf(tr),j=i+Number(mv.dataset.mv);
+    if(j<0||j>=rows.length)return;
+    const ord=rows.map(r=>r.dataset.id);ord.splice(j,0,ord.splice(i,1)[0]);
+    ord.forEach((id,k)=>{GM[id].order=k+1});
+    gmRows().forEach(r=>{GM[r.dataset.id].name=r.querySelector('[data-f="name"]').value.trim()||GM[r.dataset.id].name;GM[r.dataset.id].enabled=r.querySelector('[data-f="enabled"]').checked});
+    gmRender();return}
+  if(del){if(!confirm("حذف اللعبة دي نهائياً من القائمة؟"))return;run(async()=>{await db.ref("app_settings/games/"+del.dataset.del).remove();audit({action:"gameDelete",note:del.dataset.del});toast("تم الحذف ✅");gmLoad()})}
+};
+$("gm-save").onclick=()=>run(async()=>{
+  const rows=gmRows(),upd={};
+  const arr=rows.map(r=>({id:r.dataset.id,order:Number(r.querySelector('[data-f="order"]').value)||99,name:r.querySelector('[data-f="name"]').value.trim(),enabled:r.querySelector('[data-f="enabled"]').checked}));
+  arr.sort((a,b)=>a.order-b.order||0);
+  arr.forEach((g,i)=>{upd[g.id+"/order"]=i+1;upd[g.id+"/enabled"]=g.enabled;if(g.name)upd[g.id+"/name"]=g.name.slice(0,30);if(g.id!=="lucky77"&&!(GM[g.id]&&GM[g.id].soon))upd[g.id+"/soon"]=true});
+  await db.ref("app_settings/games").update(upd);audit({action:"gamesSave",note:arr.map(g=>g.id+":"+g.order+(g.enabled?"":"(off)")).join(" ")});
+  toast("تم حفظ الترتيب والظهور ✅");gmLoad();
+});
+$("gm-add").onclick=()=>run(async()=>{
+  const name=$("gm-new-name").value.trim();if(!name)return toast("اكتب اسم اللعبة");
+  const icon=$("gm-new-icon").value.trim();if(icon&&!/^https:\/\//.test(icon))return toast("رابط الأيقونة لازم يبدأ بـ https://");
+  const id="g"+Date.now().toString(36);
+  const max=Math.max(0,...Object.values(GM).map(g=>Number(g&&g.order)||0));
+  await db.ref("app_settings/games/"+id).set({id,name:name.slice(0,30),icon,soon:true,enabled:true,order:max+1});
+  $("gm-new-name").value="";$("gm-new-icon").value="";toast("تمت الإضافة ✅");gmLoad();
+});
+function l7v(id){return Number($(id).value)}
+function gmFillCfg(){
+  const c=GM.lucky77||{},w=c.weights||{},m=c.mult||{},iw=c.inner||{};
+  $("l7-on").checked=c.enabled!==false;
+  ["cherry","watermelon","seven","bell","star"].forEach(k=>$("l7-w-"+k).value=w[k]!=null?w[k]:GM_DEF.weights[k]);
+  ["cherry","seven","watermelon"].forEach(k=>$("l7-m-"+k).value=m[k]!=null?m[k]:GM_DEF.mult[k]);
+  Object.keys(GM_IV).forEach(k=>$("l7-i-"+k).value=iw[k]!=null?iw[k]:GM_DEF.inner[k]);
+  const ch=gmArr(c.chips);$("l7-chips").value=(ch.length?ch:GM_DEF.chips).join(",");
+  $("l7-max").value=c.maxBox!=null?c.maxBox:GM_DEF.maxBox;
+  l7Rtp();
+}
+function l7Rtp(){
+  const W=["cherry","watermelon","seven","bell","star"].map(k=>Math.max(0,l7v("l7-w-"+k)||0)),tot=W.reduce((a,b)=>a+b,0);
+  const IW=Object.keys(GM_IV).map(k=>Math.max(0,l7v("l7-i-"+k)||0)),it=IW.reduce((a,b)=>a+b,0);
+  if(!tot||!it){$("l7-rtp").textContent="الأوزان لازم يكون مجموعها أكبر من صفر";return}
+  const avg=Object.keys(GM_IV).reduce((a,k,i)=>a+GM_IV[k]*IW[i],0)/it;
+  const p={cherry:W[0]/tot,watermelon:W[1]/tot,seven:W[2]/tot};
+  const row=(n,k)=>{const r=p[k]*Math.max(1,l7v("l7-m-"+k)||1)*avg*100;return `${n}: احتمال ${(p[k]*100).toFixed(1)}% × مضاعف ${l7v("l7-m-"+k)} × متوسط العجلة الداخلية ${avg.toFixed(3)} = <b style="color:${r>100?"#ff6b6b":"#4ade80"}">${r.toFixed(1)}%</b>`};
+  $("l7-rtp").innerHTML=row("🍒 كرز","cherry")+"<br>"+row("7️⃣ سبعة","seven")+"<br>"+row("🍉 بطيخ","watermelon")+`<br><span class="mut">أقل من 100% = الربح لصالح التطبيق · أكتر من 100% = اللاعبين هيكسبوا في المتوسط (احذر!)</span>`;
+}
+document.querySelector('[data-sec="games"]').addEventListener("input",e=>{if(e.target.id&&e.target.id.startsWith("l7-"))l7Rtp()});
+$("l7-save").onclick=()=>run(async()=>{
+  const W={},M={},I={};
+  ["cherry","watermelon","seven","bell","star"].forEach(k=>W[k]=Math.max(0,l7v("l7-w-"+k)||0));
+  if(!Object.values(W).some(v=>v>0))return toast("لازم وزن واحد على الأقل أكبر من صفر");
+  ["cherry","seven","watermelon"].forEach(k=>M[k]=Math.min(100,Math.max(1,l7v("l7-m-"+k)||1)));
+  Object.keys(GM_IV).forEach(k=>I[k]=Math.max(0,l7v("l7-i-"+k)||0));
+  if(!Object.values(I).some(v=>v>0))return toast("لازم وزن واحد على الأقل في العجلة الداخلية");
+  const chips=Array.from(new Set($("l7-chips").value.split(/[,،\s]+/).map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=10000000).map(Math.floor))).sort((a,b)=>a-b).slice(0,6);
+  if(!chips.length)return toast("اكتب قيمة رقاقة واحدة على الأقل");
+  const maxBox=Math.max(1000,Math.floor(l7v("l7-max")||GM_DEF.maxBox));
+  await db.ref("app_settings/games/lucky77").update({enabled:$("l7-on").checked,weights:W,mult:M,inner:I,chips,maxBox});
+  audit({action:"lucky77Save",note:JSON.stringify({W,M,I,chips,maxBox})});
+  toast("تم حفظ إعدادات LUCKY 77 ✅ (بتتطبق من الجولة الجاية)");gmLoad();
+});
+$("l7-reset").onclick=()=>{if(!confirm("الرجوع للإعدادات الافتراضية؟"))return;run(async()=>{
+  await db.ref("app_settings/games/lucky77").update({weights:GM_DEF.weights,mult:GM_DEF.mult,inner:GM_DEF.inner,chips:GM_DEF.chips,maxBox:GM_DEF.maxBox});
+  audit({action:"lucky77Reset"});toast("تم الرجوع للافتراضي ✅");gmLoad()})};
+async function l7Stats(){
+  try{const d=await callApi("/admin/lucky77Stats");
+    const rtp=d.bets?(d.paid/d.bets*100).toFixed(1)+"%":"—";
+    $("l7-stats").innerHTML=[["🎲 جولات فيها رهان",num(d.rounds)],["💸 إجمالي الرهانات",num(d.bets)],["🏆 إجمالي الجوائز",num(d.paid)],["💰 صافي ربح التطبيق",num(d.bets-d.paid)],["📈 RTP الفعلي",rtp]].map(s=>`<div class="stat"><small>${s[0]}</small><b>${s[1]}</b></div>`).join("")}
+  catch(e){$("l7-stats").innerHTML=`<div class="mut">${esc(e.message||"تعذر تحميل الإحصائيات")}</div>`}
+}
+$("l7-refresh").onclick=l7Stats;
 </script>
 </body>
 </html>

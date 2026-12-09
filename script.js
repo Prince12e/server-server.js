@@ -2423,6 +2423,7 @@
   /* ===== زر الرجوع: يقفل أعلى شاشة مفتوحة، ولا يخرج من التطبيق إلا من الرئيسية (ضغطتين) ===== */
   function handleBack() {
     if (ckClose(true)) return true;
+    try { if (global.RVGames && global.RVGames.close && global.RVGames.close()) return true; } catch (e) { /* */ }
     var sh = $("sheet"), cup = $("gift-cup-page");
     if (sh && sh.classList.contains("open")) { closeSheet(); return true; }
     var upg = $("up-page"); if (upg && upg.classList.contains("open")) { closeUserProfile(); return true; }
@@ -5817,7 +5818,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       });
     }
     on("room-gift-dock", giftSheet);
-    on("room-games-dock", function () { toast("\ud83c\udfae \u0627\u0644\u0623\u0644\u0639\u0627\u0628 \u0642\u0631\u064a\u0628\u0627\u064b"); });
+    on("room-games-dock", function () { if (global.RVGames && global.RVGames.open) global.RVGames.open(); else toast("\ud83c\udfae \u0627\u0644\u0623\u0644\u0639\u0627\u0628 \u0642\u0631\u064a\u0628\u0627\u064b"); });
     var tbx = document.querySelector(".room-toolbar");
     on("chip-presence", presenceSheet); on("chip-guide", giftGuideSheet);
     on("room-grid-btn", function () { if (tbx) tbx.classList.toggle("show"); });
@@ -6629,4 +6630,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
   global.__RV_SCRIPT_END = true;
 
+  /* جسر لقسم الألعاب (games.js) */
+  global.RV_BRIDGE = {
+    api: function (ep, body) { return callEconomyApi(ep, body); },
+    toast: function (m) { toast(m); },
+    me: function () { return S && S.me; },
+    settings: function () { return (S && S.appSettings) || {}; },
+    isGuest: function () { return !!(UI && UI.isGuest); },
+    setCoins: function (n) { if (typeof n === "number" && S && S.me) { S.me.coins = n; try { saveLocal(); renderTop(); } catch (e) { /* */ } } }
+  };
 })(typeof window !== "undefined" ? window : globalThis);
