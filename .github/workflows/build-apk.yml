@@ -29,7 +29,7 @@ jobs:
             [ -f "$f" ] || { echo "::error::الملف الأساسي $f مش موجود في الريبو (راجع الاسم)"; exit 1; }
           done
           [ -f admin.html ] || { [ -f iadmin.html ] && cp iadmin.html admin.html && echo "::notice::iadmin.html copied to admin.html"; }
-          for f in index.html admin.html script.js manifest.json sw.js ice-theme.css; do
+          for f in index.html admin.html script.js games.js manifest.json sw.js ice-theme.css; do
             b="${f%.*}"; e="${f##*.}"
             if [ -f "$f" ]; then cp "$f" "www/$f"
             else
@@ -38,6 +38,7 @@ jobs:
               else echo "::warning::skip $f (not found)"; fi
             fi
           done
+          [ -d games ] && cp -r games www/games || true
           cp *.png www/ 2>/dev/null || true
           cp *.webp www/ 2>/dev/null || true
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor-firebase/authentication@6 firebase@10
