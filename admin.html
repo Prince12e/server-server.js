@@ -353,6 +353,29 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <div class="grid" id="l7-stats"><div class="mut">جاري التحميل…</div></div>
         <button class="btn ghost sm" id="l7-refresh" type="button" style="margin-top:8px">🔄 تحديث</button>
       </div>
+      <div class="card">
+        <h2>🐱 إعدادات GREEDYLION</h2>
+        <label><input id="gd-on" type="checkbox" style="width:auto"> تفعيل اللعبة (لو اتقفلت: الرهانات بتتوقف فعلياً من السيرفر، والجولات اللي فيها رهانات بتتسوّى وتتدفع عادي)</label>
+        <h3 style="margin:10px 0 6px;font-size:14px">🎯 وزن الفوز ومضاعف كل طعام (النسبة = الوزن ÷ مجموع الأوزان)</h3>
+        <div id="gd-foods" class="scroll"></div>
+        <div class="row" style="margin-top:10px">
+          <label class="grow">أقل رهان<input id="gd-min" type="number" min="1" step="1" /></label>
+          <label class="grow">أقصى رهان في العملية الواحدة<input id="gd-max" type="number" min="1" step="1" /></label>
+          <label class="grow">أقصى مجموع رهانات للاعب في الجولة<input id="gd-round" type="number" min="1" step="1" /></label>
+        </div>
+        <div class="card" style="background:var(--panel2);margin:10px 0 0"><b>📈 نسبة الرجوع للاعبين (RTP) المحسوبة لكل طعام:</b>
+          <div id="gd-rtp" class="mut" style="margin-top:6px;line-height:1.9"></div></div>
+        <p class="mut" style="margin:8px 0 0">التعديلات بتتطبق من الجولة الجاية (الجولة الحالية بتكمل بإعداداتها).</p>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ok" id="gd-save" type="button">💾 حفظ إعدادات GREEDYLION</button>
+          <button class="btn bad" id="gd-reset" type="button">↩️ الرجوع للإعدادات الافتراضية</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>📊 إحصائيات GREEDYLION</h2>
+        <div class="grid" id="gd-stats"><div class="mut">جاري التحميل…</div></div>
+        <button class="btn ghost sm" id="gd-refresh" type="button" style="margin-top:8px">🔄 تحديث</button>
+      </div>
     </section>
 
     <section data-sec="store" class="hidden">
@@ -1486,16 +1509,16 @@ function gmArr(v){return Array.isArray(v)?v:(v&&typeof v==="object"?Object.value
 async function gmLoad(){
   try{
     const snap=await db.ref("app_settings/games").once("value");GM=snap.val()||{};
-    if(!GM.lucky77)GM.lucky77={};
-    gmRender();gmFillCfg();l7Stats();
+    if(!GM.lucky77)GM.lucky77={};if(!GM.greedylion)GM.greedylion={};
+    gmRender();gmFillCfg();l7Stats();gdFill();gdStats();
   }catch(e){toast("تعذر تحميل الألعاب — تحقق من الصلاحيات")}
 }
 function gmRender(){
   const ids=Object.keys(GM).filter(k=>GM[k]&&typeof GM[k]==="object");
   ids.sort((a,b)=>(Number(GM[a].order)||99)-(Number(GM[b].order)||99));
-  $("gm-body").innerHTML=ids.map((id,i)=>{const g=GM[id],built=id==="lucky77";
-    return `<tr data-id="${esc(id)}"><td>${built?"🎰":"🎮"} <small class="mut">${esc(id)}</small></td>
-      <td><input data-f="name" value="${esc(g.name||(built?"LUCKY 77":id))}" ${built?"":""}></td>
+  $("gm-body").innerHTML=ids.map((id,i)=>{const g=GM[id],built=id==="lucky77"||id==="greedylion";
+    return `<tr data-id="${esc(id)}"><td>${id==="greedylion"?"🐱":built?"🎰":"🎮"} <small class="mut">${esc(id)}</small></td>
+      <td><input data-f="name" value="${esc(g.name||(id==="greedylion"?"GREEDYLION":built?"LUCKY 77":id))}" ${built?"":""}></td>
       <td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-mv="-1" ${i===0?"disabled":""}>▲</button><input data-f="order" type="number" min="1" step="1" value="${i+1}" style="width:64px"><button class="btn sm ghost" data-mv="1" ${i===ids.length-1?"disabled":""}>▼</button></div></td>
       <td><input data-f="enabled" type="checkbox" style="width:auto" ${g.enabled!==false?"checked":""}></td>
       <td>${built?`<span class="mut">${g.enabled===false?"مخفية":"ظاهرة"}</span>`:`<button class="btn bad sm" data-del="${esc(id)}">حذف</button>`}</td></tr>`}).join("")||`<tr><td colspan="5" class="mut">لا توجد ألعاب</td></tr>`;
@@ -1515,7 +1538,7 @@ $("gm-save").onclick=()=>run(async()=>{
   const rows=gmRows(),upd={};
   const arr=rows.map(r=>({id:r.dataset.id,order:Number(r.querySelector('[data-f="order"]').value)||99,name:r.querySelector('[data-f="name"]').value.trim(),enabled:r.querySelector('[data-f="enabled"]').checked}));
   arr.sort((a,b)=>a.order-b.order||0);
-  arr.forEach((g,i)=>{upd[g.id+"/order"]=i+1;upd[g.id+"/enabled"]=g.enabled;if(g.name)upd[g.id+"/name"]=g.name.slice(0,30);if(g.id!=="lucky77"&&!(GM[g.id]&&GM[g.id].soon))upd[g.id+"/soon"]=true});
+  arr.forEach((g,i)=>{upd[g.id+"/order"]=i+1;upd[g.id+"/enabled"]=g.enabled;if(g.name)upd[g.id+"/name"]=g.name.slice(0,30);if(g.id!=="lucky77"&&g.id!=="greedylion"&&!(GM[g.id]&&GM[g.id].soon))upd[g.id+"/soon"]=true});
   await db.ref("app_settings/games").update(upd);audit({action:"gamesSave",note:arr.map(g=>g.id+":"+g.order+(g.enabled?"":"(off)")).join(" ")});
   toast("تم حفظ الترتيب والظهور ✅");gmLoad();
 });
@@ -1572,6 +1595,46 @@ async function l7Stats(){
   catch(e){$("l7-stats").innerHTML=`<div class="mut">${esc(e.message||"تعذر تحميل الإحصائيات")}</div>`}
 }
 $("l7-refresh").onclick=l7Stats;
+/* ===== 🐱 GREEDYLION ===== */
+const GD_FOODS=[["strawberry","🍓 الفراولة"],["chicken","🍗 الدجاج"],["octopus","🐙 الأخطبوط"],["fish","🐟 السمك"],["meat","🥩 اللحم"],["grapes","🍇 العنب"],["salad","🥗 السلطة"],["corn","🌽 الذرة"]];
+const GD_DEF={mult:{strawberry:5,chicken:45,octopus:25,fish:15,meat:10,grapes:5,salad:5,corn:5},weights:{strawberry:90,chicken:10,octopus:18,fish:30,meat:45,grapes:90,salad:90,corn:90},minBet:1,maxBet:1000000,maxRound:2000000};
+function gdV(id){return Number($(id).value)}
+function gdBuild(){
+  if($("gd-foods").dataset.b)return;$("gd-foods").dataset.b="1";
+  $("gd-foods").innerHTML='<table><thead><tr><th>الطعام</th><th>الوزن</th><th>المضاعف ×</th></tr></thead><tbody>'+GD_FOODS.map(f=>`<tr><td>${f[1]}</td><td><input id="gd-w-${f[0]}" type="number" min="0" step="1" style="width:90px"></td><td><input id="gd-m-${f[0]}" type="number" min="1" step="0.5" style="width:90px"></td></tr>`).join("")+'</tbody></table>';
+}
+function gdFill(){
+  gdBuild();const c=GM.greedylion||{},w=c.weights||{},m=c.mult||{};
+  $("gd-on").checked=c.enabled!==false;
+  GD_FOODS.forEach(f=>{$("gd-w-"+f[0]).value=w[f[0]]!=null?w[f[0]]:GD_DEF.weights[f[0]];$("gd-m-"+f[0]).value=m[f[0]]!=null?m[f[0]]:GD_DEF.mult[f[0]]});
+  $("gd-min").value=c.minBet!=null?c.minBet:GD_DEF.minBet;$("gd-max").value=c.maxBet!=null?c.maxBet:GD_DEF.maxBet;$("gd-round").value=c.maxRound!=null?c.maxRound:GD_DEF.maxRound;
+  gdRtp();
+}
+function gdRtp(){
+  const W=GD_FOODS.map(f=>Math.max(0,gdV("gd-w-"+f[0])||0)),tot=W.reduce((a,b)=>a+b,0);
+  if(!tot){$("gd-rtp").textContent="الأوزان لازم يكون مجموعها أكبر من صفر";return}
+  $("gd-rtp").innerHTML=GD_FOODS.map((f,i)=>{const p=W[i]/tot,mu=Math.max(1,gdV("gd-m-"+f[0])||1),r=p*mu*100;return `${f[1]}: احتمال ${(p*100).toFixed(1)}% × مضاعف ${mu} = <b style="color:${r>100?"#ff6b6b":"#4ade80"}">${r.toFixed(1)}%</b>`}).join("<br>")+'<br><span class="mut">أقل من 100% = الربح لصالح التطبيق · أكتر من 100% = اللاعبين هيكسبوا في المتوسط (احذر!)</span>';
+}
+document.querySelector('[data-sec="games"]').addEventListener("input",e=>{if(e.target.id&&e.target.id.startsWith("gd-"))gdRtp()});
+$("gd-save").onclick=()=>run(async()=>{
+  const W={},M={};
+  GD_FOODS.forEach(f=>{W[f[0]]=Math.min(100000,Math.max(0,gdV("gd-w-"+f[0])||0));M[f[0]]=Math.min(1000,Math.max(1,gdV("gd-m-"+f[0])||1))});
+  if(!Object.values(W).some(v=>v>0))return toast("لازم وزن واحد على الأقل أكبر من صفر");
+  const minBet=Math.max(1,Math.floor(gdV("gd-min")||1)),maxBet=Math.max(minBet,Math.floor(gdV("gd-max")||GD_DEF.maxBet)),maxRound=Math.max(maxBet,Math.floor(gdV("gd-round")||GD_DEF.maxRound));
+  await db.ref("app_settings/games/greedylion").update({enabled:$("gd-on").checked,weights:W,mult:M,minBet,maxBet,maxRound});
+  audit({action:"greedylionSave",note:JSON.stringify({on:$("gd-on").checked,W,M,minBet,maxBet,maxRound})});
+  toast("تم حفظ إعدادات GREEDYLION ✅ (بتتطبق من الجولة الجاية)");gmLoad();
+});
+$("gd-reset").onclick=()=>{if(!confirm("الرجوع للإعدادات الافتراضية؟"))return;run(async()=>{
+  await db.ref("app_settings/games/greedylion").update({weights:GD_DEF.weights,mult:GD_DEF.mult,minBet:GD_DEF.minBet,maxBet:GD_DEF.maxBet,maxRound:GD_DEF.maxRound});
+  audit({action:"greedylionReset"});toast("تم الرجوع للافتراضي ✅");gmLoad()})};
+async function gdStats(){
+  try{const d=await callApi("/admin/greedylionStats");
+    const rtp=d.bets?(d.paid/d.bets*100).toFixed(1)+"%":"—";
+    $("gd-stats").innerHTML=[["🎲 جولات فيها رهان",num(d.rounds)],["💸 إجمالي الرهانات",num(d.bets)],["🏆 إجمالي الجوائز",num(d.paid)],["💰 صافي ربح التطبيق",num(d.bets-d.paid)],["📈 RTP الفعلي",rtp]].map(s=>`<div class="stat"><small>${s[0]}</small><b>${s[1]}</b></div>`).join("")}
+  catch(e){$("gd-stats").innerHTML=`<div class="mut">${esc(e.message||"تعذر تحميل الإحصائيات")}</div>`}
+}
+$("gd-refresh").onclick=gdStats;
 </script>
 </body>
 </html>
