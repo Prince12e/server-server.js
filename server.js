@@ -1096,7 +1096,7 @@ const GDL_DEF = {
   name: "GREEDYLION",
   mult: { strawberry: 5, chicken: 45, octopus: 25, fish: 15, meat: 10, grapes: 5, salad: 5, corn: 5 },
   weights: { strawberry: 90, chicken: 10, octopus: 18, fish: 30, meat: 45, grapes: 90, salad: 90, corn: 90 },
-  minBet: 1, maxBet: 1000000, maxRound: 2000000,
+  minBet: 1, maxBet: 1000000, maxRound: 2000000, chips: [10000, 50000, 100000, 1000000],
 };
 const GDL_SECRET = process.env.GREEDYLION_SECRET || crypto.createHash("sha256").update("greedylion|" + String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PRIVATE_KEY || "rv")).digest("hex");
 const gdlId = (t) => Math.floor(t / GDL.ROUND);
@@ -1112,7 +1112,10 @@ async function gdlCfg() {
   const minBet = Math.floor(nz(raw.minBet, GDL_DEF.minBet, 1, 1000000000));
   const maxBet = Math.floor(nz(raw.maxBet, GDL_DEF.maxBet, minBet, 1000000000));
   const maxRound = Math.floor(nz(raw.maxRound, GDL_DEF.maxRound, maxBet, 10000000000));
-  return { enabled: raw.enabled !== false, name: String(raw.name || GDL_DEF.name).slice(0, 40), mult, weights, minBet, maxBet, maxRound };
+  let chips = Array.isArray(raw.chips) ? raw.chips : (raw.chips && typeof raw.chips === "object" ? Object.values(raw.chips) : []);
+  chips = Array.from(new Set(chips.map((c) => Math.floor(Number(c))).filter((c) => c >= 1 && c <= 1000000000))).sort((a, b) => a - b).slice(0, 5);
+  if (!chips.length) chips = GDL_DEF.chips.slice();
+  return { enabled: raw.enabled !== false, name: String(raw.name || GDL_DEF.name).slice(0, 40), mult, weights, minBet, maxBet, maxRound, chips };
 }
 /* إعدادات الجولة بتتثبّت مرة واحدة أول ما الجولة تتلمس — تعديل الأدمن بيتطبق من الجولة الجاية وما بيغيّرش جولة فيها رهانات */
 async function gdlRoundCfg(id, live) {
@@ -1181,7 +1184,7 @@ app.post("/greedylion/state", auth, async (req,res) => {
     ]);
     const history=[]; hist.forEach(c=>history.push({id:Number(c.key),winner:(c.val()||{}).winner})); history.reverse();
     const lm=lastMine.val()||{};
-    res.json({ok:true,now,id,elapsed,betMs:GDL.BET,roundMs:GDL.ROUND,name:live.name,
+    res.json({ok:true,now,id,elapsed,betMs:GDL.BET,roundMs:GDL.ROUND,revealMs:GDL.REVEAL,chips:live.chips,name:live.name,
       foods:GDL_FOODS.map(f=>({...f,mult:Number(rc.mult[f.id])||f.mult})),
       limits:{min:rc.minBet,max:rc.maxBet,round:rc.maxRound},
       my:Object.fromEntries(GDL_FOODS.map(f=>[f.id,Number((mine.val()||{})[f.id])||0])),

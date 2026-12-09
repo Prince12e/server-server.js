@@ -363,6 +363,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
           <label class="grow">أقصى رهان في العملية الواحدة<input id="gd-max" type="number" min="1" step="1" /></label>
           <label class="grow">أقصى مجموع رهانات للاعب في الجولة<input id="gd-round" type="number" min="1" step="1" /></label>
         </div>
+        <div class="row"><label class="grow">قيم الرقاقات (فاصلة بينهم، حد أقصى 5)<input id="gd-chips" type="text" dir="ltr" placeholder="10000,50000,100000,1000000" /></label></div>
         <div class="card" style="background:var(--panel2);margin:10px 0 0"><b>📈 نسبة الرجوع للاعبين (RTP) المحسوبة لكل طعام:</b>
           <div id="gd-rtp" class="mut" style="margin-top:6px;line-height:1.9"></div></div>
         <p class="mut" style="margin:8px 0 0">التعديلات بتتطبق من الجولة الجاية (الجولة الحالية بتكمل بإعداداتها).</p>
@@ -1597,7 +1598,7 @@ async function l7Stats(){
 $("l7-refresh").onclick=l7Stats;
 /* ===== 🐱 GREEDYLION ===== */
 const GD_FOODS=[["strawberry","🍓 الفراولة"],["chicken","🍗 الدجاج"],["octopus","🐙 الأخطبوط"],["fish","🐟 السمك"],["meat","🥩 اللحم"],["grapes","🍇 العنب"],["salad","🥗 السلطة"],["corn","🌽 الذرة"]];
-const GD_DEF={mult:{strawberry:5,chicken:45,octopus:25,fish:15,meat:10,grapes:5,salad:5,corn:5},weights:{strawberry:90,chicken:10,octopus:18,fish:30,meat:45,grapes:90,salad:90,corn:90},minBet:1,maxBet:1000000,maxRound:2000000};
+const GD_DEF={mult:{strawberry:5,chicken:45,octopus:25,fish:15,meat:10,grapes:5,salad:5,corn:5},weights:{strawberry:90,chicken:10,octopus:18,fish:30,meat:45,grapes:90,salad:90,corn:90},minBet:1,maxBet:1000000,maxRound:2000000,chips:[10000,50000,100000,1000000]};
 function gdV(id){return Number($(id).value)}
 function gdBuild(){
   if($("gd-foods").dataset.b)return;$("gd-foods").dataset.b="1";
@@ -1608,6 +1609,7 @@ function gdFill(){
   $("gd-on").checked=c.enabled!==false;
   GD_FOODS.forEach(f=>{$("gd-w-"+f[0]).value=w[f[0]]!=null?w[f[0]]:GD_DEF.weights[f[0]];$("gd-m-"+f[0]).value=m[f[0]]!=null?m[f[0]]:GD_DEF.mult[f[0]]});
   $("gd-min").value=c.minBet!=null?c.minBet:GD_DEF.minBet;$("gd-max").value=c.maxBet!=null?c.maxBet:GD_DEF.maxBet;$("gd-round").value=c.maxRound!=null?c.maxRound:GD_DEF.maxRound;
+  const ch=gmArr(c.chips);$("gd-chips").value=(ch.length?ch:GD_DEF.chips).join(",");
   gdRtp();
 }
 function gdRtp(){
@@ -1621,12 +1623,14 @@ $("gd-save").onclick=()=>run(async()=>{
   GD_FOODS.forEach(f=>{W[f[0]]=Math.min(100000,Math.max(0,gdV("gd-w-"+f[0])||0));M[f[0]]=Math.min(1000,Math.max(1,gdV("gd-m-"+f[0])||1))});
   if(!Object.values(W).some(v=>v>0))return toast("لازم وزن واحد على الأقل أكبر من صفر");
   const minBet=Math.max(1,Math.floor(gdV("gd-min")||1)),maxBet=Math.max(minBet,Math.floor(gdV("gd-max")||GD_DEF.maxBet)),maxRound=Math.max(maxBet,Math.floor(gdV("gd-round")||GD_DEF.maxRound));
-  await db.ref("app_settings/games/greedylion").update({enabled:$("gd-on").checked,weights:W,mult:M,minBet,maxBet,maxRound});
+  const chips=Array.from(new Set($("gd-chips").value.split(/[,،\s]+/).map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=1000000000).map(Math.floor))).sort((a,b)=>a-b).slice(0,5);
+  if(!chips.length)return toast("اكتب قيمة رقاقة واحدة على الأقل");
+  await db.ref("app_settings/games/greedylion").update({enabled:$("gd-on").checked,weights:W,mult:M,minBet,maxBet,maxRound,chips});
   audit({action:"greedylionSave",note:JSON.stringify({on:$("gd-on").checked,W,M,minBet,maxBet,maxRound})});
   toast("تم حفظ إعدادات GREEDYLION ✅ (بتتطبق من الجولة الجاية)");gmLoad();
 });
 $("gd-reset").onclick=()=>{if(!confirm("الرجوع للإعدادات الافتراضية؟"))return;run(async()=>{
-  await db.ref("app_settings/games/greedylion").update({weights:GD_DEF.weights,mult:GD_DEF.mult,minBet:GD_DEF.minBet,maxBet:GD_DEF.maxBet,maxRound:GD_DEF.maxRound});
+  await db.ref("app_settings/games/greedylion").update({weights:GD_DEF.weights,mult:GD_DEF.mult,minBet:GD_DEF.minBet,maxBet:GD_DEF.maxBet,maxRound:GD_DEF.maxRound,chips:GD_DEF.chips});
   audit({action:"greedylionReset"});toast("تم الرجوع للافتراضي ✅");gmLoad()})};
 async function gdStats(){
   try{const d=await callApi("/admin/greedylionStats");
