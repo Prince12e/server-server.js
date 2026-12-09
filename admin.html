@@ -323,8 +323,6 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
           <label class="grow">🍒 كرز<input id="l7-w-cherry" type="number" min="0" step="1" /></label>
           <label class="grow">🍉 بطيخ<input id="l7-w-watermelon" type="number" min="0" step="1" /></label>
           <label class="grow">7️⃣ سبعة<input id="l7-w-seven" type="number" min="0" step="1" /></label>
-          <label class="grow">🔔 جرس (بدون خانة)<input id="l7-w-bell" type="number" min="0" step="1" /></label>
-          <label class="grow">⭐ نجمة (اتشالت — وزنها بيتضاف للجرس)<input id="l7-w-star" type="number" min="0" step="1" /></label>
         </div>
         <h3 style="margin:10px 0 6px;font-size:14px">✖️ مضاعف كل خانة</h3>
         <div class="row">
@@ -1481,7 +1479,7 @@ thBuild();
 </script>
 <script>
 /* ===== 🎮 الألعاب + LUCKY 77 ===== */
-const GM_DEF={name:"LUCKY 77",weights:{cherry:36,watermelon:36,seven:9,bell:19,star:0},mult:{cherry:2,seven:8,watermelon:2},inner:{x1:60,x12:22,x15:12,x2:6},chips:[500,1500,3500,10000],maxBox:2000000};
+const GM_DEF={name:"LUCKY 77",weights:{cherry:36,watermelon:36,seven:9},mult:{cherry:2,seven:8,watermelon:2},inner:{x1:84,x12:9,x15:4,x2:3},chips:[500,1500,3500,10000],maxBox:2000000};
 const GM_IV={x1:1,x12:1.2,x15:1.5,x2:2};
 let GM={};
 function gmArr(v){return Array.isArray(v)?v:(v&&typeof v==="object"?Object.values(v):[])}
@@ -1531,9 +1529,9 @@ $("gm-add").onclick=()=>run(async()=>{
 });
 function l7v(id){return Number($(id).value)}
 function gmFillCfg(){
-  const c=GM.lucky77||{},w=c.weights||{},m=c.mult||{},iw=c.inner||{};
+  const c=GM.lucky77||{},w=c.weights||{},m=c.mult||{},iw=c.v===2?(c.inner||{}):{};
   $("l7-on").checked=c.enabled!==false;
-  ["cherry","watermelon","seven","bell","star"].forEach(k=>$("l7-w-"+k).value=w[k]!=null?w[k]:GM_DEF.weights[k]);
+  ["cherry","watermelon","seven"].forEach(k=>$("l7-w-"+k).value=w[k]!=null?w[k]:GM_DEF.weights[k]);
   ["cherry","seven","watermelon"].forEach(k=>$("l7-m-"+k).value=m[k]!=null?m[k]:GM_DEF.mult[k]);
   Object.keys(GM_IV).forEach(k=>$("l7-i-"+k).value=iw[k]!=null?iw[k]:GM_DEF.inner[k]);
   const ch=gmArr(c.chips);$("l7-chips").value=(ch.length?ch:GM_DEF.chips).join(",");
@@ -1541,7 +1539,7 @@ function gmFillCfg(){
   l7Rtp();
 }
 function l7Rtp(){
-  const W=["cherry","watermelon","seven","bell","star"].map(k=>Math.max(0,l7v("l7-w-"+k)||0)),tot=W.reduce((a,b)=>a+b,0);
+  const W=["cherry","watermelon","seven"].map(k=>Math.max(0,l7v("l7-w-"+k)||0)),tot=W.reduce((a,b)=>a+b,0);
   const IW=Object.keys(GM_IV).map(k=>Math.max(0,l7v("l7-i-"+k)||0)),it=IW.reduce((a,b)=>a+b,0);
   if(!tot||!it){$("l7-rtp").textContent="الأوزان لازم يكون مجموعها أكبر من صفر";return}
   const avg=Object.keys(GM_IV).reduce((a,k,i)=>a+GM_IV[k]*IW[i],0)/it;
@@ -1552,7 +1550,7 @@ function l7Rtp(){
 document.querySelector('[data-sec="games"]').addEventListener("input",e=>{if(e.target.id&&e.target.id.startsWith("l7-"))l7Rtp()});
 $("l7-save").onclick=()=>run(async()=>{
   const W={},M={},I={};
-  ["cherry","watermelon","seven","bell","star"].forEach(k=>W[k]=Math.max(0,l7v("l7-w-"+k)||0));
+  ["cherry","watermelon","seven"].forEach(k=>W[k]=Math.max(0,l7v("l7-w-"+k)||0));
   if(!Object.values(W).some(v=>v>0))return toast("لازم وزن واحد على الأقل أكبر من صفر");
   ["cherry","seven","watermelon"].forEach(k=>M[k]=Math.min(100,Math.max(1,l7v("l7-m-"+k)||1)));
   Object.keys(GM_IV).forEach(k=>I[k]=Math.max(0,l7v("l7-i-"+k)||0));
@@ -1560,12 +1558,12 @@ $("l7-save").onclick=()=>run(async()=>{
   const chips=Array.from(new Set($("l7-chips").value.split(/[,،\s]+/).map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=10000000).map(Math.floor))).sort((a,b)=>a-b).slice(0,6);
   if(!chips.length)return toast("اكتب قيمة رقاقة واحدة على الأقل");
   const maxBox=Math.max(1000,Math.floor(l7v("l7-max")||GM_DEF.maxBox));
-  await db.ref("app_settings/games/lucky77").update({enabled:$("l7-on").checked,weights:W,mult:M,inner:I,chips,maxBox});
+  await db.ref("app_settings/games/lucky77").update({v:2,enabled:$("l7-on").checked,weights:W,mult:M,inner:I,chips,maxBox});
   audit({action:"lucky77Save",note:JSON.stringify({W,M,I,chips,maxBox})});
   toast("تم حفظ إعدادات LUCKY 77 ✅ (بتتطبق من الجولة الجاية)");gmLoad();
 });
 $("l7-reset").onclick=()=>{if(!confirm("الرجوع للإعدادات الافتراضية؟"))return;run(async()=>{
-  await db.ref("app_settings/games/lucky77").update({weights:GM_DEF.weights,mult:GM_DEF.mult,inner:GM_DEF.inner,chips:GM_DEF.chips,maxBox:GM_DEF.maxBox});
+  await db.ref("app_settings/games/lucky77").update({v:2,weights:GM_DEF.weights,mult:GM_DEF.mult,inner:GM_DEF.inner,chips:GM_DEF.chips,maxBox:GM_DEF.maxBox});
   audit({action:"lucky77Reset"});toast("تم الرجوع للافتراضي ✅");gmLoad()})};
 async function l7Stats(){
   try{const d=await callApi("/admin/lucky77Stats");

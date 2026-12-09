@@ -1085,16 +1085,16 @@ app.post("/agent/send", auth, async (req, res) => {
    - الإعدادات من app_settings/games/lucky77 (بتتعدل من لوحة التحكم ← 🎮 الألعاب). */
 const L77 = { ROUND: 30000, BET: 20000, REVEAL: 27500 };
 const L77_BOX = ["cherry", "seven", "watermelon"];
-const L77_SYMS = ["cherry", "watermelon", "seven", "bell"]; /* النجمة اتشالت — وزنها القديم بيتضاف على "الجرس" (نتيجة بدون خانة) عشان الاحتمالات ما تتغيرش */
-const L77_OUTER = ["cherry", "watermelon", "cherry", "watermelon", "seven", "cherry", "watermelon", "bell", "cherry", "watermelon", "seven", "watermelon"]; /* 12 قطاع × 30° */
+const L77_SYMS = ["cherry", "watermelon", "seven"]; /* الجرس والنجمة اتشالوا نهائياً من العجلة */
+const L77_OUTER = ["cherry", "watermelon", "cherry", "watermelon", "seven", "cherry", "watermelon", "cherry", "watermelon", "cherry", "seven", "watermelon"]; /* 12 قطاع × 30° */
 const L77_INNER = [1, 1.2, 1, 1.5, 1, 2, 1, 1.2]; /* 8 قطاعات × 45° */
 const L77_IKEY = { x1: 1, x12: 1.2, x15: 1.5, x2: 2 };
 const L77_DEF = {
   name: "LUCKY 77",
-  /* أصعب في الفوز: كرز/بطيخ 36% ، سبعة 9% ، جرس (بدون خانة) 19% — نسبة الرجوع للاعب ≈ 84% */
-  weights: { cherry: 36, watermelon: 36, seven: 9, bell: 19, star: 0 },
+  /* من غير الجرس: كرز/بطيخ 44.4% ، سبعة 11.1% — العجلة الداخلية اتظبطت عشان نسبة الرجوع للاعب ≈ 95% */
+  weights: { cherry: 36, watermelon: 36, seven: 9 },
   mult: { cherry: 2, watermelon: 2, seven: 8 },
-  inner: { x1: 60, x12: 22, x15: 12, x2: 6 },
+  inner: { x1: 84, x12: 9, x15: 4, x2: 3 },
   chips: [500, 1500, 3500, 10000],
   maxBox: 2000000,
 };
@@ -1106,10 +1106,11 @@ async function l77Cfg() {
   const nz = (v, d, a, b) => { v = Number(v); return Number.isFinite(v) ? clamp(v, a, b) : d; };
   const weights = {}, mult = {}, inner = {};
   L77_SYMS.forEach((s) => { weights[s] = nz(raw.weights && raw.weights[s], L77_DEF.weights[s], 0, 1000); });
-  weights.bell += nz(raw.weights && raw.weights.star, L77_DEF.weights.star, 0, 1000); /* وزن النجمة القديم → الجرس (بدون خانة) */
-  if (!(L77_SYMS.reduce((a, s) => a + weights[s], 0) > 0)) Object.assign(weights, L77_DEF.weights, { bell: L77_DEF.weights.bell + L77_DEF.weights.star });
+  if (!(L77_SYMS.reduce((a, s) => a + weights[s], 0) > 0)) Object.assign(weights, L77_DEF.weights);
   L77_BOX.forEach((s) => { mult[s] = nz(raw.mult && raw.mult[s], L77_DEF.mult[s], 1, 100); });
-  Object.keys(L77_IKEY).forEach((k) => { inner[k] = nz(raw.inner && raw.inner[k], L77_DEF.inner[k], 0, 1000); });
+  /* أوزان العجلة الداخلية القديمة اتظبطت على وجود الجرس — بنتجاهلها لحد ما الأدمن يحفظ من اللوحة (v:2) */
+  const useInner = raw.v === 2 && raw.inner;
+  Object.keys(L77_IKEY).forEach((k) => { inner[k] = nz(useInner ? raw.inner[k] : undefined, L77_DEF.inner[k], 0, 1000); });
   if (!(Object.keys(inner).reduce((a, k) => a + inner[k], 0) > 0)) Object.assign(inner, L77_DEF.inner);
   let chips = Array.isArray(raw.chips) ? raw.chips : (raw.chips && typeof raw.chips === "object" ? Object.values(raw.chips) : []);
   chips = Array.from(new Set(chips.map((c) => Math.floor(Number(c))).filter((c) => c >= 1 && c <= 10000000))).sort((a, b) => a - b).slice(0, 6);
@@ -1239,22 +1240,30 @@ app.post("/lucky77/bet", auth, async (req, res) => {
     const cfg = await l77Cfg();
     if (!cfg.enabled) return res.status(403).json({ ok: false, code: "DISABLED", error: "اللعبة متوقفة حالياً" });
     const box = String((req.body && req.body.box) || ""), amount = Math.floor(Number(req.body && req.body.amount));
+    const cnt = clamp(Math.floor(Number(req.body && req.body.n)) || 1, 1, 100), total = amount * cnt; /* n رقاقات من نفس القيمة في طلب واحد */
     if (L77_BOX.indexOf(box) < 0) return res.status(400).json({ ok: false, error: "اختيار غير صالح" });
     if (cfg.chips.indexOf(amount) < 0) return res.status(400).json({ ok: false, error: "قيمة الرهان غير صالحة" });
     const t0 = Date.now(), id = l77Id(t0);
     if (t0 - id * L77.ROUND >= L77.BET - 700) return res.status(409).json({ ok: false, code: "CLOSED", error: "انتهى وقت الرهان — استنى الجولة الجاية ⏳" });
-    const sp = await spend(uid, amount);
+    const sp = await spend(uid, total);
     if (!sp.ok) return res.status(402).json({ ok: false, code: "LOW", error: "رصيدك مش كفاية 🪙" });
     parts = { main: sp.main, bonus: sp.bonus };
     if (Date.now() - id * L77.ROUND >= L77.BET) { await refund(uid, parts); parts = null; return res.status(409).json({ ok: false, code: "CLOSED", error: "انتهى وقت الرهان — استنى الجولة الجاية ⏳" }); }
     const brief = await userBrief(uid).catch(() => ({ name: "", photo: "" }));
-    let over = false;
+    let over = "";
     const r = await db.ref("lucky77/rounds/" + id + "/bets/" + uid).transaction((b) => {
-      over = false; b = b || { cherry: 0, seven: 0, watermelon: 0, paid: false };
-      if (b.paid || (Number(b[box]) || 0) + amount > cfg.maxBox) { over = true; return; }
-      b[box] = (Number(b[box]) || 0) + amount; b.name = brief.name; b.photo = brief.photo; return b;
+      over = ""; b = b || { cherry: 0, seven: 0, watermelon: 0, paid: false };
+      if (b.paid) { over = "MAX"; return; }
+      const others = L77_BOX.filter((k) => k !== box && (Number(b[k]) || 0) > 0).length;
+      if ((Number(b[box]) || 0) <= 0 && others >= 2) { over = "TWO"; return; } /* أقصى حاجة خانتين في الجولة */
+      if ((Number(b[box]) || 0) + total > cfg.maxBox) { over = "MAX"; return; }
+      b[box] = (Number(b[box]) || 0) + total; b.name = brief.name; b.photo = brief.photo; return b;
     });
-    if (!r.committed || over) { await refund(uid, parts); parts = null; return res.status(409).json({ ok: false, code: "MAX", error: "وصلت للحد الأقصى للرهان على الخانة دي" }); }
+    if (!r.committed || over) {
+      await refund(uid, parts); parts = null;
+      if (over === "TWO") return res.status(409).json({ ok: false, code: "TWO", error: "تقدر تراهن على خانتين بس في الجولة 🎯" });
+      return res.status(409).json({ ok: false, code: "MAX", error: "وصلت للحد الأقصى للرهان على الخانة دي" });
+    }
     parts = null;
     res.json({ ok: true, id, my: l77My(r.snapshot.val()), balance: sp.wallet.balance });
   } catch (e) {
