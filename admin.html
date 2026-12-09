@@ -324,7 +324,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
           <label class="grow">🍉 بطيخ<input id="l7-w-watermelon" type="number" min="0" step="1" /></label>
           <label class="grow">7️⃣ سبعة<input id="l7-w-seven" type="number" min="0" step="1" /></label>
           <label class="grow">🔔 جرس (بدون خانة)<input id="l7-w-bell" type="number" min="0" step="1" /></label>
-          <label class="grow">⭐ نجمة (بدون خانة)<input id="l7-w-star" type="number" min="0" step="1" /></label>
+          <label class="grow">⭐ نجمة (اتشالت — وزنها بيتضاف للجرس)<input id="l7-w-star" type="number" min="0" step="1" /></label>
         </div>
         <h3 style="margin:10px 0 6px;font-size:14px">✖️ مضاعف كل خانة</h3>
         <div class="row">
@@ -1481,7 +1481,7 @@ thBuild();
 </script>
 <script>
 /* ===== 🎮 الألعاب + LUCKY 77 ===== */
-const GM_DEF={name:"LUCKY 77",weights:{cherry:39,watermelon:39,seven:10,bell:6,star:6},mult:{cherry:2,seven:8,watermelon:2},inner:{x1:55,x12:20,x15:15,x2:10},chips:[500,2500,5000,25000],maxBox:2000000};
+const GM_DEF={name:"LUCKY 77",weights:{cherry:36,watermelon:36,seven:9,bell:19,star:0},mult:{cherry:2,seven:8,watermelon:2},inner:{x1:60,x12:22,x15:12,x2:6},chips:[500,1500,3500,10000],maxBox:2000000};
 const GM_IV={x1:1,x12:1.2,x15:1.5,x2:2};
 let GM={};
 function gmArr(v){return Array.isArray(v)?v:(v&&typeof v==="object"?Object.values(v):[])}

@@ -1091,10 +1091,11 @@ const L77_INNER = [1, 1.2, 1, 1.5, 1, 2, 1, 1.2]; /* 8 قطاعات × 45° */
 const L77_IKEY = { x1: 1, x12: 1.2, x15: 1.5, x2: 2 };
 const L77_DEF = {
   name: "LUCKY 77",
-  weights: { cherry: 39, watermelon: 39, seven: 10, bell: 6, star: 6 },
+  /* أصعب في الفوز: كرز/بطيخ 36% ، سبعة 9% ، جرس (بدون خانة) 19% — نسبة الرجوع للاعب ≈ 84% */
+  weights: { cherry: 36, watermelon: 36, seven: 9, bell: 19, star: 0 },
   mult: { cherry: 2, watermelon: 2, seven: 8 },
-  inner: { x1: 55, x12: 20, x15: 15, x2: 10 },
-  chips: [500, 2500, 5000, 25000],
+  inner: { x1: 60, x12: 22, x15: 12, x2: 6 },
+  chips: [500, 1500, 3500, 10000],
   maxBox: 2000000,
 };
 const L77_SECRET = process.env.LUCKY77_SECRET || crypto.createHash("sha256").update("l77|" + String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PRIVATE_KEY || "rv")).digest("hex");
