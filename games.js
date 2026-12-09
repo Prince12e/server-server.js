@@ -7,7 +7,7 @@
   var B = window.RV_BRIDGE;
   if (!B) { return; }
   var ROUND = 30000, BET = 20000, REVEAL = 27500;
-  var BASE = "games/lucky77/";
+  var BASE = "./";
   var SYM = {
     cherry: { img: BASE + "cherry.webp", name: "الكرز" },
     watermelon: { img: BASE + "watermelon.webp", name: "البطيخ" },
