@@ -544,8 +544,80 @@
     var bx = $("rvg-boxes"); if (bx) bx.classList.toggle("shut", ri.el >= BET - 600);
   }
 
+  /* ================= شاشة الانتظار (Waiting) — 3 ثواني قبل فتح اللعبة ================= */
+  var WAIT_MS = 3000, W = { on: false, raf: 0, t0: 0 };
+  var WAIT_CSS = [
+    "#rvg-wait{z-index:380;background:rgba(8,3,20,.66);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;transition:opacity .25s}",
+    "#rvg-wait.on{opacity:1}",
+    "#rvg-wait .sheet{position:absolute;left:0;right:0;bottom:0;height:58vh;height:58dvh;border-radius:22px 22px 0 0;border-top:2px solid rgba(255,215,120,.6);box-shadow:0 -8px 28px rgba(0,0,0,.55);background:radial-gradient(120% 70% at 50% 0%,#5a1b92 0%,#2c0d57 45%,#150531 100%);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px 28px calc(16px + env(safe-area-inset-bottom));color:#fff;text-align:center}",
+    "#rvg-wait .sheet::before{content:'';position:absolute;inset:-60%;background:repeating-conic-gradient(from 0deg,rgba(255,214,90,.10) 0 8deg,transparent 8deg 22deg);animation:rvgWSpin 14s linear infinite;pointer-events:none}",
+    "@keyframes rvgWSpin{to{transform:rotate(360deg)}}",
+    "#rvg-wait .logo{position:relative;width:132px;height:132px;display:grid;place-items:center;margin-top:-6px}",
+    "#rvg-wait .logo::before{content:'';position:absolute;inset:-9px;border-radius:34px;border:3px solid rgba(255,215,120,.2);border-top-color:#ffd24a;border-right-color:#ffd24a;animation:rvgWSpin 1.2s linear infinite;box-shadow:0 0 20px rgba(255,210,74,.35)}",
+    "#rvg-wait .logo img{position:relative;width:120px;height:120px;border-radius:28px;object-fit:cover;border:2.5px solid #f3c34d;box-shadow:0 8px 22px rgba(0,0,0,.6),0 0 26px rgba(255,200,60,.45);animation:rvgWPulse 1.6s ease-in-out infinite}",
+    "@keyframes rvgWPulse{50%{transform:scale(1.05)}}",
+    "#rvg-wait .ttl{position:relative;font-weight:900;font-size:22px;letter-spacing:1px;color:#ffd978;text-shadow:0 2px 10px rgba(0,0,0,.6)}",
+    "#rvg-wait .sub{position:relative;font-weight:800;font-size:14px;color:#e6d8ff;direction:ltr;display:flex;align-items:center;justify-content:center;gap:2px}",
+    "#rvg-wait .sub i{font-style:normal;display:inline-block;animation:rvgWDot 1.2s infinite both}",
+    "#rvg-wait .sub i:nth-child(2){animation-delay:.2s}#rvg-wait .sub i:nth-child(3){animation-delay:.4s}#rvg-wait .sub i:nth-child(4){animation-delay:.6s}",
+    "@keyframes rvgWDot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}",
+    "#rvg-wait .barw{position:relative;width:min(100%,320px);direction:ltr}",
+    "#rvg-wait .track{height:16px;border-radius:99px;background:rgba(0,0,0,.45);border:2px solid #f3c34d;box-shadow:inset 0 2px 5px rgba(0,0,0,.6),0 0 14px rgba(243,195,77,.25);overflow:hidden;padding:1px}",
+    "#rvg-wait .fill{position:relative;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,#f59e0b,#ffd24a 55%,#fff2b5);box-shadow:0 0 10px rgba(255,210,74,.8);overflow:hidden}",
+    "#rvg-wait .fill::after{content:'';position:absolute;top:0;bottom:0;width:40%;left:-45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);animation:rvgWShine 1s linear infinite}",
+    "@keyframes rvgWShine{to{left:110%}}",
+    "#rvg-wait .pct{margin-top:7px;font-weight:900;font-size:13px;color:#ffe9a8;text-align:center;font-variant-numeric:tabular-nums}",
+    "#rvg-wait .tip{position:relative;font-size:11.5px;font-weight:700;color:#bfa8ec}"
+  ].join("\n");
+
+  function buildWait() {
+    injectCss();
+    if (!$("rvg-wait-css")) { var st = document.createElement("style"); st.id = "rvg-wait-css"; st.textContent = WAIT_CSS; document.head.appendChild(st); }
+    var d = $("rvg-wait");
+    if (d) return d;
+    d = document.createElement("div"); d.id = "rvg-wait"; d.className = "rvg-ov";
+    d.setAttribute("role", "status"); d.setAttribute("aria-live", "polite");
+    d.innerHTML =
+      '<div class="sheet">' +
+        '<div class="logo"><img src="' + IMG.icon + '" alt="" draggable="false"></div>' +
+        '<div class="sub">Waiting<i>.</i><i>.</i><i>.</i></div>' +
+        '<div class="barw"><div class="track"><div class="fill" id="rvg-wait-fill"></div></div><div class="pct" id="rvg-wait-pct">0%</div></div>' +
+        '<div class="tip">جاري تجهيز اللعبة… حظ سعيد 🍀</div>' +
+      '</div>';
+    document.body.appendChild(d);
+    return d;
+  }
+  function cancelWait() {
+    var was = W.on;
+    W.on = false; cancelAnimationFrame(W.raf);
+    var d = $("rvg-wait"); if (d) d.classList.remove("on");
+    return was;
+  }
+  function showWait(done) {
+    if (W.on) return;
+    var d = buildWait(), fill = $("rvg-wait-fill"), pct = $("rvg-wait-pct");
+    fill.style.width = "0%"; pct.textContent = "0%";
+    W.on = true; W.t0 = 0;
+    d.style.display = "block"; void d.offsetWidth; d.classList.add("on"); d.style.display = "";
+    function step(ts) {
+      if (!W.on) return;
+      if (!W.t0) W.t0 = ts;
+      var p = Math.min(1, (ts - W.t0) / WAIT_MS);
+      fill.style.width = (p * 100).toFixed(1) + "%";
+      pct.textContent = Math.floor(p * 100) + "%";
+      if (p < 1) { W.raf = requestAnimationFrame(step); return; }
+      W.on = false; d.classList.remove("on");
+      done();
+    }
+    W.raf = requestAnimationFrame(step);
+  }
+
   function openLucky() {
     if (B.isGuest && B.isGuest()) { B.toast("🔒 سجّل دخول بحسابك عشان تلعب"); return; }
+    if (W.on) return;
+    showWait(openLuckyNow);
+  }
+  function openLuckyNow() {
     buildGame();
     G.on = true; G.rid = 0; G.spunId = 0; G.beat = 0; G.hl = null; G.my = { cherry: 0, seven: 0, watermelon: 0 }; G.pile = {}; G.q = {}; G.pend = G.sending ? G.inN : 0; G.qCost = G.sending ? G.inCost : 0; G.autoRid = 0;
     G.acts = []; G.lastActs = []; G.auto = false; G.autoBusy = false; setAuto(false);
@@ -561,6 +633,7 @@
     return was;
   }
   function closeTop() {
+    if (cancelWait()) return true;
     var m = $("rvg-menu"); if (m && m.classList.contains("on")) { m.classList.remove("on"); return true; }
     var r = $("rvg-res"); if (r && r.classList.contains("on")) { r.classList.remove("on"); return true; }
     if (closeGame()) return true;
