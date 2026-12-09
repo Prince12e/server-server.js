@@ -6667,6 +6667,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     me: function () { return S && S.me; },
     settings: function () { return (S && S.appSettings) || {}; },
     isGuest: function () { return !!(UI && UI.isGuest); },
-    setCoins: function (n) { if (typeof n === "number" && S && S.me) { S.me.coins = n; try { saveLocal(); renderTop(); } catch (e) { /* */ } } }
+    setCoins: function (n) { if (typeof n === "number" && S && S.me) { S.me.coins = n; try { saveLocal(); renderTop(); } catch (e) { /* */ } } },
+    setWallet: function (balance, bonus) { if (S && S.me) { if (typeof balance === "number") S.me.coins = balance; if (typeof bonus === "number") S.me.senderBonusBalance = bonus; try { saveLocal(); renderTop(); } catch (e) { /* */ } } }
   };
 })(typeof window !== "undefined" ? window : globalThis);

@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-05-room-backgrounds", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-05-room-backgrounds", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -1076,6 +1076,107 @@ app.post("/agent/send", auth, async (req, res) => {
     audit({ action: "agentSend", adminUid: req.uid, targetUid: u.uid, delta: n, note: "agent transfer" });
     res.json({ ok: true, balance: Number(r.snapshot.val().balance) || 0, to });
   } catch (e) { console.error("[agentSend]", e, deducted ? "(اترد الرصيد)" : ""); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
+});
+
+/* ---------- 🐱 GREEDYLION — رهان من محفظة المستخدم وتسوية سيرفرية ---------- */
+const GDL = { ROUND: 30000, BET: 20000, REVEAL: 27500 };
+const GDL_FOODS = [
+  { id: "strawberry", name: "الفراولة", emoji: "🍓", mult: 5 },
+  { id: "chicken", name: "الدجاج", emoji: "🍗", mult: 45 },
+  { id: "octopus", name: "الأخطبوط", emoji: "🐙", mult: 25 },
+  { id: "fish", name: "السمك", emoji: "🐟", mult: 15 },
+  { id: "meat", name: "اللحم", emoji: "🥩", mult: 10 },
+  { id: "grapes", name: "العنب", emoji: "🍇", mult: 5 },
+  { id: "salad", name: "السلطة", emoji: "🥗", mult: 5 },
+  { id: "corn", name: "الذرة", emoji: "🌽", mult: 5 },
+];
+const GDL_BY_ID = Object.fromEntries(GDL_FOODS.map(x => [x.id, x]));
+const GDL_SECRET = process.env.GREEDYLION_SECRET || crypto.createHash("sha256").update("greedylion|" + String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PRIVATE_KEY || "rv")).digest("hex");
+const gdlId = (t) => Math.floor(t / GDL.ROUND);
+function gdlWinner(id) {
+  const h = crypto.createHmac("sha256", GDL_SECRET).update("greedylion:" + id).digest();
+  // احتمالات عكسية للمضاعفات لتقليل العائد النظري، والنتيجة لا يحددها العميل.
+  const weights = GDL_FOODS.map(f => 1 / f.mult), total = weights.reduce((a,b)=>a+b,0);
+  let x = (h.readUInt32BE(0) / 4294967296) * total;
+  for (let i=0;i<GDL_FOODS.length;i++) { if (x < weights[i]) return GDL_FOODS[i].id; x -= weights[i]; }
+  return GDL_FOODS[GDL_FOODS.length-1].id;
+}
+async function gdlSettle(id) {
+  const sumRef = db.ref("greedylion/rounds/" + id + "/summary");
+  const already = (await sumRef.once("value")).val(); if (already) return already;
+  const winner = gdlWinner(id), base = "greedylion/rounds/" + id + "/bets";
+  const snap = await db.ref(base).once("value"), winners = []; let pot = 0, paid = 0, failed = false;
+  const players = []; snap.forEach(ch => players.push({ uid: ch.key, bets: ch.val() || {} }));
+  await Promise.all(players.map(async ({uid,bets}) => {
+    const stake = GDL_FOODS.reduce((n,f)=>n+(Number(bets[f.id])||0),0);
+    const win = Math.floor((Number(bets[winner])||0) * GDL_BY_ID[winner].mult);
+    pot += stake; paid += win;
+    try {
+      const claim = await db.ref(base + "/" + uid + "/paid").transaction(v => v ? undefined : true);
+      if (!claim.committed) return;
+      if (win > 0) {
+        try { await db.ref("economy/wallets/" + uid).transaction(w => patchWallet(w, { balance: readWallet(w).balance + win })); }
+        catch (e) { await db.ref(base + "/" + uid + "/paid").set(false).catch(()=>{}); throw e; }
+      }
+      await db.ref(base + "/" + uid + "/win").set(win).catch(()=>{});
+      db.ref("greedylion/userLog/" + uid + "/" + id).set({ winner, bet: stake, win, t: Date.now() }).catch(()=>{});
+      if (win > 0) { const u = await userBrief(uid).catch(()=>({name:"لاعب",photo:""})); winners.push({uid,name:u.name,photo:u.photo,win}); }
+    } catch(e) { failed = true; console.error("[greedylion settle]",id,uid,e.message); }
+  }));
+  if (failed) return null;
+  winners.sort((a,b)=>b.win-a.win);
+  const summary = { id, winner, pot, paid, players: players.length, winners: winners.slice(0,3), t: Date.now() };
+  await sumRef.set(summary);
+  await db.ref("greedylion/history/" + id).set({ winner, t: Date.now() }).catch(()=>{});
+  return summary;
+}
+app.post("/greedylion/state", auth, async (req,res) => {
+  try {
+    const uid=req.uid, now=Date.now(), id=gdlId(now), elapsed=now-id*GDL.ROUND;
+    const prev=await gdlSettle(id-1), current=elapsed>=GDL.REVEAL?await gdlSettle(id):null;
+    const [mine,lastMine,hist,wallet]=await Promise.all([
+      db.ref("greedylion/rounds/"+id+"/bets/"+uid).once("value"),
+      db.ref("greedylion/rounds/"+(current?id:id-1)+"/bets/"+uid).once("value"),
+      db.ref("greedylion/history").orderByKey().limitToLast(10).once("value"),
+      db.ref("economy/wallets/"+uid).once("value")
+    ]);
+    const history=[]; hist.forEach(c=>history.push({id:Number(c.key),winner:(c.val()||{}).winner})); history.reverse();
+    const lm=lastMine.val()||{};
+    res.json({ok:true,now,id,elapsed,betMs:GDL.BET,roundMs:GDL.ROUND,foods:GDL_FOODS,
+      my:Object.fromEntries(GDL_FOODS.map(f=>[f.id,Number((mine.val()||{})[f.id])||0])),
+      result:elapsed>=GDL.BET?gdlWinner(id):null,
+      last:current||prev?{...(current||prev),mine:{bet:GDL_FOODS.reduce((n,f)=>n+(Number(lm[f.id])||0),0),win:Number(lm.win)||0}}:null,
+      history,balance:readWallet(wallet.val()).balance,senderBonusBalance:readWallet(wallet.val()).senderBonusBalance});
+  } catch(e) { console.error("[greedylion/state]",e); res.status(500).json({ok:false,error:"تعذر تحميل GREEDYLION"}); }
+});
+app.post("/greedylion/bet", auth, async (req,res) => {
+  let parts=null;
+  try {
+    const food=String(req.body&&req.body.food||""), amount=Math.floor(Number(req.body&&req.body.amount));
+    if (!GDL_BY_ID[food]) return res.status(400).json({ok:false,error:"اختيار الطعام غير صالح"});
+    if (!Number.isSafeInteger(amount)||amount<1||amount>1000000) return res.status(400).json({ok:false,error:"قيمة الرهان يجب أن تكون من 1 إلى 1,000,000 عملة"});
+    const now=Date.now(),id=gdlId(now);
+    if(now-id*GDL.ROUND>=GDL.BET-500) return res.status(409).json({ok:false,code:"CLOSED",error:"انتهى وقت الرهان — انتظر الجولة التالية"});
+    const sp=await spend(req.uid,amount);
+    if(!sp.ok) return res.status(402).json({ok:false,code:"LOW",error:"رصيد محفظتك غير كافٍ"});
+    parts={main:sp.main,bonus:sp.bonus};
+    if(Date.now()-id*GDL.ROUND>=GDL.BET){await refund(req.uid,parts);parts=null;return res.status(409).json({ok:false,code:"CLOSED",error:"انتهى وقت الرهان"});}
+    let over=false;
+    const tr=await db.ref("greedylion/rounds/"+id+"/bets/"+req.uid).transaction(b=>{
+      over=false;b=b||{};if(b.paid){over=true;return;}
+      const total=GDL_FOODS.reduce((n,f)=>n+(Number(b[f.id])||0),0);
+      if(total+amount>2000000){over=true;return;}
+      b[food]=(Number(b[food])||0)+amount;return b;
+    });
+    if(!tr.committed||over){await refund(req.uid,parts);parts=null;return res.status(409).json({ok:false,error:"وصلت للحد الأقصى للرهان في الجولة"});}
+    parts=null;
+    const bets=tr.snapshot.val()||{};
+    res.json({ok:true,id,food,amount,my:Object.fromEntries(GDL_FOODS.map(f=>[f.id,Number(bets[f.id])||0])),balance:sp.wallet.balance,senderBonusBalance:sp.wallet.senderBonusBalance});
+  } catch(e){console.error("[greedylion/bet]",e);if(parts){try{await refund(req.uid,parts);}catch(e2){console.error("[greedylion refund]",e2.message);}}res.status(500).json({ok:false,error:"تعذر تسجيل الرهان — تمت محاولة رد المبلغ"});}
+});
+app.post("/greedylion/myHistory", auth, async(req,res)=>{
+  try { const s=await db.ref("greedylion/userLog/"+req.uid).orderByKey().limitToLast(30).once("value"),list=[];s.forEach(c=>list.push({id:Number(c.key),...c.val()}));list.reverse();res.json({ok:true,list}); }
+  catch(e){res.status(500).json({ok:false,error:"تعذر تحميل سجل اللعبة"});}
 });
 
 /* ---------- 🎰 LUCKY 77 — لعبة عجلة الحظ (السيرفر هو المرجع الوحيد للنتيجة والرصيد) ----------

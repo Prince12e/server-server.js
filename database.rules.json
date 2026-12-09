@@ -333,6 +333,10 @@
     },
     "agentBadges": {
       ".read": "auth != null"
+    },
+    "greedylion": {
+      ".read": false,
+      ".write": false
     }
   }
 }

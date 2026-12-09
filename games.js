@@ -49,9 +49,12 @@
     "#rvg-list h3{margin:0;font-size:19px;font-weight:900;color:#ffd978}",
     ".rvg-x{width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.14);color:#fff;font-size:16px;font-weight:900;cursor:pointer}",
     ".rvg-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}",
-    ".rvg-tile{position:relative;border:0;background:rgba(255,255,255,.07);border-radius:18px;padding:10px 6px 9px;color:#fff;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;border:1px solid rgba(255,255,255,.1)}",
+    ".rvg-tile{position:relative;border:1px solid rgba(255,215,120,.38);background:linear-gradient(155deg,rgba(104,42,177,.92),rgba(20,8,55,.98));border-radius:20px;padding:10px 7px 11px;color:#fff;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;box-shadow:0 8px 20px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.14);overflow:hidden}",
     ".rvg-tile:active{transform:scale(.96)}",
-    ".rvg-tile img.ic{width:74px;height:74px;border-radius:18px;object-fit:cover;box-shadow:0 5px 14px rgba(0,0,0,.45)}",
+    ".rvg-tile img.ic{width:88px;height:88px;border-radius:20px;object-fit:cover;box-shadow:0 5px 18px rgba(0,0,0,.48),0 0 0 1px rgba(255,218,112,.55);border:1px solid rgba(255,228,150,.7)}",
+    ".rvg-tile[data-g=greedylion]{background:radial-gradient(circle at 50% 0%,#5421a1,#170b3c 76%);border-color:#ffd76a;box-shadow:0 0 18px rgba(174,91,255,.24),inset 0 1px 0 rgba(255,255,255,.18)}",
+    ".rvg-tile[data-g=greedylion] b{color:#ffe18a;font-size:13px;letter-spacing:.6px;text-shadow:0 2px 8px #4b1a8e}",
+    ".rvg-tile[data-g=greedylion]:after{content:'🐾';position:absolute;top:7px;right:9px;font-size:15px;filter:drop-shadow(0 2px 3px #000)}",
     ".rvg-tile .ph{width:74px;height:74px;border-radius:18px;display:grid;place-items:center;font-size:34px;background:linear-gradient(135deg,#4b2a86,#2a1458)}",
     ".rvg-tile b{font-size:12.5px;font-weight:800;text-align:center;line-height:1.2}",
     ".rvg-tile .soon{position:absolute;top:6px;left:6px;background:#ffb02e;color:#2b1a00;font-size:10px;font-weight:900;padding:2px 7px;border-radius:99px}",
@@ -152,7 +155,7 @@
   function injectCss() { if ($("rvg-css")) return; var s = document.createElement("style"); s.id = "rvg-css"; s.textContent = CSS; document.head.appendChild(s); }
 
   /* ================= قائمة الألعاب ================= */
-  var BUILTIN = { lucky77: { name: "LUCKY 77", icon: IMG.icon, open: openLucky } };
+  var BUILTIN = { lucky77: { name: "LUCKY 77", icon: IMG.icon, open: openLucky }, greedylion: { name: "GREEDYLION", icon: "./assets/games/greedylion-icon.webp", open: openGreedyLion } };
   function gamesCfg() {
     var s = B.settings() || {}, g = s.games, out = [];
     if (g && typeof g === "object") {
@@ -164,6 +167,7 @@
       });
     }
     if (!g || typeof g !== "object" || (!g.lucky77 && !Object.keys(g).length)) out.push({ id: "lucky77", name: BUILTIN.lucky77.name, icon: BUILTIN.lucky77.icon, order: 1, soon: false, b: BUILTIN.lucky77 });
+    if (!g || typeof g !== "object" || !g.greedylion) out.push({ id: "greedylion", name: BUILTIN.greedylion.name, icon: BUILTIN.greedylion.icon, order: 2, soon: false, b: BUILTIN.greedylion });
     out.sort(function (a, b) { return a.order - b.order; });
     return out;
   }
@@ -191,6 +195,94 @@
     $("rvg-list").classList.add("on");
   }
   function closeList() { var l = $("rvg-list"); if (l && l.classList.contains("on")) { l.classList.remove("on"); return true; } return false; }
+
+  /* ================= GREEDYLION ================= */
+  var GD = { on:false, timer:null, selected:"grapes", state:null, busy:false, lastResult:"", lastRound:0 };
+  var GD_FOODS = [
+    {id:"strawberry",name:"الفراولة",emoji:"🍓",img:"./assets/games/strawberry.png",mult:5}, {id:"chicken",name:"الدجاج",emoji:"🍗",img:"./assets/games/chicken.png",mult:45},
+    {id:"octopus",name:"الأخطبوط",emoji:"🐙",img:"./assets/games/octopus.png",mult:25}, {id:"fish",name:"السمك",emoji:"🐟",img:"./assets/games/fish.png",mult:15},
+    {id:"meat",name:"اللحم",emoji:"🥩",img:"./assets/games/meat.png",mult:10}, {id:"grapes",name:"العنب",emoji:"🍇",img:"./assets/games/grapes.png",mult:5},
+    {id:"salad",name:"السلطة",emoji:"🥗",img:"./assets/games/salad.png",mult:5}, {id:"corn",name:"الذرة",emoji:"🌽",img:"./assets/games/corn.png",mult:5}
+  ];
+  function gdFmt(n){return Number(n||0).toLocaleString("en-US");}
+  function gdInject(){
+    if($("gdl-css"))return;
+    var st=document.createElement("style");st.id="gdl-css";st.textContent=`
+    #gdl-game{position:fixed;inset:0;z-index:370;background:rgba(4,2,18,.94);display:none;overflow:auto;color:#fff;font-family:inherit}
+    #gdl-game.on{display:block}#gdl-game .gdl-wrap{max-width:760px;margin:0 auto;padding:14px 12px 28px}
+    #gdl-game .gdl-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:linear-gradient(120deg,#27105d,#080e38);border:1px solid #e8bd55;border-radius:18px;padding:12px;margin-bottom:12px}
+    #gdl-game .gdl-title{font-size:22px;font-weight:1000;color:#ffdc72;text-shadow:0 0 14px #a65cff;display:flex;align-items:center;gap:9px}#gdl-game .gdl-brand{width:42px;height:42px;border-radius:12px;object-fit:cover;border:1px solid #ffdf80;box-shadow:0 0 12px #9d55ff}
+    #gdl-game .gdl-wallet{background:#100d35;border:1px solid #f4c95f;border-radius:12px;padding:8px 12px;color:#ffe28a;font-weight:900}
+    #gdl-game button{font-family:inherit;cursor:pointer}#gdl-game .gdl-close{border:1px solid #bca0ff;background:#31136c;color:white;border-radius:12px;padding:8px 13px;font-size:18px}
+    #gdl-game .gdl-arena{border:2px solid #eec45e;border-radius:24px;padding:14px;background:radial-gradient(circle at 50% 42%,#3533a2,#16104b 58%,#080d30);box-shadow:0 0 28px #773bff77}
+    #gdl-game .gdl-round{text-align:center;color:#e8dcff;font-weight:800;margin-bottom:12px}#gdl-game .gdl-clock{display:inline-grid;place-items:center;width:62px;height:62px;border-radius:50%;border:3px solid #ffdc72;background:#260c65;color:#ffe16c;font-size:27px;font-weight:1000;margin:0 8px;box-shadow:0 0 18px #ffca4b77}
+    #gdl-game .gdl-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;max-width:620px;margin:auto;align-items:center}
+    #gdl-game .gdl-food{min-height:105px;border:2px solid #f8cd65;border-radius:16px;background:linear-gradient(155deg,#fff1b9,#f0a536 55%,#8b3912);color:#401500;padding:8px 4px;box-shadow:0 4px 0 #67300b;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+    #gdl-game .gdl-food .em{width:54px;height:54px;display:grid;place-items:center;border-radius:14px;overflow:hidden;background:rgba(255,255,255,.65);box-shadow:inset 0 1px 5px rgba(255,255,255,.8),0 3px 7px rgba(75,24,0,.25)}#gdl-game .gdl-food .em img{width:100%;height:100%;object-fit:cover;display:block}#gdl-game .gdl-food .em span{font-size:34px}#gdl-game .gdl-food b{font-size:14px}#gdl-game .gdl-food small{font-weight:1000;color:#7c1600}
+    #gdl-game .gdl-food[data-food="strawberry"]{grid-row:1;grid-column:1}#gdl-game .gdl-food[data-food="chicken"]{grid-row:1;grid-column:2}#gdl-game .gdl-food[data-food="octopus"]{grid-row:1;grid-column:3}
+    #gdl-game .gdl-food[data-food="corn"]{grid-row:2;grid-column:1}#gdl-game .gdl-food[data-food="fish"]{grid-row:2;grid-column:3}
+    #gdl-game .gdl-food[data-food="salad"]{grid-row:3;grid-column:1}#gdl-game .gdl-food[data-food="grapes"]{grid-row:3;grid-column:2}#gdl-game .gdl-food[data-food="meat"]{grid-row:3;grid-column:3}
+    #gdl-game .gdl-food.sel{outline:3px solid #42f4ff;box-shadow:0 0 20px #35eaff;transform:translateY(-3px)}
+    #gdl-game .gdl-center{grid-column:2;grid-row:2;display:grid;place-items:center;min-height:105px}
+    #gdl-game .gdl-cat{width:112px;height:112px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle,#fff,#b6a0ff 55%,#4013a0);border:5px solid #ffd76a;box-shadow:0 0 0 5px #6727bd,0 0 25px #24dcff;overflow:hidden}#gdl-game .gdl-cat img{width:100%;height:100%;object-fit:cover;display:block}
+    #gdl-game .gdl-controls{display:flex;justify-content:center;align-items:center;gap:9px;flex-wrap:wrap;margin-top:15px}
+    #gdl-game input{width:145px;background:#090b2e;border:1px solid #9b7cff;border-radius:12px;padding:10px;color:#fff;text-align:center;font:inherit}
+    #gdl-game .gdl-bet{border:1px solid #b5ffcf;background:linear-gradient(135deg,#13db79,#08783e);color:#042b17;border-radius:14px;padding:11px 20px;font-weight:1000}
+    #gdl-game .gdl-status{min-height:30px;text-align:center;margin-top:12px;color:#ffe58a;font-weight:800}
+    #gdl-game .gdl-strip{margin-top:14px;background:#170b4a;border:1px solid #8865ff;border-radius:15px;padding:10px}#gdl-game .gdl-history{display:flex;gap:7px;overflow:auto;margin-top:7px}#gdl-game .gdl-history span{white-space:nowrap;background:#32136e;border:1px solid #b28aff;border-radius:30px;padding:5px 10px;font-weight:800;display:inline-flex;align-items:center;gap:6px}#gdl-game .gdl-history img{width:25px;height:25px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,220,130,.6)}
+    #gdl-game .gdl-help{color:#d8ccff;font-size:13px;line-height:1.8;margin-top:10px}
+    @media(max-width:480px){#gdl-game .gdl-wrap{padding:8px}#gdl-game .gdl-food{min-height:86px}#gdl-game .gdl-food .em{font-size:27px}#gdl-game .gdl-food b{font-size:12px}#gdl-game .gdl-cat{width:82px;height:82px;font-size:48px}}
+    `;document.head.appendChild(st);
+  }
+  function gdBuild(){
+    gdInject();if($("gdl-game"))return;
+    var d=document.createElement("div");d.id="gdl-game";d.innerHTML=`<div class="gdl-wrap" dir="rtl">
+      <div class="gdl-head"><div><div class="gdl-title"><img class="gdl-brand" src="./assets/games/greedylion-icon.webp" alt="GREEDYLION"> GREEDYLION</div><small>توقّع الطعام الفائز واربح العملات</small></div><div class="gdl-wallet">🪙 محفظتك: <span id="gdl-balance">0</span></div><button class="gdl-close" id="gdl-close">✕</button></div>
+      <div class="gdl-arena"><div class="gdl-round">الجولة <b id="gdl-round">—</b> <span class="gdl-clock" id="gdl-clock">—</span><div id="gdl-phase">جاري تحميل الجولة…</div></div>
+      <div class="gdl-grid" id="gdl-foods"></div>
+      <div class="gdl-controls"><label for="gdl-stake">قيمة الرهان</label><input id="gdl-stake" type="number" min="1" max="1000000" step="1" value="100"><button class="gdl-bet" id="gdl-bet">تأكيد الرهان 🪙</button></div>
+      <div class="gdl-status" id="gdl-status">اختر الطعام وحدد قيمة الرهان.</div></div>
+      <div class="gdl-strip"><b>🧾 آخر النتائج</b><div class="gdl-history" id="gdl-history"><span>جاري التحميل…</span></div></div>
+      <div class="gdl-help">طريقة اللعب: اختر واحداً من الأطعمة الثمانية، أدخل قيمة الرهان ثم اضغط تأكيد. يتم خصم الرهان مباشرة من محفظتك بعد موافقة الخادم. عند انتهاء وقت الجولة تُعلن النتيجة وتُضاف المكافأة إلى محفظتك إذا فزت. المضاعفات ظاهرة على كل طعام.</div>
+      </div>`;
+    document.body.appendChild(d);
+    $("gdl-close").onclick=closeGreedyLion;
+    $("gdl-foods").addEventListener("click",function(e){var b=e.target.closest("[data-food]");if(!b||GD.busy)return;GD.selected=b.dataset.food;gdRenderFoods();});
+    $("gdl-bet").onclick=gdPlaceBet;
+  }
+  function gdRenderFoods(){
+    var host=$("gdl-foods");if(!host)return;
+    host.innerHTML=GD_FOODS.map(function(f,i){return `<button type="button" class="gdl-food ${GD.selected===f.id?'sel':''}" data-food="${f.id}"><span class="em"><img src="${f.img}" alt="${f.name}" loading="lazy"></span><b>${f.name}</b><small>×${f.mult}</small><small>رهانك: ${gdFmt(GD.state&&GD.state.my&&GD.state.my[f.id])}</small></button>`+(i===1?'<div class="gdl-center"><div class="gdl-cat"><img src="./assets/games/greedylion-cat.png" alt="GreedyLion cat"></div></div>':'');}).join("");
+  }
+  function gdBalance(){var m=B.me()||{},v=(Number(m.coins)||0)+(Number(m.senderBonusBalance)||0);var el=$("gdl-balance");if(el)el.textContent=gdFmt(v);}
+  function gdRender(r){
+    GD.state=r;if(typeof r.balance==="number"){if(B.setWallet)B.setWallet(r.balance,r.senderBonusBalance);else B.setCoins(r.balance);}gdBalance();
+    if($("gdl-round"))$("gdl-round").textContent=String(r.id%1000000);
+    var left=Math.max(0,Math.ceil(((r.elapsed<r.betMs?r.betMs:r.roundMs)-r.elapsed)/1000));
+    if($("gdl-clock"))$("gdl-clock").textContent=String(left);
+    if($("gdl-phase"))$("gdl-phase").textContent=r.elapsed<r.betMs?"🟢 استقبال الرهانات":"🔒 تم إغلاق الرهان — انتظار النتيجة";
+    if(r.history&&$("gdl-history"))$("gdl-history").innerHTML=r.history.length?r.history.map(h=>{var f=GD_FOODS.find(x=>x.id===h.winner);return `<span>${f?`<img src="${f.img}" alt="${f.name}">`: '🎲'} الجولة ${h.id%1000000}</span>`;}).join(""):'<span>لا توجد نتائج بعد</span>';
+    gdRenderFoods();
+    if(r.last&&r.last.id!==GD.lastRound){GD.lastRound=r.last.id;var w=GD_FOODS.find(f=>f.id===r.last.winner);if($("gdl-status"))$("gdl-status").textContent=`نتيجة الجولة السابقة: ${w?w.emoji+' '+w.name:'—'} | رهانك ${gdFmt(r.last.mine&&r.last.mine.bet)} | مكسبك ${gdFmt(r.last.mine&&r.last.mine.win)} عملة`;
+      if(r.last.mine&&r.last.mine.win>0)B.toast("🎉 مبروك! تمت إضافة "+gdFmt(r.last.mine.win)+" عملة إلى محفظتك");}
+  }
+  function gdPoll(){if(!GD.on)return;B.api("greedylion/state",{}).then(function(r){if(!GD.on)return;if(r&&r.ok)gdRender(r);else if(r&&r.error&&$("gdl-status"))$("gdl-status").textContent=r.error;}).catch(function(){});}
+  function gdPlaceBet(){
+    if(GD.busy||!GD.on)return;
+    if(B.isGuest&&B.isGuest()){B.toast("سجّل الدخول أولاً للعب");return;}
+    var amount=Math.floor(Number($("gdl-stake").value));
+    if(!Number.isSafeInteger(amount)||amount<1||amount>1000000){$("gdl-status").textContent="أدخل مبلغاً من 1 إلى 1,000,000 عملة";return;}
+    GD.busy=true;$("gdl-bet").disabled=true;$("gdl-status").textContent="جاري تأكيد الرهان وخصمه من المحفظة…";
+    B.api("greedylion/bet",{food:GD.selected,amount}).then(function(r){
+      if(r&&r.ok){if(typeof r.balance==="number"){if(B.setWallet)B.setWallet(r.balance,r.senderBonusBalance);else B.setCoins(r.balance);}gdBalance();$("gdl-status").textContent=`تم خصم ${gdFmt(amount)} عملة من محفظتك وتسجيل الرهان على ${GD_FOODS.find(f=>f.id===GD.selected).name}.`;gdPoll();}
+      else $("gdl-status").textContent=(r&&r.error)||"تعذر تسجيل الرهان";
+    }).catch(function(){$("gdl-status").textContent="تعذر الاتصال بالمحفظة";}).finally(function(){GD.busy=false;if($("gdl-bet"))$("gdl-bet").disabled=false;});
+  }
+  function openGreedyLion(){
+    if(B.isGuest&&B.isGuest()){B.toast("🔒 سجّل الدخول بحسابك عشان تلعب");return;}
+    gdBuild();GD.on=true;GD.lastRound=0;$("gdl-game").classList.add("on");gdPoll();clearInterval(GD.timer);GD.timer=setInterval(gdPoll,1200);
+  }
+  function closeGreedyLion(){GD.on=false;clearInterval(GD.timer);var d=$("gdl-game");if(d)d.classList.remove("on");}
 
   /* ================= LUCKY 77 ================= */
   var G = { acts: [], lastActs: [], auto: false, autoBusy: false, on: false, off: 0, st: null, chips: [500, 1500, 3500, 10000], sel: 1, mult: { cherry: 2, seven: 8, watermelon: 2 }, my: { cherry: 0, seven: 0, watermelon: 0 }, pend: 0, q: {}, pile: {}, sending: false, inN: 0, inCost: 0, qCost: 0, fT: null, autoRid: 0, rid: 0, spunId: 0, shownId: 0, outRot: 0, inRot: 0, tmr: null, tryRes: 0, tryRev: 0, beat: 0, polling: null, spinning: false, hist: [], players: 1, lastWin: null, resTmr: null };
@@ -633,6 +725,7 @@
     return was;
   }
   function closeTop() {
+    if (GD.on) { closeGreedyLion(); return true; }
     if (cancelWait()) return true;
     var m = $("rvg-menu"); if (m && m.classList.contains("on")) { m.classList.remove("on"); return true; }
     var r = $("rvg-res"); if (r && r.classList.contains("on")) { r.classList.remove("on"); return true; }
@@ -640,5 +733,5 @@
     return closeList();
   }
 
-  window.RVGames = { open: openList, close: closeTop, openLucky: openLucky, symImg: function (k) { return (SYM[k] && SYM[k].img) || ""; } };
+  window.RVGames = { open: openList, close: closeTop, openLucky: openLucky, openGreedyLion: openGreedyLion, symImg: function (k) { return (SYM[k] && SYM[k].img) || ""; } };
 })();
