@@ -29,7 +29,7 @@ jobs:
             [ -f "$f" ] || { echo "::error::الملف الأساسي $f مش موجود في الريبو (راجع الاسم)"; exit 1; }
           done
           [ -f admin.html ] || { [ -f iadmin.html ] && cp iadmin.html admin.html && echo "::notice::iadmin.html copied to admin.html"; }
-          for f in index.html admin.html script.js games.js manifest.json sw.js ice-theme.css; do
+          for f in index.html admin.html script.js games.js teenpatti.js crash.js manifest.json sw.js ice-theme.css; do
             b="${f%.*}"; e="${f##*.}"
             if [ -f "$f" ]; then cp "$f" "www/$f"
             else
@@ -39,6 +39,10 @@ jobs:
             fi
           done
           [ -d games ] && cp -r games www/games || true
+          # أي سكريبت محلي متشاف في index.html لازم يتنسخ في الـ APK (عشان teenpatti.js / crash.js وأي لعبة جديدة)
+          for f in $(grep -oE 'src="\./[A-Za-z0-9_.-]+\.js' index.html | sed 's#src="\./##' | sort -u); do
+            if [ -f "$f" ]; then cp "$f" "www/$f"; else echo "::warning::$f مذكور في index.html بس مش موجود في الريبو"; fi
+          done
           cp *.png www/ 2>/dev/null || true
           cp *.webp www/ 2>/dev/null || true
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor-firebase/authentication@6 firebase@10
