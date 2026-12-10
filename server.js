@@ -1569,7 +1569,7 @@ app.post("/lucky77/state", auth, async (req, res) => {
     const history = []; hist.forEach((c) => { const v = c.val() || {}; history.push({ id: Number(c.key), sym: v.sym, inner: v.inner }); }); history.reverse();
     const lm = lastMine.val();
     res.json({
-      ok: true, now, id, el, cfg: l77PubCfg(cfg), my: l77My(mySnap.val()), result, history, players: Math.max(1, pres.numChildren()),
+      ok: true, now, id, el, cfg: l77PubCfg(cfg), my: l77My(mySnap.val()), result, history, feed, players: Math.max(1, pres.numChildren()),
       balance: readWallet(w.val()).balance,
       last: last ? { id: last.id, sym: last.sym, inner: last.inner, winners: last.winners || [], pot: last.pot || 0, mine: lm ? { bet: l77Stake(lm), win: l77Win(lm, last) } : null } : null,
     });
@@ -1715,7 +1715,7 @@ app.post("/teenpatti/state", auth, async (req, res) => {
     const prevSum = await tpSettle(id - 1);
     const curSum = el >= TP.REVEAL ? await tpSettle(id) : null;
     const last = curSum || prevSum || null, lastId = last ? last.id : id - 1;
-    const [mySnap, lastMine, hist, pres, w, pots, who, prevMine] = await Promise.all([
+    const [mySnap, lastMine, hist, pres, w, pots, who, prevMine, feedSnap] = await Promise.all([
       db.ref("teenpatti/rounds/" + id + "/bets/" + uid).once("value"),
       db.ref("teenpatti/rounds/" + lastId + "/bets/" + uid).once("value"),
       db.ref("teenpatti/history").orderByKey().limitToLast(12).once("value"),
@@ -1724,15 +1724,17 @@ app.post("/teenpatti/state", auth, async (req, res) => {
       db.ref("teenpatti/rounds/" + id + "/pots").once("value"),
       db.ref("teenpatti/rounds/" + id + "/who").orderByKey().limitToFirst(8).once("value"),
       db.ref("teenpatti/rounds/" + (id - 1) + "/bets/" + uid).once("value"),
+      db.ref("teenpatti/rounds/" + id + "/feed").orderByKey().limitToLast(60).once("value"),
     ]);
     const result = el >= TP.BET ? tpPub(await tpResult(id, cfg)) : null;
     const history = []; hist.forEach((c) => { const v = c.val() || {}; history.push({ id: Number(c.key), win: v.win, counts: v.counts, sums: v.sums }); }); history.reverse();
     const bettors = []; who.forEach((c) => { const v = c.val() || {}; bettors.push({ name: v.name || "", photo: v.photo || "" }); });
+    const feed = []; feedSnap.forEach((c) => { const v = c.val() || {}; feed.push({ k: c.key, s: v.s, a: v.a, name: v.name || "", photo: v.photo || "", mine: v.u === uid }); });
     const pv = pots.val() || {};
     const lm = lastMine.val();
     res.json({
       ok: true, now, id, el, cfg: tpPubCfg(cfg), my: tpMine(mySnap.val()), prevMy: tpMine(prevMine.val()), pots: [0, 1, 2].map((s) => Number(pv["s" + s]) || 0), bettors,
-      result, history, players: Math.max(1, pres.numChildren()), balance: readWallet(w.val()).balance,
+      result, history, feed, players: Math.max(1, pres.numChildren()), balance: readWallet(w.val()).balance,
       last: last ? { id: last.id, win: last.win, counts: last.counts, sums: last.sums, mult: last.mult, winners: last.winners || [], pot: last.pot || 0, mine: lm ? { bet: tpStake(lm), win: tpWin(lm, { win: last.win, mult: last.mult }) } : null } : null,
     });
   } catch (e) { console.error("[teenpatti/state]", e); res.status(500).json({ ok: false, error: "تعذر تحميل اللعبة" }); }
@@ -1763,6 +1765,7 @@ app.post("/teenpatti/bet", auth, async (req, res) => {
     parts = null;
     db.ref("teenpatti/rounds/" + id + "/pots/" + key).transaction((v) => (Number(v) || 0) + amount).catch(() => {});
     db.ref("teenpatti/rounds/" + id + "/who/" + uid).set({ name: brief.name, photo: brief.photo }).catch(() => {});
+    db.ref("teenpatti/rounds/" + id + "/feed").push({ s: slot, a: amount, u: uid, name: String(brief.name || "").slice(0, 20), photo: brief.photo || "", t: Date.now() }).catch(() => {});
     res.json({ ok: true, id, my: tpMine(r.snapshot.val()), balance: sp.wallet.balance });
   } catch (e) {
     console.error("[teenpatti/bet]", e);
