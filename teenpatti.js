@@ -213,7 +213,7 @@
     ".tp-sc.toss{animation:tpToss .6s cubic-bezier(.2,.9,.3,1.12) both}",
     "@keyframes tpToss{from{transform:translate(calc(var(--dx,0)*var(--u)),calc(var(--u)*18)) scale(.35) rotate(-200deg);opacity:0}55%{opacity:1}to{transform:rotate(var(--r,0deg));opacity:1}}",
     ".tq .tp-mc{width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);border-width:2px}",
-    ".tq .pot,.tq .mine{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1);font-weight:900;font-size:calc(var(--u)*3);color:#fff;z-index:2}",
+    ".tq .pot,.tq .mine{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1);font-weight:900;font-size:calc(var(--u)*3);color:#fff;z-index:5}",
     ".tq .mine{color:#ffe66d}",
     ".tq .pot svg{width:calc(var(--u)*3.6);height:calc(var(--u)*3)}",
     ".tp-stage .tp-mid{top:11%!important;transform:none!important}",
@@ -377,7 +377,7 @@
     var host = $("tpl" + s); if (!host) return null;
     var e = document.createElement("i"); e.className = "tp-sc" + (mine ? " me" : "") + (animate ? " toss" : "");
     e.style.backgroundImage = "url(" + chipUrl(Math.max(0, G.chips.indexOf(amt))) + ")";
-    e.style.left = (4 + Math.random() * 80).toFixed(1) + "%"; e.style.top = (50 + Math.random() * 40).toFixed(1) + "%";
+    e.style.left = (4 + Math.random() * 80).toFixed(1) + "%"; e.style.top = (6 + Math.random() * 50).toFixed(1) + "%";
     e.style.setProperty("--r", Math.round(Math.random() * 80 - 40) + "deg"); e.style.setProperty("--dx", (Math.random() * 12 - 6).toFixed(1));
     host.appendChild(e);
     while (host.children.length > 28) host.removeChild(host.firstChild);

@@ -1211,6 +1211,16 @@ async function gdlSettle(id) {
   db.ref("greedylion/history/" + (id - 120)).remove().catch(() => {});
   return summary;
 }
+
+/* 📣 شريط فوز عام (TEEN PATTI / ROCKET CRASH) — بيتكتب في giftBanners ويظهر لكل المستخدمين في كل الشاشات */
+async function pushGameWinBanner(kind, label, w, extra) {
+  try {
+    if (Math.random() < 0.15) await cleanOldGiftBanners();
+    const bref = db.ref("giftBanners").push();
+    await bref.set(Object.assign({ kind, from: w.uid, to: "", fromName: String(w.name || "").slice(0, 20), fromPhoto: String(w.photo || ""), win: Math.floor(w.win), n: label, t: admin.database.ServerValue.TIMESTAMP }, extra || {}));
+    setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
+  } catch (e) { console.error("[winBanner " + kind + "]", e.message); }
+}
 /* ---------- 🚀 ROCKET CRASH ---------- */
 const CR = { BET: 15000, AFTER: 6000, K: 0.08, RTP: 0.96, MAX: 1000 };
 const crRef = (p) => db.ref("crash/" + p);
@@ -1232,6 +1242,12 @@ async function crPay(id, uid, slot, mult) {
   const k = gdlLbKeys();
   for (const p of ["lb/day/" + k.day, "lb/week/" + k.week])
     await crRef(p + "/" + uid).transaction((v) => ({ name: b.name, photo: b.photo, win: ((v && v.win) || 0) + win }));
+  /* 📣 شريط الفوز: بس لو المضاعف والمبلغ فوق الحد (قابل للتعديل من app_settings/crBannerMinMult و app_settings/crBannerMin) */
+  try {
+    const [mm, ma] = await Promise.all([getSetting("crBannerMinMult", 2), getSetting("crBannerMin", 0)]);
+    if (mult >= Math.max(1, Number(mm) || 2) && win >= Math.max(0, Number(ma) || 0))
+      pushGameWinBanner("crash", "ROCKET CRASH", { uid, name: b.name, photo: b.photo, win }, { mult: Math.floor(mult * 100) / 100, round: id }).catch(() => {});
+  } catch (_) {}
   return win;
 }
 async function crAuto(c, mult) {
@@ -1697,6 +1713,15 @@ async function tpSettle(id) {
   winners.sort((a, b) => b.win - a.win);
   const summary = { id, win: res.win, counts: res.counts, sums: res.sums, mult: res.mult, pot, paid: paidSum, n: list.length, winners: winners.slice(0, 3), t: Date.now() };
   await sumRef.set(summary);
+  /* 📣 شريط فوز عام (أعلى 3 فايزين في الجولة) — مرة واحدة بس لكل جولة */
+  try {
+    const bc = await db.ref("teenpatti/rounds/" + id + "/bannerDone").transaction((v) => (v ? undefined : true));
+    if (bc.committed && winners.length) {
+      const minW = Math.max(0, Number(await getSetting("tptBannerMin", 0)) || 0);
+      const top = winners.filter((w) => w.win >= minW).slice(0, 3);
+      for (const w of top) await pushGameWinBanner("tpt", "TEEN PATTI", w, { round: id, slot: res.win });
+    }
+  } catch (e) { console.error("[teenpatti banner]", e.message); }
   db.ref("teenpatti/history/" + id).set({ win: res.win, counts: res.counts, sums: res.sums }).catch(() => {});
   if (pot || paidSum) db.ref("teenpatti/rounds/" + id + "/statsDone").transaction((v) => (v ? undefined : true)).then((sc) => { if (!sc.committed) return; return db.ref("teenpatti/stats").transaction((s) => { s = s || {}; return { bets: (Number(s.bets) || 0) + pot, paid: (Number(s.paid) || 0) + paidSum, rounds: (Number(s.rounds) || 0) + (list.length ? 1 : 0) }; }); }).catch(() => {});
   db.ref("teenpatti/rounds/" + (id - 200)).remove().catch(() => {});

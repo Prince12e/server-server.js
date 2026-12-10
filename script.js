@@ -4840,7 +4840,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function ensureGiftBannerStyle() {
     if ($("rv-gb-style")) return;
     var st = document.createElement("style"); st.id = "rv-gb-style";
-    st.textContent = "#rv-gb-layer{position:fixed;left:0;right:0;top:0;z-index:10000;pointer-events:none;display:flex;justify-content:center;padding-top:calc(env(safe-area-inset-top,0px) + 6px)}.rv-wb{position:relative;flex:none;width:min(98vw,460px);aspect-ratio:1100/339;background:url(./lucky-banner.webp) center/100% 100% no-repeat;container-type:inline-size;will-change:transform}.rv-wb .av{position:absolute;left:76.62%;top:23.04%;width:17.63%;height:57.23%;border-radius:50%;background:#2a0766 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:5cqw;z-index:-1}.rv-wb .tx{position:absolute;left:12.01%;top:36.90%;width:58.21%;height:36.60%;direction:rtl;display:flex;flex-direction:column;justify-content:center;text-align:center;color:#fff;font-weight:900;font-size:3.5cqw;line-height:1.35;text-shadow:0 1px 3px #000}.rv-wb .tx div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rv-wb b{color:#ffe27a}#rv-lp{position:fixed;left:50%;top:50%;z-index:9999;pointer-events:none;will-change:transform;width:min(50vw,220px,32vh);aspect-ratio:800/835;transform:translate(-50%,-50%);background:url(./lucky-popup.webp) center/100% 100% no-repeat;container-type:inline-size}#rv-lp .bd{position:absolute;left:7.65%;top:44.62%;width:84.79%;height:49.40%;direction:rtl;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-weight:900;text-shadow:0 2px 4px #000}#rv-lp .h{color:#7dff8a;font-size:9cqw}#rv-lp .a{color:#ffe14d;font-size:15cqw;line-height:1.2}#rv-lp .s{font-size:5.5cqw}";
+    st.textContent = "#rv-gb-layer{position:fixed;left:0;right:0;top:0;z-index:100000;pointer-events:none;display:flex;justify-content:center;padding-top:calc(env(safe-area-inset-top,0px) + 6px)}.rv-wb{position:relative;flex:none;width:min(98vw,460px);aspect-ratio:1100/339;background:url(./lucky-banner.webp) center/100% 100% no-repeat;container-type:inline-size;will-change:transform}.rv-wb .av{position:absolute;left:76.62%;top:23.04%;width:17.63%;height:57.23%;border-radius:50%;background:#2a0766 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:5cqw;z-index:-1}.rv-wb .tx{position:absolute;left:12.01%;top:36.90%;width:58.21%;height:36.60%;direction:rtl;display:flex;flex-direction:column;justify-content:center;text-align:center;color:#fff;font-weight:900;font-size:3.5cqw;line-height:1.35;text-shadow:0 1px 3px #000}.rv-wb .tx div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rv-wb b{color:#ffe27a}#rv-lp{position:fixed;left:50%;top:50%;z-index:9999;pointer-events:none;will-change:transform;width:min(50vw,220px,32vh);aspect-ratio:800/835;transform:translate(-50%,-50%);background:url(./lucky-popup.webp) center/100% 100% no-repeat;container-type:inline-size}#rv-lp .bd{position:absolute;left:7.65%;top:44.62%;width:84.79%;height:49.40%;direction:rtl;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-weight:900;text-shadow:0 2px 4px #000}#rv-lp .h{color:#7dff8a;font-size:9cqw}#rv-lp .a{color:#ffe14d;font-size:15cqw;line-height:1.2}#rv-lp .s{font-size:5.5cqw}";
     document.head.appendChild(st);
     ["./lucky-banner.webp", "./lucky-popup.webp"].forEach(function (u) { new Image().src = u; });
   }
@@ -4873,7 +4873,28 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (ok) el.firstChild.style.backgroundImage = "url('" + photo + "')";
     return el;
   }
+  /* شريط فوز TEEN PATTI / ROCKET CRASH: صورة + اسم + مبلغ (K/M) — نفس شكل شريط LUCKY 77 */
+  function gbBuildGame(ev) {
+    ensureL77BannerStyle();
+    if (!$("rv-gm-style")) {
+      var gs = document.createElement("style"); gs.id = "rv-gm-style";
+      gs.textContent = "#rv-gb-layer .rv-lw .em{flex:none;font-size:28px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6))}";
+      document.head.appendChild(gs);
+    }
+    var isCrash = ev.kind === "crash";
+    var fn = String(ev.fromName || "") || "مستخدم", photo = String(ev.fromPhoto || "");
+    var ok = /^(https?:|data:image\/)/.test(photo) && !/['"()\\\s]/.test(photo);
+    var sub = isCrash ? "🚀 ربح في ROCKET CRASH" + (Number(ev.mult) > 0 ? " · x" + esc(String(ev.mult)) : "") : "🃏 ربح في TEEN PATTI";
+    var el = document.createElement("div"); el.className = "rv-lw";
+    el.innerHTML = '<div class="av">' + (ok ? "" : esc(initials(fn))) + '</div>' +
+      '<div class="tx"><div class="nm">' + esc(fn) + '</div><div class="sb">' + sub + '</div></div>' +
+      '<div class="em">' + (isCrash ? "🚀" : "🃏") + '</div>' +
+      '<div class="am"><span class="co">★</span><span>' + l77Short(Number(ev.win) || 0) + '</span></div>';
+    if (ok) el.firstChild.style.backgroundImage = "url('" + photo + "')";
+    return el;
+  }
   function gbBuild(ev) {
+    if (ev && (ev.kind === "tpt" || ev.kind === "crash")) return gbBuildGame(ev);
     if (ev && ev.kind === "l77") return gbBuildL77(ev);
     var fu = (ev.from && resolveLiveUser(ev.from)) || {};
     var fn = ev.fromName || fu.name || "مستخدم", photo = String(ev.fromPhoto || fu.photo || "");
