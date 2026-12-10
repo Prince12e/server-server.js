@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-10-rocket-v2", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-10-rocket-v3", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -1258,7 +1258,7 @@ app.post("/crash/state", auth, async (req, res) => {
     if (now > c.betEnd) await crAuto(c, crashed ? c.point : crAt(c, now));
     const all = (await crRef("rounds/" + c.id + "/bets").once("value")).val() || {};
     const players = [];
-    for (const uid in all) for (const s in all[uid]) players.push({ ...all[uid][s], me: uid === req.uid, slot: s });
+    for (const uid in all) for (const s in all[uid]) players.push({ ...all[uid][s], uid, me: uid === req.uid, slot: s });
     const h = (await crRef("history").orderByKey().limitToLast(100).once("value")).val() || {};
     const history = Object.keys(h).map(Number).sort((a, b) => b - a).map((i) => h[i]);
     if (crashed) history.unshift(c.point);
@@ -1304,7 +1304,7 @@ app.post("/crash/leaderboard", auth, async (req, res) => {
   try {
     const k = gdlLbKeys(), p = req.body.range === "week" ? "lb/week/" + k.week : "lb/day/" + k.day;
     const v = (await crRef(p).once("value")).val() || {};
-    res.json({ ok: true, list: Object.values(v).sort((a, b) => b.win - a.win).slice(0, 20) });
+    res.json({ ok: true, list: Object.entries(v).map(([uid, x]) => ({ ...x, uid })).sort((a, b) => b.win - a.win).slice(0, 20) });
   } catch (e) { res.status(500).json({ ok: false }); }
 });
 app.post("/greedylion/state", auth, async (req,res) => {
