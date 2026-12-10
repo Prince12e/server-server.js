@@ -1628,6 +1628,164 @@ app.post("/admin/lucky77Stats", auth, adminOnly, async (req, res) => {
   catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الإحصائيات" }); }
 });
 
+/* ---------- 🃏 TEEN PATTI — 3 خانات كوتشينة (السيرفر هو المرجع الوحيد) ----------
+   - الجولة 30ث: 20ث رهان، بعدها توزيع الأوراق، والنتيجة بتتعلن عند 27.5ث.
+   - كل خانة بتاخد عدد أوراق عشوائي (3 → 7) من كوتشينة 52 ورقة مخلوطة عشوائياً (HMAC سري + رقم الجولة).
+   - الفايز: الأكتر في عدد الأوراق ← لو تعادل: الأكبر في مجموع الأرقام (A=1 … K=13) ← لو لسه تعادل: قرعة عشوائية. مفيش تعادل نهائي.
+   - الاحتمالات متساوية للخانات التلاتة (1/3)، والجائزة = الرهان × المضاعف (الافتراضي 2.85 ≈ RTP 95%). */
+const TP = { ROUND: 30000, BET: 20000, REVEAL: 27500 };
+const TP_DEF = { name: "TEEN PATTI", mult: 2.85, chips: [50, 500, 2000, 10000], maxBox: 5000000 };
+const tpId = (t) => Math.floor(t / TP.ROUND);
+async function tpCfg() {
+  const raw = (await getSetting("games/teenpatti", null)) || {};
+  const nz = (v, d, a, b) => { v = Number(v); return Number.isFinite(v) ? clamp(v, a, b) : d; };
+  let chips = Array.isArray(raw.chips) ? raw.chips : (raw.chips && typeof raw.chips === "object" ? Object.values(raw.chips) : []);
+  chips = Array.from(new Set(chips.map((c) => Math.floor(Number(c))).filter((c) => c >= 1 && c <= 100000000))).sort((a, b) => a - b).slice(0, 6);
+  if (!chips.length) chips = TP_DEF.chips.slice();
+  return { enabled: raw.enabled !== false, name: String(raw.name || TP_DEF.name).slice(0, 40), mult: nz(raw.mult, TP_DEF.mult, 1.1, 2.99), chips, maxBox: Math.floor(nz(raw.maxBox, TP_DEF.maxBox, 1000, 1000000000)) };
+}
+function tpRoll(id, i) { return crypto.createHmac("sha256", L77_SECRET).update("tp:" + id + ":" + i).digest().readUInt32BE(0) / 4294967296; }
+function tpCompute(id, cfg) {
+  const counts = [0, 1, 2].map((s) => 3 + Math.floor(tpRoll(id, s) * 5));
+  const deck = Array.from({ length: 52 }, (_, i) => i);
+  for (let i = 51; i > 0; i--) { const j = Math.floor(tpRoll(id, 10 + i) * (i + 1)); const t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
+  const cards = []; let p = 0;
+  counts.forEach((c) => { cards.push(deck.slice(p, p + c)); p += c; });
+  const sums = cards.map((cs) => cs.reduce((a, x) => a + (x % 13) + 1, 0));
+  const tie = [0, 1, 2].map((s) => tpRoll(id, 99 + s));
+  let win = 0;
+  for (let s = 1; s < 3; s++) {
+    const a = [counts[s], sums[s], tie[s]], b = [counts[win], sums[win], tie[win]];
+    if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) win = s;
+  }
+  return { cards, counts, sums, win, mult: cfg.mult, t: Date.now() };
+}
+async function tpResult(id, cfg) {
+  const ref = db.ref("teenpatti/rounds/" + id + "/res");
+  const cur = (await ref.once("value")).val(); if (cur) return cur;
+  const res = tpCompute(id, cfg);
+  const tx = await ref.transaction((c) => c || res);
+  return tx.snapshot.val() || res;
+}
+const tpPub = (r) => r ? { cards: r.cards, counts: r.counts, sums: r.sums, win: r.win } : null;
+const tpMine = (b) => [0, 1, 2].map((s) => Number(b && b["s" + s]) || 0);
+const tpStake = (b) => tpMine(b).reduce((a, x) => a + x, 0);
+const tpWin = (b, res) => Math.floor(tpMine(b)[res.win] * (Number(res.mult) || 0));
+
+async function tpSettle(id) {
+  const sumRef = db.ref("teenpatti/rounds/" + id + "/summary");
+  const done = (await sumRef.once("value")).val(); if (done) return done;
+  const res = await tpResult(id, await tpCfg());
+  const base = "teenpatti/rounds/" + id + "/bets";
+  const snap = await db.ref(base).once("value");
+  const list = []; snap.forEach((ch) => { list.push({ uid: ch.key, b: ch.val() || {} }); });
+  let failed = false, pot = 0, paidSum = 0; const winners = [];
+  await Promise.all(list.map(async ({ uid, b }) => {
+    const stake = tpStake(b), win = tpWin(b, res);
+    pot += stake; paidSum += win;
+    if (win > 0) winners.push({ uid, name: String(b.name || ""), photo: String(b.photo || ""), win });
+    try {
+      const claim = await db.ref(base + "/" + uid + "/paid").transaction((v) => (v ? undefined : true));
+      if (!claim.committed) return;
+      if (win > 0) {
+        try { await db.ref("economy/wallets/" + uid).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + win })); }
+        catch (e) { await db.ref(base + "/" + uid + "/paid").set(false).catch(() => {}); throw e; }
+      }
+      await db.ref(base + "/" + uid + "/win").set(win).catch(() => {});
+      db.ref("teenpatti/userLog/" + uid + "/" + id).set({ win: res.win, bets: tpMine(b), bet: stake, won: win, t: Date.now() }).catch(() => {});
+    } catch (e) { failed = true; console.error("[teenpatti settle]", id, uid, e.message); }
+  }));
+  if (failed) return null;
+  winners.sort((a, b) => b.win - a.win);
+  const summary = { id, win: res.win, counts: res.counts, sums: res.sums, mult: res.mult, pot, paid: paidSum, n: list.length, winners: winners.slice(0, 3), t: Date.now() };
+  await sumRef.set(summary);
+  db.ref("teenpatti/history/" + id).set({ win: res.win, counts: res.counts, sums: res.sums }).catch(() => {});
+  if (pot || paidSum) db.ref("teenpatti/rounds/" + id + "/statsDone").transaction((v) => (v ? undefined : true)).then((sc) => { if (!sc.committed) return; return db.ref("teenpatti/stats").transaction((s) => { s = s || {}; return { bets: (Number(s.bets) || 0) + pot, paid: (Number(s.paid) || 0) + paidSum, rounds: (Number(s.rounds) || 0) + (list.length ? 1 : 0) }; }); }).catch(() => {});
+  db.ref("teenpatti/rounds/" + (id - 200)).remove().catch(() => {});
+  db.ref("teenpatti/history/" + (id - 120)).remove().catch(() => {});
+  return summary;
+}
+const tpPubCfg = (cfg) => ({ name: cfg.name, chips: cfg.chips, mult: cfg.mult, maxBox: cfg.maxBox, round: TP.ROUND, bet: TP.BET, reveal: TP.REVEAL });
+
+app.post("/teenpatti/state", auth, async (req, res) => {
+  try {
+    const uid = req.uid, now = Date.now(), id = tpId(now), el = now - id * TP.ROUND;
+    const cfg = await tpCfg();
+    if (!cfg.enabled) return res.json({ ok: false, code: "DISABLED", error: "اللعبة متوقفة حالياً" });
+    db.ref("teenpatti/presence/" + uid).set(now).catch(() => {});
+    if (Math.random() < 0.05) db.ref("teenpatti/presence").orderByValue().endAt(now - 3600000).once("value").then((s) => s.forEach((c) => { c.ref.remove().catch(() => {}); })).catch(() => {});
+    const prevSum = await tpSettle(id - 1);
+    const curSum = el >= TP.REVEAL ? await tpSettle(id) : null;
+    const last = curSum || prevSum || null, lastId = last ? last.id : id - 1;
+    const [mySnap, lastMine, hist, pres, w, pots, who, prevMine] = await Promise.all([
+      db.ref("teenpatti/rounds/" + id + "/bets/" + uid).once("value"),
+      db.ref("teenpatti/rounds/" + lastId + "/bets/" + uid).once("value"),
+      db.ref("teenpatti/history").orderByKey().limitToLast(12).once("value"),
+      db.ref("teenpatti/presence").orderByValue().startAt(now - 20000).once("value"),
+      db.ref("economy/wallets/" + uid).once("value"),
+      db.ref("teenpatti/rounds/" + id + "/pots").once("value"),
+      db.ref("teenpatti/rounds/" + id + "/who").orderByKey().limitToFirst(8).once("value"),
+      db.ref("teenpatti/rounds/" + (id - 1) + "/bets/" + uid).once("value"),
+    ]);
+    const result = el >= TP.BET ? tpPub(await tpResult(id, cfg)) : null;
+    const history = []; hist.forEach((c) => { const v = c.val() || {}; history.push({ id: Number(c.key), win: v.win, counts: v.counts, sums: v.sums }); }); history.reverse();
+    const bettors = []; who.forEach((c) => { const v = c.val() || {}; bettors.push({ name: v.name || "", photo: v.photo || "" }); });
+    const pv = pots.val() || {};
+    const lm = lastMine.val();
+    res.json({
+      ok: true, now, id, el, cfg: tpPubCfg(cfg), my: tpMine(mySnap.val()), prevMy: tpMine(prevMine.val()), pots: [0, 1, 2].map((s) => Number(pv["s" + s]) || 0), bettors,
+      result, history, players: Math.max(1, pres.numChildren()), balance: readWallet(w.val()).balance,
+      last: last ? { id: last.id, win: last.win, counts: last.counts, sums: last.sums, mult: last.mult, winners: last.winners || [], pot: last.pot || 0, mine: lm ? { bet: tpStake(lm), win: tpWin(lm, { win: last.win, mult: last.mult }) } : null } : null,
+    });
+  } catch (e) { console.error("[teenpatti/state]", e); res.status(500).json({ ok: false, error: "تعذر تحميل اللعبة" }); }
+});
+
+app.post("/teenpatti/bet", auth, async (req, res) => {
+  const uid = req.uid; let parts = null;
+  try {
+    const cfg = await tpCfg();
+    if (!cfg.enabled) return res.status(403).json({ ok: false, code: "DISABLED", error: "اللعبة متوقفة حالياً" });
+    const slot = Math.floor(Number(req.body && req.body.slot)), amount = Math.floor(Number(req.body && req.body.amount));
+    if (!(slot >= 0 && slot <= 2)) return res.status(400).json({ ok: false, error: "اختيار غير صالح" });
+    if (cfg.chips.indexOf(amount) < 0) return res.status(400).json({ ok: false, error: "قيمة الرهان غير صالحة" });
+    const t0 = Date.now(), id = tpId(t0);
+    if (t0 - id * TP.ROUND >= TP.BET - 700) return res.status(409).json({ ok: false, code: "CLOSED", error: "انتهى وقت الاختيار — استنى الجولة الجاية ⏳" });
+    const sp = await spend(uid, amount);
+    if (!sp.ok) return res.status(402).json({ ok: false, code: "LOW", error: "رصيدك مش كفاية 🪙" });
+    parts = { main: sp.main, bonus: sp.bonus };
+    if (Date.now() - id * TP.ROUND >= TP.BET) { await refund(uid, parts); parts = null; return res.status(409).json({ ok: false, code: "CLOSED", error: "انتهى وقت الاختيار — استنى الجولة الجاية ⏳" }); }
+    const brief = await userBrief(uid).catch(() => ({ name: "", photo: "" }));
+    let over = false; const key = "s" + slot;
+    const r = await db.ref("teenpatti/rounds/" + id + "/bets/" + uid).transaction((b) => {
+      over = false; b = b || { s0: 0, s1: 0, s2: 0, paid: false };
+      if (b.paid || (Number(b[key]) || 0) + amount > cfg.maxBox) { over = true; return; }
+      b[key] = (Number(b[key]) || 0) + amount; b.name = brief.name; b.photo = brief.photo; return b;
+    });
+    if (!r.committed || over) { await refund(uid, parts); parts = null; return res.status(409).json({ ok: false, code: "MAX", error: "وصلت للحد الأقصى للرهان على الخانة دي" }); }
+    parts = null;
+    db.ref("teenpatti/rounds/" + id + "/pots/" + key).transaction((v) => (Number(v) || 0) + amount).catch(() => {});
+    db.ref("teenpatti/rounds/" + id + "/who/" + uid).set({ name: brief.name, photo: brief.photo }).catch(() => {});
+    res.json({ ok: true, id, my: tpMine(r.snapshot.val()), balance: sp.wallet.balance });
+  } catch (e) {
+    console.error("[teenpatti/bet]", e);
+    if (parts) { try { await refund(uid, parts); } catch (e2) { console.error("[teenpatti/bet] refund failed", uid, parts, e2.message); } }
+    res.status(500).json({ ok: false, error: "تعذر تسجيل الرهان — اترد رصيدك" });
+  }
+});
+
+app.post("/teenpatti/myHistory", auth, async (req, res) => {
+  try {
+    const s = await db.ref("teenpatti/userLog/" + req.uid).orderByKey().limitToLast(30).once("value");
+    const list = []; s.forEach((c) => { const v = c.val() || {}; list.push({ id: Number(c.key), win: v.win, bets: v.bets, bet: v.bet, won: v.won, t: v.t }); });
+    list.reverse(); res.json({ ok: true, list });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل السجل" }); }
+});
+
+app.post("/admin/teenpattiStats", auth, adminOnly, async (req, res) => {
+  try { const s = (await db.ref("teenpatti/stats").once("value")).val() || {}; res.json({ ok: true, bets: Number(s.bets) || 0, paid: Number(s.paid) || 0, rounds: Number(s.rounds) || 0 }); }
+  catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الإحصائيات" }); }
+});
+
 /* أي مسار غير موجود يرجّع JSON بدل صفحة HTML */
 app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));
 

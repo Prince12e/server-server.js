@@ -389,6 +389,23 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <div class="grid" id="gd-stats"><div class="mut">جاري التحميل…</div></div>
         <button class="btn ghost sm" id="gd-refresh" type="button" style="margin-top:8px">🔄 تحديث</button>
       </div>
+          <div class="card">
+        <h2>🃏 إعدادات TEEN PATTI</h2>
+        <p class="mut">3 خانات (ذهبية/فضية/برونزية) — احتمال كل خانة متساوي 1/3. الجائزة = الرهان × المضاعف.</p>
+        <label><input id="tpt-on" type="checkbox" style="width:auto"> تفعيل اللعبة</label>
+        <div class="row">
+          <label class="grow">مضاعف الفوز (1.1 - 2.99)<input id="tpt-mult" type="number" min="1.1" max="2.99" step="0.01" /></label>
+          <label class="grow">أقصى رهان على الخانة في الجولة<input id="tpt-max" type="number" min="1000" step="1000" /></label>
+        </div>
+        <label>قيم الرقاقات (فاصلة بينهم، حد أقصى 6)<input id="tpt-chips" type="text" dir="ltr" placeholder="50,500,2000,10000" /></label>
+        <div class="card" style="background:var(--panel2);margin:10px 0 0"><b>📈 نسبة الرجوع للاعبين (RTP):</b> <span id="tpt-rtp" class="mut"></span></div>
+        <div class="row" style="margin-top:10px"><button class="btn ok" id="tpt-save" type="button">💾 حفظ إعدادات TEEN PATTI</button><button class="btn bad" id="tpt-reset" type="button">↩️ الافتراضي</button></div>
+      </div>
+      <div class="card">
+        <h2>📊 إحصائيات TEEN PATTI</h2>
+        <div class="grid" id="tpt-stats"><div class="mut">جاري التحميل…</div></div>
+        <button class="btn ghost sm" id="tpt-refresh" type="button" style="margin-top:8px">🔄 تحديث</button>
+      </div>
     </section>
 
     <section data-sec="emotions" class="hidden">
@@ -1572,16 +1589,16 @@ function gmArr(v){return Array.isArray(v)?v:(v&&typeof v==="object"?Object.value
 async function gmLoad(){
   try{
     const snap=await db.ref("app_settings/games").once("value");GM=snap.val()||{};
-    if(!GM.lucky77)GM.lucky77={};if(!GM.greedylion)GM.greedylion={};if(!GM.crash)GM.crash={name:"ROCKET CRASH",order:3};
-    gmRender();gmFillCfg();l7Stats();gdFill();gdStats();crFill();
+    if(!GM.lucky77)GM.lucky77={};if(!GM.greedylion)GM.greedylion={};if(!GM.crash)GM.crash={name:"ROCKET CRASH",order:3};if(!GM.teenpatti)GM.teenpatti={name:"TEEN PATTI",order:4};
+    gmRender();gmFillCfg();l7Stats();gdFill();gdStats();crFill();if(typeof tptFill==="function"){tptFill();tptStats()}
   }catch(e){toast("تعذر تحميل الألعاب — تحقق من الصلاحيات")}
 }
 function gmRender(){
   const ids=Object.keys(GM).filter(k=>GM[k]&&typeof GM[k]==="object");
   ids.sort((a,b)=>(Number(GM[a].order)||99)-(Number(GM[b].order)||99));
-  $("gm-body").innerHTML=ids.map((id,i)=>{const g=GM[id],built=id==="lucky77"||id==="greedylion"||id==="crash";
-    return `<tr data-id="${esc(id)}"><td>${id==="greedylion"?"🐱":built?"🎰":"🎮"} <small class="mut">${esc(id)}</small></td>
-      <td><input data-f="name" value="${esc(g.name||(id==="crash"?"ROCKET CRASH":id==="greedylion"?"GREEDYLION":built?"LUCKY 77":id))}" ${built?"":""}></td>
+  $("gm-body").innerHTML=ids.map((id,i)=>{const g=GM[id],built=id==="lucky77"||id==="greedylion"||id==="crash"||id==="teenpatti";
+    return `<tr data-id="${esc(id)}"><td>${id==="greedylion"?"🐱":id==="teenpatti"?"🃏":built?"🎰":"🎮"} <small class="mut">${esc(id)}</small></td>
+      <td><input data-f="name" value="${esc(g.name||(id==="teenpatti"?"TEEN PATTI":id==="crash"?"ROCKET CRASH":id==="greedylion"?"GREEDYLION":built?"LUCKY 77":id))}" ${built?"":""}></td>
       <td><div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm ghost" data-mv="-1" ${i===0?"disabled":""}>▲</button><input data-f="order" type="number" min="1" step="1" value="${i+1}" style="width:64px"><button class="btn sm ghost" data-mv="1" ${i===ids.length-1?"disabled":""}>▼</button></div></td>
       <td><input data-f="enabled" type="checkbox" style="width:auto" ${g.enabled!==false?"checked":""}></td>
       <td>${built?`<span class="mut">${g.enabled===false?"مخفية":"ظاهرة"}</span>`:`<button class="btn bad sm" data-del="${esc(id)}">حذف</button>`}</td></tr>`}).join("")||`<tr><td colspan="5" class="mut">لا توجد ألعاب</td></tr>`;
@@ -1601,7 +1618,7 @@ $("gm-save").onclick=()=>run(async()=>{
   const rows=gmRows(),upd={};
   const arr=rows.map(r=>({id:r.dataset.id,order:Number(r.querySelector('[data-f="order"]').value)||99,name:r.querySelector('[data-f="name"]').value.trim(),enabled:r.querySelector('[data-f="enabled"]').checked}));
   arr.sort((a,b)=>a.order-b.order||0);
-  arr.forEach((g,i)=>{upd[g.id+"/order"]=i+1;upd[g.id+"/enabled"]=g.enabled;if(g.name)upd[g.id+"/name"]=g.name.slice(0,30);if(g.id!=="lucky77"&&g.id!=="greedylion"&&g.id!=="crash"&&!(GM[g.id]&&GM[g.id].soon))upd[g.id+"/soon"]=true});
+  arr.forEach((g,i)=>{upd[g.id+"/order"]=i+1;upd[g.id+"/enabled"]=g.enabled;if(g.name)upd[g.id+"/name"]=g.name.slice(0,30);if(g.id!=="lucky77"&&g.id!=="greedylion"&&g.id!=="crash"&&g.id!=="teenpatti"&&!(GM[g.id]&&GM[g.id].soon))upd[g.id+"/soon"]=true});
   await db.ref("app_settings/games").update(upd);audit({action:"gamesSave",note:arr.map(g=>g.id+":"+g.order+(g.enabled?"":"(off)")).join(" ")});
   toast("تم حفظ الترتيب والظهور ✅");gmLoad();
 });
@@ -1711,6 +1728,25 @@ async function gdStats(){
   catch(e){$("gd-stats").innerHTML=`<div class="mut">${esc(e.message||"تعذر تحميل الإحصائيات")}</div>`}
 }
 $("gd-refresh").onclick=gdStats;
+</script>
+<script>
+/* ===== 🃏 TEEN PATTI ===== */
+const TPT_DEF={mult:2.85,chips:[50,500,2000,10000],maxBox:5000000};
+function tptRtp(){const m=Number($("tpt-mult").value)||0;$("tpt-rtp").innerHTML=`<b style="color:${m>3?"#ff6b6b":"#4ade80"}">${(m/3*100).toFixed(1)}%</b> <span class="mut">(المضاعف ÷ 3 — أقل من 100% = الربح لصالح التطبيق)</span>`}
+function tptFill(){const c=GM.teenpatti||{};$("tpt-on").checked=c.enabled!==false;$("tpt-mult").value=c.mult!=null?c.mult:TPT_DEF.mult;const ch=gmArr(c.chips);$("tpt-chips").value=(ch.length?ch:TPT_DEF.chips).join(",");$("tpt-max").value=c.maxBox!=null?c.maxBox:TPT_DEF.maxBox;tptRtp()}
+$("tpt-mult").addEventListener("input",tptRtp);
+$("tpt-save").onclick=()=>run(async()=>{
+  const mult=Math.min(2.99,Math.max(1.1,Number($("tpt-mult").value)||TPT_DEF.mult));
+  const chips=Array.from(new Set($("tpt-chips").value.split(/[,،\s]+/).map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=100000000).map(Math.floor))).sort((a,b)=>a-b).slice(0,6);
+  if(!chips.length)return toast("اكتب قيمة رقاقة واحدة على الأقل");
+  const maxBox=Math.max(1000,Math.floor(Number($("tpt-max").value)||TPT_DEF.maxBox));
+  await db.ref("app_settings/games/teenpatti").update({enabled:$("tpt-on").checked,mult,chips,maxBox});
+  audit({action:"teenpattiSave",note:JSON.stringify({mult,chips,maxBox,on:$("tpt-on").checked})});toast("تم حفظ إعدادات TEEN PATTI ✅ (من الجولة الجاية)");gmLoad()});
+$("tpt-reset").onclick=()=>{if(!confirm("الرجوع للإعدادات الافتراضية؟"))return;run(async()=>{await db.ref("app_settings/games/teenpatti").update({mult:TPT_DEF.mult,chips:TPT_DEF.chips,maxBox:TPT_DEF.maxBox});audit({action:"teenpattiReset"});toast("تم ✅");gmLoad()})};
+async function tptStats(){try{const d=await callApi("/admin/teenpattiStats");
+  $("tpt-stats").innerHTML=[["🎲 جولات فيها رهان",num(d.rounds)],["💸 إجمالي الرهانات",num(d.bets)],["🏆 إجمالي الجوائز",num(d.paid)],["💰 صافي ربح التطبيق",num(d.bets-d.paid)],["📈 RTP الفعلي",d.bets?(d.paid/d.bets*100).toFixed(1)+"%":"—"]].map(s=>`<div class="stat"><small>${s[0]}</small><b>${s[1]}</b></div>`).join("")}
+  catch(e){$("tpt-stats").innerHTML=`<div class="mut">${esc(e.message||"تعذر تحميل الإحصائيات")}</div>`}}
+$("tpt-refresh").onclick=tptStats;
 </script>
 </body>
 </html>
