@@ -1211,6 +1211,101 @@ async function gdlSettle(id) {
   db.ref("greedylion/history/" + (id - 120)).remove().catch(() => {});
   return summary;
 }
+/* ---------- 🚀 ROCKET CRASH ---------- */
+const CR = { BET: 15000, AFTER: 4000, K: 0.08, RTP: 0.96, MAX: 1000 };
+const crRef = (p) => db.ref("crash/" + p);
+const crAt = (c, now) => Math.floor(Math.exp((c.k || CR.K) * Math.max(0, now - c.betEnd) / 1000) * 100) / 100;
+const crEnd = (c) => c.betEnd + Math.log(c.point) / (c.k || CR.K) * 1000;
+async function crCfg() {
+  const v = (await db.ref("app_settings/games/crash").once("value")).val() || {};
+  const n = (x, d, lo, hi) => Math.min(hi, Math.max(lo, Number(x) || d));
+  const chips = Object.values(v.chips || {}).map(Number).filter((x) => x > 0).slice(0, 4);
+  return { enabled: v.enabled !== false, bet: n(v.betSec, 15, 5, 60) * 1000, k: n(v.speed, 8, 3, 30) / 100,
+    rtp: n(v.rtp, 96, 80, 99) / 100, max: n(v.maxMult, 1000, 2, 10000), min: n(v.minBet, 1000, 1, 1e12),
+    maxBet: n(v.maxBet, 1e12, 1, 1e12), chips: chips.length === 4 ? chips : [50000, 300000, 1500000, 3000000] };
+}
+async function crPay(id, uid, slot, mult) {
+  const t = await crRef("rounds/" + id + "/bets/" + uid + "/" + slot).transaction((b) => b === null ? null : b.out ? undefined : { ...b, out: mult });
+  const b = t.snapshot.val(); if (!t.committed || !b) return 0;
+  const win = Math.floor(b.amt * mult);
+  await db.ref("economy/wallets/" + uid).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + win }));
+  const k = gdlLbKeys();
+  for (const p of ["lb/day/" + k.day, "lb/week/" + k.week])
+    await crRef(p + "/" + uid).transaction((v) => ({ name: b.name, photo: b.photo, win: ((v && v.win) || 0) + win }));
+  return win;
+}
+async function crAuto(c, mult) {
+  const all = (await crRef("rounds/" + c.id + "/bets").once("value")).val() || {};
+  for (const uid in all) for (const s in all[uid]) {
+    const b = all[uid][s];
+    if (!b.out && b.auto && b.auto <= mult && b.auto < c.point) await crPay(c.id, uid, s, b.auto);
+  }
+}
+async function crRound() {
+  const now = Date.now(); let c = (await crRef("cur").once("value")).val();
+  if (c && now < crEnd(c) + CR.AFTER) return c;
+  if (c) { await crAuto(c, c.point); await crRef("history/" + c.id).set(c.point); await crRef("history/" + (c.id - 100)).remove(); }
+  const cfg = await crCfg();
+  const r = require("crypto").randomInt(0, 1e9) / 1e9;
+  const point = Math.min(cfg.max, Math.max(1, Math.floor(cfg.rtp / (1 - r) * 100) / 100));
+  const next = { id: ((c && c.id) || 1000) + 1, betEnd: Date.now() + cfg.bet, point, k: cfg.k, rtp: cfg.rtp, max: cfg.max };
+  const t = await crRef("cur").transaction((v) => v && v.id >= next.id ? undefined : next);
+  return t.snapshot.val();
+}
+app.post("/crash/state", auth, async (req, res) => {
+  try {
+    const c = await crRound(), now = Date.now(), crashed = now >= crEnd(c);
+    if (now > c.betEnd) await crAuto(c, crashed ? c.point : crAt(c, now));
+    const all = (await crRef("rounds/" + c.id + "/bets").once("value")).val() || {};
+    const players = [];
+    for (const uid in all) for (const s in all[uid]) players.push({ ...all[uid][s], me: uid === req.uid, slot: s });
+    const h = (await crRef("history").orderByKey().limitToLast(100).once("value")).val() || {};
+    const history = Object.keys(h).map(Number).sort((a, b) => b - a).map((i) => h[i]);
+    if (crashed) history.unshift(c.point);
+    const w = readWallet((await db.ref("economy/wallets/" + req.uid).once("value")).val());
+    const cfg = await crCfg();
+    res.json({ ok: true, k: c.k || CR.K, rtp: c.rtp || CR.RTP, max: c.max || CR.MAX, chips: cfg.chips, now: Date.now(), id: c.id, betEnd: c.betEnd, point: crashed ? c.point : null, players, history: history.slice(0, 100), balance: w.balance, senderBonusBalance: w.senderBonusBalance });
+  } catch (e) { console.error("[crash/state]", e); res.status(500).json({ ok: false, error: "تعذر تحميل اللعبة" }); }
+});
+app.post("/crash/bet", auth, async (req, res) => {
+  let parts = null;
+  try {
+    const amt = Math.floor(Number(req.body.amount)), slot = req.body.slot === 1 ? "b" : "a";
+    const auto = Number(req.body.auto) >= 1.02 ? Math.floor(Number(req.body.auto) * 100) / 100 : 0;
+    const c = await crRound();
+    const cfg = await crCfg();
+    if (!cfg.enabled) return res.json({ ok: false, error: "اللعبة متوقفة حالياً" });
+    if (!Number.isSafeInteger(amt) || amt < cfg.min || amt > cfg.maxBet) return res.json({ ok: false, error: "قيمة الرهان خارج الحدود المسموحة" });
+    if (Date.now() >= c.betEnd - 300) return res.json({ ok: false, error: "انتظر الجولة التالية" });
+    const sp = await spend(req.uid, amt);
+    if (!sp.ok) return res.json({ ok: false, error: "رصيدك غير كافٍ" });
+    parts = { main: sp.main, bonus: sp.bonus };
+    const u = await gdlBrief(req.uid);
+    const bet = { amt, auto, name: String(u.name || "لاعب").slice(0, 14), photo: gdlPhoto(u.photo) || "" };
+    const t = await crRef("rounds/" + c.id + "/bets/" + req.uid + "/" + slot).transaction((v) => v ? undefined : bet);
+    if (!t.committed || Date.now() >= c.betEnd) {
+      if (t.committed) await crRef("rounds/" + c.id + "/bets/" + req.uid + "/" + slot).remove();
+      await refund(req.uid, parts); return res.json({ ok: false, error: "الرهان لم يُسجل" });
+    }
+    parts = null; crRef("rounds/" + (c.id - 100)).remove().catch(() => {});
+    res.json({ ok: true });
+  } catch (e) { if (parts) await refund(req.uid, parts); console.error("[crash/bet]", e); res.status(500).json({ ok: false, error: "تعذر الرهان" }); }
+});
+app.post("/crash/cashout", auth, async (req, res) => {
+  try {
+    const now = Date.now(), c = (await crRef("cur").once("value")).val(), m = c && crAt(c, now);
+    if (!c || c.id !== req.body.id || now <= c.betEnd || m >= c.point || m < 1.02) return res.json({ ok: false, error: "تعذر السحب" });
+    const win = await crPay(c.id, req.uid, req.body.slot === 1 ? "b" : "a", m);
+    res.json({ ok: win > 0, win, mult: m });
+  } catch (e) { console.error("[crash/cashout]", e); res.status(500).json({ ok: false, error: "تعذر السحب" }); }
+});
+app.post("/crash/leaderboard", auth, async (req, res) => {
+  try {
+    const k = gdlLbKeys(), p = req.body.range === "week" ? "lb/week/" + k.week : "lb/day/" + k.day;
+    const v = (await crRef(p).once("value")).val() || {};
+    res.json({ ok: true, list: Object.values(v).sort((a, b) => b.win - a.win).slice(0, 20) });
+  } catch (e) { res.status(500).json({ ok: false }); }
+});
 app.post("/greedylion/state", auth, async (req,res) => {
   try {
     const uid=req.uid, now=Date.now(), id=gdlId(now), elapsed=now-id*GDL.ROUND;
