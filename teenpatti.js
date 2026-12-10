@@ -215,8 +215,8 @@
     ".tq .tp-mc{width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);border-width:2px}",
     ".tq .inf{display:none!important}",
     ".tq .tp-sc{width:calc(var(--u)*3.2);height:calc(var(--u)*3.2)}",
-    ".tq .pot,.tq .mine{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1);font-weight:900;font-size:calc(var(--u)*3);color:#fff;z-index:5}",
-    ".tq .mine{color:#ffe66d}",
+    ".tq .pot,.tq .mine{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1);font-weight:900;font-size:calc(var(--u)*3);color:#fff;z-index:5;white-space:nowrap}",
+    ".tq .mine{color:#ffe66d;white-space:nowrap;overflow:hidden}",
     ".tq .pot svg{width:calc(var(--u)*3.6);height:calc(var(--u)*3)}",
     ".tp-stage .tp-mid{top:11%!important;transform:none!important}",
     ".tp-stage .tp-mid .bar{font-size:calc(var(--u)*3.8);padding:3px 18px}",
@@ -391,7 +391,7 @@
   }
   function syncPile() { /* قديم: الرقاقات بقت فردية (tossChip) */ }
   function renderAmounts() {
-    for (var s = 0; s < 3; s++) { var p = $("tpp" + s), m = $("tpm" + s); if (p) p.textContent = short(G.pots[s]); if (m) m.textContent = "Mine: " + fmt(G.my[s]); syncPile(s); }
+    for (var s = 0; s < 3; s++) { var p = $("tpp" + s), m = $("tpm" + s); if (p) p.textContent = short(G.pots[s]); if (m) m.textContent = "Mine: " + (G.my[s] >= 100000 ? short(G.my[s]) : fmt(G.my[s])); syncPile(s); }
   }
   function renderHl() {
     for (var s = 0; s < 3; s++) { var e = $("tps" + s); if (!e) continue; e.classList.toggle("win", G.hl === s); e.classList.toggle("lose", G.hl >= 0 && G.hl !== s); }
