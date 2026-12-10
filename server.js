@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-05-room-backgrounds", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-10-rocket-v2", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -1212,7 +1212,7 @@ async function gdlSettle(id) {
   return summary;
 }
 /* ---------- 🚀 ROCKET CRASH ---------- */
-const CR = { BET: 15000, AFTER: 4000, K: 0.08, RTP: 0.96, MAX: 1000 };
+const CR = { BET: 15000, AFTER: 6000, K: 0.08, RTP: 0.96, MAX: 1000 };
 const crRef = (p) => db.ref("crash/" + p);
 const crAt = (c, now) => Math.floor(Math.exp((c.k || CR.K) * Math.max(0, now - c.betEnd) / 1000) * 100) / 100;
 const crEnd = (c) => c.betEnd + Math.log(c.point) / (c.k || CR.K) * 1000;
@@ -1282,9 +1282,10 @@ app.post("/crash/bet", auth, async (req, res) => {
     parts = { main: sp.main, bonus: sp.bonus };
     const u = await gdlBrief(req.uid);
     const bet = { amt, auto, name: String(u.name || "لاعب").slice(0, 14), photo: gdlPhoto(u.photo) || "" };
-    const t = await crRef("rounds/" + c.id + "/bets/" + req.uid + "/" + slot).transaction((v) => v ? undefined : bet);
+    const ref = crRef("rounds/" + c.id + "/bets/" + req.uid + "/" + slot);
+    const t = await ref.transaction((v) => !v ? bet : v.out || v.amt + amt > cfg.maxBet ? undefined : { ...v, amt: v.amt + amt, auto });
     if (!t.committed || Date.now() >= c.betEnd) {
-      if (t.committed) await crRef("rounds/" + c.id + "/bets/" + req.uid + "/" + slot).remove();
+      if (t.committed) await ref.transaction((v) => v && v.amt > amt ? { ...v, amt: v.amt - amt } : null);
       await refund(req.uid, parts); return res.json({ ok: false, error: "الرهان لم يُسجل" });
     }
     parts = null; crRef("rounds/" + (c.id - 100)).remove().catch(() => {});
