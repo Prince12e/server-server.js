@@ -2421,18 +2421,53 @@
   }
 
   /* ===== زر الرجوع: يقفل أعلى شاشة مفتوحة، ولا يخرج من التطبيق إلا من الرئيسية (ضغطتين) ===== */
+  var pageStack = [], backNav = false;
+  /* كل الطبقات المفتوحة دلوقتي (نوافذ/صفحات/ألعاب) — الأعلى في الـ z-index يتقفل الأول */
+  function backLayers() {
+    var L = [], e;
+    function push(el, close) { if (el) L.push({ el: el, close: close }); }
+    function shown(el) { if (!el || !el.isConnected) return false; var cs = global.getComputedStyle(el); return cs.display !== "none" && cs.visibility !== "hidden"; }
+    function clickIn(el, sel) { var b = el.querySelector(sel); if (b) b.click(); else el.remove(); return true; }
+    function isOpen(id) { var x = $(id); return x && x.classList.contains("open") ? x : null; }
+    if ((e = $("rv-exit-dlg"))) push(e, function () { rvExitClose(); return true; });
+    if ((e = $("cr")) && shown(e)) push(e, function () { return !!(global.RVCrash && global.RVCrash.close()); });
+    if ((e = $("agent-sheet"))) push(e, function () { return clickIn(e, "#ag-x"); });
+    if ((e = $("rbg-prev"))) push(e, function () { return clickIn(e, ".rbgp-x"); });
+    if ((e = $("rbg-page"))) push(e, function () { return clickIn(e, ".rbgg-back"); });
+    if ((e = $("rbg-sheet"))) push(e, function () { rbgCloseSheet(); return true; });
+    if ((e = $("sys-page"))) push(e, function () { return clickIn(e, ".sysp-back"); });
+    ["rvg-list", "rvg-game", "rvg-menu", "rvg-res", "rvg-wait", "gdl-game", "gdl-wait", "tp-game", "tp-res", "tp-menu"].forEach(function (id) {
+      var g = $(id);
+      if (g && (g.classList.contains("on") || (/wait/.test(id) && shown(g)))) push(g, function () { return !!(global.RVGames && global.RVGames.close()); });
+    });
+    if ((e = isOpen("up-page"))) push(e, function () { closeUserProfile(); return true; });
+    if ((e = isOpen("us-page"))) push(e, function () { closeUserSearch(); return true; });
+    if ((e = isOpen("gift-cup-page"))) push(e, function () { e.classList.remove("open"); return true; });
+    if ((e = isOpen("pgx"))) push(e, function () { closePgx(); return true; });
+    if ((e = isOpen("checkin-overlay"))) push(e, function () { return ckClose(true); });
+    if ((e = isOpen("sheet"))) push(e, function () { closeSheet(); return true; });
+    L.forEach(function (x, i) { x.z = parseInt(global.getComputedStyle(x.el).zIndex, 10) || 0; x.i = i; });
+    /* الأعلى z-index الأول؛ ولو متساويين الأحدث في الصفحة الأول */
+    L.sort(function (p, q) {
+      if (q.z !== p.z) return q.z - p.z;
+      var pos = p.el.compareDocumentPosition(q.el);
+      return (pos & 4) ? 1 : (pos & 2) ? -1 : p.i - q.i;
+    });
+    return L;
+  }
+  /* زر الرجوع: خطوة واحدة لورا كل مرة — أعلى نافذة ← شاشة الشات ← الغرفة ← الصفحة السابقة ← (الرئيسية: ضغطتين للخروج) */
   function handleBack() {
-    if (ckClose(true)) return true;
+    var L = backLayers();
+    for (var i = 0; i < L.length; i++) { var r; try { r = L[i].close(); } catch (er) { r = false; } if (r !== false) return true; }
     try { if (global.RVGames && global.RVGames.close && global.RVGames.close()) return true; } catch (e) { /* */ }
-    var sh = $("sheet"), cup = $("gift-cup-page");
-    if (sh && sh.classList.contains("open")) { closeSheet(); return true; }
-    var upg = $("up-page"); if (upg && upg.classList.contains("open")) { closeUserProfile(); return true; }
-    if (cup && cup.classList.contains("open")) { cup.classList.remove("open"); return true; }
-    var usp = $("us-page"); if (usp && usp.classList.contains("open")) { closeUserSearch(); return true; }
     if (UI.dmId) { closeDM(); return true; }
-    if ($("rv-exit-dlg")) { rvExitClose(); return true; }
     if (UI.roomId) { rvExitAsk(); return true; }
-    if (UI.page && UI.page !== "home") { showPage("home"); return true; }
+    var guard = 0;
+    while (pageStack.length && guard++ < 40) {
+      var prev = pageStack.pop();
+      if (prev && prev !== UI.page) { backNav = true; try { showPage(prev); } finally { backNav = false; } return true; }
+    }
+    if (UI.page && UI.page !== "home") { backNav = true; try { showPage("home"); } finally { backNav = false; } return true; }
     return false;
   }
   /* نافذة زر الرجوع داخل الغرفة: خروج نهائي أو تصغير */
@@ -2480,6 +2515,10 @@
   }
 
   function showPage(p) {
+    if (!backNav && UI.page && UI.page !== p) {
+      var ix = pageStack.lastIndexOf(p);
+      if (ix >= 0) pageStack.length = ix; else { pageStack.push(UI.page); if (pageStack.length > 30) pageStack.shift(); }
+    }
     UI.page = p;
     var pages = document.querySelectorAll(".page");
     for (var i = 0; i < pages.length; i++) pages[i].classList.toggle("active", pages[i].id === "page-" + p);
@@ -3825,7 +3864,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       readImageFileAsDataUrl(f, 256, 0.7).then(function (d) { UI.onboardPhoto = d; renderOnboardPreview(); })
         .catch(function (e) { toast(e && e.message ? e.message : "تعذر قراءة الصورة"); });
     }, "change");
-    on("room-back", function () { rvExitAsk(); });
+    
     on("room-leave-top", function () { leaveRoom(true); });
     on("room-send", sendRoomMsg);
     on("room-input", function (e) { if (e.key === "Enter") sendRoomMsg(); }, "keydown");

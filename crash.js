@@ -72,5 +72,6 @@ function poll(){if(polling&&Date.now()-polling<8000)return;polling=Date.now();B.
  $("bal").textContent=(r.balance+(r.senderBonusBalance||0)).toLocaleString("en-US");$("rd").textContent="جولة: "+r.id;
  $("his").innerHTML=r.history.slice(0,12).map(function(v,i){return (i?"":"<small>NEW</small>")+pill(v)}).join("");
  [0,1].forEach(function(i){if(auto[i]&&!busy[i]&&!mine(i)&&r.betEnd-(Date.now()+off)>1000)send("crash/bet",{slot:i,amount:last[i],auto:esc_(i)},i)})}).catch(function(e){polling=0;if(on)$("err").textContent="⚠️ "+((e&&e.message)||"تعذر الاتصال بالسيرفر")})}
+window.RVCrash={close:function(){if(!on||!el||el.style.display==="none")return false;var p=$("pop");if(p&&p.style.display==="block"){p.style.display="none";return true}$("close").onclick();return true}};
 window.openRocketCrash=function(){if(B.isGuest&&B.isGuest())return B.toast("سجّل الدخول أولاً للعب");if(on)return;if(!el)build();el.style.display="flex";on=true;S=null;$("load").innerHTML='<img src="'+$("rk").src+'">Rocket<i></i>';$("load").style.display="flex";setTimeout(function(){$("load").style.display="none"},1500);$("pod").innerHTML="";html={};$("bm").style.display="none";$("rk").style.display="block";$("err").textContent="جاري الاتصال بالسيرفر…";try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}poll();T=[setInterval(poll,1000),setInterval(tick,60)]};
 })();
