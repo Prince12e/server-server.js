@@ -2396,6 +2396,31 @@ html,body{overscroll-behavior-y:auto}
 /* إطار البروفايل على المقعد: أصغر عشان ما يغطيش المقاعد اللي جنبه وتحته */
 #room-view .seat-orb.has-profile-frame > .profile-frame-overlay,#room-view .seat-orb .profile-frame-overlay{left:-13%!important;top:-13%!important;width:126%!important;height:126%!important;object-fit:contain!important}
 </style>
+<style id="rv-native-feel">
+/* شكل تطبيق حقيقي (مش متصفح): منع تحديد النص وقايمة النسخ/البحث، ومنع السحب والتكبير والتمرير الزايد */
+*,*::before,*::after{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+input,textarea,[contenteditable="true"],.selectable,.selectable *,#pf-id,.pf2-id,.pf2-id *,#room-id-chip,#room-id-chip *,#room-right-id,.rt-id,.pv-id,.idf-tx,.ri-b.id,.pr-info small{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+*:not(input):not(textarea):not([contenteditable="true"])::selection{background:transparent;color:inherit}
+img,svg,video,canvas,a{-webkit-user-drag:none;user-drag:none}
+html,body{touch-action:manipulation;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+button,a,[role="button"],.navbtn{outline:none}
+</style>
+<script>
+(function(){
+  function ok(t){if(t&&t.nodeType===3)t=t.parentNode;return !!(t&&t.closest&&t.closest('input,textarea,[contenteditable="true"],.selectable,#pf-id,.pf2-id,#room-id-chip,#room-right-id,.rt-id,.pv-id,.idf-tx,.ri-b.id,.pr-info small'));}
+  ["contextmenu","selectstart","dragstart"].forEach(function(ev){
+    document.addEventListener(ev,function(e){if(!ok(e.target))e.preventDefault();},true);
+  });
+  ["gesturestart","gesturechange","gestureend"].forEach(function(ev){
+    document.addEventListener(ev,function(e){e.preventDefault();},{passive:false});
+  });
+  /* لو فيه تحديد حصل بأي طريقة، بنلغيه فوراً (خارج خانات الكتابة) */
+  document.addEventListener("selectionchange",function(){
+    try{var a=document.activeElement;if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.isContentEditable))return;
+      var sel=window.getSelection&&window.getSelection();if(sel&&sel.rangeCount&&!sel.isCollapsed&&!ok(sel.anchorNode))sel.removeAllRanges();}catch(e){}
+  });
+})();
+</script>
 </head>
 <body>
   <div id="splash-screen">
@@ -3096,7 +3121,7 @@ html,body{overscroll-behavior-y:auto}
 #room-view .rt-actions .icon-btn,#room-view .rt-actions .btn.red{width:29px!important;height:29px!important;min-width:29px!important;font-size:13px!important}
 #room-view .rv-chips{transform:scale(.92);transform-origin:center top}
 </style>
-<script src="./script.js?v=85"></script>
-  <script src="./games.js?v=12"></script>
+<script src="./script.js?v=86"></script>
+  <script src="./games.js?v=13"></script>
 </body>
 </html>

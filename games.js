@@ -440,6 +440,23 @@
     #gdl-wait .wb{width:min(56vw,220px);height:6px;border-radius:6px;background:rgba(255,255,255,.14);overflow:hidden}
     #gdl-wait .wb b{display:block;height:100%;width:100%;border-radius:6px;background:linear-gradient(90deg,#b56bff,#ffd76a);transform-origin:0 50%;animation:gdlBar 2s linear forwards}
     @keyframes gdlBar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+        /* ===== شاشة الواقفين على الرهان الفايز ===== */
+    #gdl-game .gdl-stand{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--w)*.022);background:radial-gradient(circle at 50% 36%,rgba(255,214,90,.25),rgba(3,10,36,.86) 64%);opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s;pointer-events:none;direction:rtl}
+    #gdl-game .gdl-stand.on{opacity:1;visibility:visible}
+    #gdl-game .gdl-stand .st{font-weight:1000;font-size:calc(var(--w)*.042);color:#ffe9a0;text-shadow:0 2px 6px #000}
+    #gdl-game .gdl-stand .sh{display:flex;align-items:center;gap:8px;background:linear-gradient(180deg,#fff3c4,#f0b53a);border:3px solid #fff;border-radius:18px;padding:3px 14px 3px 8px;box-shadow:0 0 26px rgba(255,214,70,.85);color:#5a2a00;font-weight:1000;font-size:calc(var(--w)*.05);transform:scale(.6);transition:transform .5s cubic-bezier(.2,1.5,.4,1)}
+    #gdl-game .gdl-stand.on .sh{transform:scale(1)}
+    #gdl-game .gdl-stand .sh img{width:calc(var(--w)*.16);height:calc(var(--w)*.16);object-fit:contain}
+    #gdl-game .gdl-stand .sh em{font-style:normal;background:#e23a3a;color:#fff;border-radius:10px;padding:0 8px}
+    #gdl-game .gdl-stand .sr{display:flex;justify-content:center;gap:calc(var(--w)*.02);flex-wrap:wrap;max-width:96%}
+    #gdl-game .gdl-stand .si{width:calc(var(--w)*.15);text-align:center;font-weight:900;font-size:calc(var(--w)*.026);color:#fff;opacity:0;transform:translateY(10px)}
+    #gdl-game .gdl-stand.on .si{animation:gdlSi .4s ease-out forwards;animation-delay:calc(var(--i)*90ms + 250ms)}
+    @keyframes gdlSi{to{opacity:1;transform:none}}
+    #gdl-game .gdl-stand .sp{width:calc(var(--w)*.11);aspect-ratio:1;border-radius:50%;border:2px solid #ffd76a;margin:0 auto 2px;overflow:hidden;background:#3b0f2a;display:grid;place-items:center;font-size:calc(var(--w)*.05);box-shadow:0 0 12px rgba(255,215,106,.6)}
+    #gdl-game .gdl-stand .sp img{width:100%;height:100%;object-fit:cover}
+    #gdl-game .gdl-stand .si span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    #gdl-game .gdl-stand .si b{color:#ffe14a}
+    #gdl-game .gdl-stand .sn,#gdl-game .gdl-stand .sm{font-weight:900;color:#cfe8ff;font-size:calc(var(--w)*.03)}
     @media (prefers-reduced-motion:reduce){#gdl-game .gdl-fish,#gdl-game .gdl-bub{animation:none}}
     `;document.head.appendChild(st);
   }
@@ -469,7 +486,10 @@
     if(fast){w.className="";return;}
     w.className="on out";setTimeout(function(){if(w.classList.contains("out"))w.className="";},300);
   }
-  function gdClean(m){return String(m==null?"":m).replace(/^\s*\[[^\]]*\]\s*/,"").trim();}
+  function gdClean(m){return String(m==null?"":m).replace(/\s*\[[^\]]*HTTP[^\]]*\]\s*/g," ").replace(/^\s*\[(?:Vercel|Railway)[^\]]*\]\s*/,"").trim();}
+  function gdAvBase(){try{if(B.base)return B.base();}catch(e){}return "https://rv-api-prince12yua.vercel.app";}
+  /* صورة اللاعب: رابط قصير لو موجود، وإلا من مسار الصور في السيرفر (بكاش) — ولو فشلت بتظهر 👤 */
+  function gdImg(x){var u=x&&x.photo&&/^https?:\/\//i.test(x.photo)?x.photo:(x&&x.uid?gdAvBase()+"/greedylion/avatar/"+encodeURIComponent(x.uid):"");return u?'<img src="'+esc(u)+'" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML=\'👤\'">':"👤";}
   function gdStatus(m){var e=$("gdl-status");if(e)e.textContent=gdClean(m);}
   function gdBuild(){
     gdInject();if($("gdl-game"))return;
@@ -477,7 +497,7 @@
     var d=document.createElement("div");d.id="gdl-game";
     d.innerHTML=`<div class="gdl-sheet">
       <div class="gdl-top"><div class="gdl-tg"><button class="gdl-rb" id="gdl-close" type="button">↩</button><button class="gdl-rb" id="gdl-snd" type="button">🎵</button></div><div class="gdl-tc"><span class="gdl-round">الجولة: <span id="gdl-round">—</span></span><span class="gdl-ph" id="gdl-phase">جاري التحميل…</span></div><div class="gdl-tg"><button class="gdl-rb" id="gdl-cupb" type="button">🏆</button><button class="gdl-rb" id="gdl-help" type="button">؟</button></div></div>
-      <div class="gdl-stage" id="gdl-stage">${gdSeaHtml(false)}<div class="gdl-ring"></div>${foods}${gdSeaHtml(true)}<div class="gdl-hub"><div class="gdl-hubimg"><img src="${GD_IMG.cat}" alt="GreedyLion"></div><div class="gdl-clock" id="gdl-clock">—</div></div></div>
+      <div class="gdl-stage" id="gdl-stage">${gdSeaHtml(false)}<div class="gdl-ring"></div>${foods}${gdSeaHtml(true)}<div class="gdl-hub"><div class="gdl-hubimg"><img src="${GD_IMG.cat}" alt="GreedyLion"></div><div class="gdl-clock" id="gdl-clock">—</div></div><div class="gdl-stand" id="gdl-stand"></div></div>
       <div class="gdl-bottom">
         <div class="gdl-res"><button class="gdl-hb" id="gdl-hist" type="button">📜<small>سجلّي</small></button><div class="gdl-hist" id="gdl-history"></div></div>
         <div class="gdl-chips" id="gdl-chips"></div>
@@ -503,7 +523,7 @@
   function gdRenderChips(){
     var host=$("gdl-chips");if(!host)return;
     if(GD.chip>=GD.chips.length)GD.chip=0;
-    host.innerHTML=GD.chips.map(function(c,i){var off=c<GD.limits.min||c>GD.limits.max;return `<button type="button" class="gdl-chip${i===GD.chip?' sel':''}${off?' off':''}" data-chip="${i}"><span>🪙</span>${gdK(c)}</button>`;}).join("");
+    host.innerHTML=GD.chips.map(function(c,i){var off=c<GD.limits.min;return `<button type="button" class="gdl-chip${i===GD.chip?' sel':''}${off?' off':''}" data-chip="${i}"><span>🪙</span>${gdK(c)}</button>`;}).join("");
   }
   function gdBalance(){var m=B.me()||{},v=(Number(m.coins)||0)+(Number(m.senderBonusBalance)||0);var el=$("gdl-balance");if(el)el.textContent=gdFmt(v);}
   function gdCloseSub(){var any=false;["gdl-pop","gdl-rules","gdl-hp","gdl-sp","gdl-cup"].forEach(function(id){var p=$(id);if(p&&p.classList.contains("on")){p.classList.remove("on");any=true;}});clearInterval(GD.popT);clearInterval(GD.cupT);GD.cupOn=false;return any;}
@@ -516,7 +536,7 @@
        <p>2. مدة كل جولة ${round} ثانية، منها ${bet} ثانية لوضع الرهانات، وبعدها تُغلق الرهانات وتُعلن النتيجة مباشرة.</p>
        <p>3. إذا تطابقت النتيجة مع الطعام الذي اخترته تربح (الرهان × المضاعف) وتُضاف إلى محفظتك تلقائياً.</p>
        <p>4. المضاعفات: ${ml}</p>
-       <p>5. الحد الأدنى للرهان ${gdFmt(lim.min)} والحد الأقصى ${gdFmt(lim.max)} عملة في الضغطة الواحدة.</p>`);
+       <p>5. الرهان بلا حدود — راهن بأي مبلغ طالما رصيدك يكفي، ولو رصيدك خلص مش هتقدر تلعب لحد ما تشحن عملات.</p>`);
     p.classList.add("on");
   }
   function gdHistHtml(r){
@@ -554,7 +574,7 @@
   function gdCupHtml(r){
     var list=(r&&r.list)||[];
     if(!list.length)return '<div class="gdl-hl" style="display:block;text-align:center">لا يوجد فائزون بعد — كن أول مركز 🥇</div>';
-    var pic=function(x){return '<div class="pic">'+(x.photo?'<img src="'+esc(x.photo)+'" alt="">':'👤')+'</div>';};
+    var pic=function(x){return '<div class="pic">'+gdImg(x)+'</div>';};
     var pod='<div class="gdl-pd">'+[1,0,2].map(function(i){var x=list[i];if(!x)return '<div class="pdi"></div>';return '<div class="pdi p'+(i+1)+'">'+(i===0?'<div class="crown">👑</div>':'')+pic(x)+'<div class="pn">'+esc(String(x.name).slice(0,10))+'</div><div class="pw">🪙 '+gdK(x.win)+'</div><div class="pb">'+(i+1)+'</div></div>';}).join("")+'</div>';
     var rows=list.slice(3).map(function(x){return '<div class="gdl-lr'+(x.me?' me':'')+'"><span class="rk">'+x.rank+'</span>'+pic(x)+'<span class="ln">'+esc(x.name)+'</span><b>🪙 '+gdFmt(x.win)+'</b></div>';}).join("");
     var me=r.me?'<div class="gdl-lr me" style="margin-top:8px"><span class="rk">'+r.me.rank+'</span><span></span><span class="ln">ترتيبك أنت</span><b>🪙 '+gdFmt(r.me.win)+'</b></div>':'<div class="gdl-lr" style="margin-top:8px;display:block;text-align:center;border:0">لسه ملكش مركز — اكسب جولة وادخل الكاس</div>';
@@ -578,9 +598,9 @@
   }
   function gdShowResult(last){
     var f=gdFood(last.winner),mine=last.mine||{},ws=last.winners||[];
-    var top=ws.map(function(w,i){var nm=esc(String(w.name||"لاعب").slice(0,10));var pic=w.photo?`<img src="${esc(w.photo)}" alt="">`:"👤";return `<div class="gdl-w"><div class="pic">${pic}</div><div class="nm2">${nm}</div><div style="margin-top:2px;color:#ffe14a">🪙 ${gdK(w.win)}</div></div>`;}).join("")||'<div style="opacity:.8;font-weight:800">لا يوجد فائزون في هذه الجولة</div>';
-    var p=$("gdl-pop"),left=5;
-    p.innerHTML=`<div class="gdl-rc"><div class="gdl-burst"></div><div class="gdl-cd" id="gdl-cd">(5s)</div>
+    var top=ws.slice(0,3).map(function(w,i){var nm=esc(String(w.name||"لاعب").slice(0,10));var pic=gdImg(w);return `<div class="gdl-w"><div class="pic">${pic}</div><div class="nm2">${nm}</div><div style="margin-top:2px;color:#ffe14a">🪙 ${gdK(w.win)}</div></div>`;}).join("")||'<div style="opacity:.8;font-weight:800">لا يوجد فائزون في هذه الجولة</div>';
+    var p=$("gdl-pop"),left=4;
+    p.innerHTML=`<div class="gdl-rc"><div class="gdl-burst"></div><div class="gdl-cd" id="gdl-cd">(4s)</div>
       <img class="gdl-wimg" src="${f?f.img:''}" alt=""><h4>${f?f.name:''} — نتائج الجولة ${last.id%1000000}</h4>
       <div class="gdl-rl"><span>أرباح هذه الجولة:</span><b>🪙 ${gdFmt(mine.win)}</b></div>
       <div class="gdl-rl"><span>رهان هذه الجولة:</span><b>🪙 ${gdFmt(mine.bet)}</b></div>
@@ -609,20 +629,35 @@
     });
     if(GD.ui.tot)GD.ui.tot.textContent=gdFmt(total);
     if(r.history&&GD.ui.his){var hs=r.history.slice(0,8).map(function(h){return h.id+h.winner;}).join(",");if(hs!==GD.histSig){GD.histSig=hs;GD.ui.his.innerHTML=r.history.length?r.history.slice(0,8).map(function(h,i){var f=gdFood(h.winner);return `<span class="gdl-ri">${i===0?'<em>NEW</em>':''}<img src="${f?f.img:''}" alt=""></span>`;}).join(""):'<span style="opacity:.7;font-size:12px">لا توجد نتائج بعد</span>';}}
+    GD.players=Number(r.players)||0;
     gdFeed(r);
     if(r.last&&r.last.id!==GD.lastRound){
       GD.lastRound=r.last.id;var mine=r.last.mine||{};
       if($("gdl-lastwin"))$("gdl-lastwin").textContent=gdFmt(mine.win);
       var age=(Number(r.now)||Date.now())-(Number(r.last.t)||0),fresh=first?age<6000:age<9000;
       if(fresh){
-        gdShowResult(r.last);
+        var lastR=r.last;
+        gdShowStand(lastR);
         if(mine.win>0){gaWin();B.toast("🎉 مبروك! تمت إضافة "+gdFmt(mine.win)+" عملة إلى محفظتك");}
         else if(mine.bet>0)gaLose();
-        gdShowHist(true);
+        /* النتيجة الكاملة بعد ما العدّاد يخلص (نهاية الجولة) */
+        var wait=Math.max(0,(lastR.id+1)*r.roundMs-(Date.now()+GD.off))+250;
+        clearTimeout(GD.resT);
+        GD.resT=setTimeout(function(){if(!GD.on)return;gdHideStand();gdShowResult(lastR);gdShowHist(true);},wait);
       }
     }
     gdTick();
   }
+  /* الواقفون على الرهان الفايز: شاشة فوق المسرح أول ما العجلة تقف، والنتيجة الكاملة بتظهر بعد ما العدّاد يخلص */
+  function gdShowStand(last){
+    var el=$("gdl-stand");if(!el)return;
+    var f=gdFood(last.winner),ws=(last.winners||[]).slice(0,6),wc=Number(last.wc)||ws.length;
+    var body=ws.length?'<div class="sr">'+ws.map(function(w,i){return '<div class="si" style="--i:'+i+'"><div class="sp">'+gdImg(w)+'</div><span>'+esc(String(w.name||"لاعب").slice(0,8))+'</span><b>+'+gdK(w.win)+'</b></div>';}).join("")+'</div>':'<div class="sn">مفيش حد كان واقف على الرهان ده</div>';
+    var more=wc>ws.length?'<div class="sm">+ '+(wc-ws.length)+' لاعب آخرين</div>':'';
+    el.innerHTML='<div class="st">🏆 الواقفون على الرهان</div><div class="sh"><img src="'+(f?f.img:'')+'" alt=""><span>'+(f?f.name:'')+'</span><em>×'+(f?f.mult:'')+'</em></div>'+body+more;
+    el.classList.add("on");GD.standOn=true;
+  }
+  function gdHideStand(){var el=$("gdl-stand");if(el)el.classList.remove("on");GD.standOn=false;}
   /* رهانات اللاعبين التانيين: صورة + مبلغ بتظهر على الطعام اللي رهنوا عليه */
   function gdFeed(r){
     var feed=Array.isArray(r.feed)?r.feed:[];
@@ -637,7 +672,7 @@
   function gdOtherBet(x){
     var e=GD.el&&GD.el[x.food];if(!e||!GD.on)return;
     var s=document.createElement("span");s.className="gdl-ob";
-    s.innerHTML=(x.photo?'<img src="'+esc(x.photo)+'" alt="">':'<i>👤</i>')+'<b>+'+gdK(x.amount)+'</b>';
+    s.innerHTML=gdImg(x)+'<b>+'+gdK(x.amount)+'</b>';
     e.b.appendChild(s);setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s);},1550);
   }
   /* العجلة: لفّة سريعة ثابتة على طول، وفرملة قصيرة (0.8ث) وتقف على النتيجة */
@@ -659,7 +694,9 @@
     var secs=String(open?Math.max(0,Math.ceil((bet-el)/1000)):Math.max(0,Math.ceil((r.roundMs-el)/1000)));
     if(GD.lastSec!==secs){GD.lastSec=secs;if(U.clk)U.clk.textContent=secs;if(open&&Number(secs)>0&&Number(secs)<=3)gaBeep();}
     if(GD.lastOpen!==open){GD.lastOpen=open;if(U.clk)U.clk.classList.toggle("lock",!open);if(U.st)U.st.classList.toggle("closed",!open);}
+    if(open&&GD.standOn)gdHideStand();
     var ph=open?"🟢 ضع رهانك الآن":(el<rev?"🔒 تم الإغلاق — جاري السحب…":"🏆 النتيجة");
+    if(GD.players>0)ph+=" · 👥 "+GD.players;
     if(GD.lastPh!==ph){GD.lastPh=ph;if(U.ph)U.ph.textContent=ph;}
     if(open)GD.pollSoon=false;
     else if(!GD.result&&!GD.pollSoon){GD.pollSoon=true;gdPoll();}
@@ -693,7 +730,9 @@
     var now=Date.now()+GD.off,el=now-r.id*r.roundMs;
     if(el>=r.betMs-900){gdStatus("انتهى وقت الرهان");return;}
     var amount=Math.floor(Number(GD.chips[GD.chip]));var lim=GD.limits;
-    if(!Number.isSafeInteger(amount)||amount<lim.min||amount>lim.max){gdStatus("قيمة الرقاقة خارج الحد المسموح ("+gdFmt(lim.min)+" – "+gdFmt(lim.max)+")");return;}
+    if(!Number.isSafeInteger(amount)||amount<lim.min){gdStatus("قيمة الرقاقة غير صالحة");return;}
+    var me0=B.me()||{};
+    if(typeof me0.coins==="number"&&(me0.coins+(Number(me0.senderBonusBalance)||0))<amount){gdStatus("رصيدك غير كافٍ للرهان");B.toast("💰 رصيدك غير كافٍ — اشحن عملات عشان تكمل اللعب");return;}
     GD.pend=(GD.pend||0)+1;
     B.api("greedylion/bet",{food:food,amount:amount}).then(function(x){
       if(x&&x.ok){
@@ -712,6 +751,7 @@
     if(GD.on)return;
     gaInit(); /* لازم يتعمل جوه الضغطة عشان المتصفح يسمح بالصوت */
     gdBuild();GD.on=true;GD.lastRound=0;GD.state=null;GD.result=null;GD.sp=null;GD.seen=null;GD.pend=0;GD.polling=false;GD.pollSoon=false;
+    gdHideStand();clearTimeout(GD.resT);GD.players=0;
     GD.lastSec=null;GD.lastOpen=null;GD.lastPh=null;GD.curAct=null;GD.curWin=null;GD.histSig=null;GD.chipSig=null;
     gdAvatar();gdBalance();
     gdWaitShow();
@@ -724,7 +764,7 @@
       gdPoll();clearInterval(GD.timer);GD.timer=setInterval(gdPoll,1500);clearInterval(GD.tk);GD.tk=setInterval(gdTick,50);
     },2000);
   }
-  function closeGreedyLion(){GD.on=false;clearTimeout(GD.wt);gdWaitHide(true);clearInterval(GD.timer);clearInterval(GD.tk);gdCloseSub();gaStop();var d=$("gdl-game");if(d)d.classList.remove("on");}
+  function closeGreedyLion(){GD.on=false;clearTimeout(GD.wt);clearTimeout(GD.resT);gdHideStand();gdWaitHide(true);clearInterval(GD.timer);clearInterval(GD.tk);gdCloseSub();gaStop();var d=$("gdl-game");if(d)d.classList.remove("on");}
 
   /* ================= LUCKY 77 ================= */
   var G = { acts: [], lastActs: [], auto: false, autoBusy: false, on: false, off: 0, st: null, chips: [500, 1500, 3500, 10000], sel: 1, mult: { cherry: 2, seven: 8, watermelon: 2 }, my: { cherry: 0, seven: 0, watermelon: 0 }, pend: 0, q: {}, pile: {}, sending: false, inN: 0, inCost: 0, qCost: 0, fT: null, autoRid: 0, rid: 0, spunId: 0, shownId: 0, outRot: 0, inRot: 0, tmr: null, tryRes: 0, tryRev: 0, beat: 0, polling: null, spinning: false, hist: [], players: 1, lastWin: null, resTmr: null };

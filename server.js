@@ -1098,6 +1098,8 @@ const GDL_DEF = {
   weights: { strawberry: 90, chicken: 10, octopus: 18, fish: 30, meat: 45, grapes: 90, salad: 90, corn: 90 },
   minBet: 1, maxBet: 1000000, maxRound: 2000000, chips: [10000, 50000, 100000, 1000000],
 };
+/* رهان بلا حدود: مفيش حد أقصى للرهان ولا للجولة — الرصيد هو الحد الوحيد (spend بيرفض لو الرصيد مش كفاية) */
+const GDL_UNL = Number.MAX_SAFE_INTEGER;
 const GDL_SECRET = process.env.GREEDYLION_SECRET || crypto.createHash("sha256").update("greedylion|" + String(process.env.FIREBASE_SERVICE_ACCOUNT || process.env.FIREBASE_PRIVATE_KEY || "rv")).digest("hex");
 const gdlId = (t) => Math.floor(t / GDL.ROUND);
 /* كاش في الذاكرة: بيقلل قراءات Firebase في كل طلب state فاللعبة تبقى أسرع وأخف */
@@ -1145,6 +1147,7 @@ async function gdlRoundCfg(id, live) {
     const tr = await ref.transaction((v) => (v ? undefined : snap));
     out = tr.committed ? snap : (tr.snapshot.val() || snap);
   }
+  out = Object.assign({}, out, { maxBet: GDL_UNL, maxRound: GDL_UNL });
   if (GDL_MEM.rc.size > 40) GDL_MEM.rc.clear();
   GDL_MEM.rc.set(id, out); return out;
 }
@@ -1198,7 +1201,7 @@ async function gdlSettle(id) {
   }));
   if (failed) return null;
   winners.sort((a,b)=>b.win-a.win);
-  const summary = { id, winner, pot, paid, players: players.length, winners: winners.slice(0,3), t: Date.now() };
+  const summary = { id, winner, pot, paid, players: players.length, winners: winners.slice(0,8), wc: winners.length, t: Date.now() };
   await sumRef.set(summary);
   GDL_MEM.settled.set(id, summary); GDL_MEM.hist = null;
   await db.ref("greedylion/history/" + id).set({ winner, t: Date.now() }).catch(()=>{});
@@ -1219,15 +1222,16 @@ app.post("/greedylion/state", auth, async (req,res) => {
     const histP = (GDL_MEM.hist && Date.now()-GDL_MEM.histT<4000)
       ? Promise.resolve(GDL_MEM.hist)
       : db.ref("greedylion/history").orderByKey().limitToLast(10).once("value").then((h)=>{const a=[];h.forEach(c=>a.push({id:Number(c.key),winner:(c.val()||{}).winner}));a.reverse();GDL_MEM.hist=a;GDL_MEM.histT=Date.now();return a;});
-    const [mine,lastMine,history,wallet,totSnap,feedSnap]=await Promise.all([
+    const [mine,lastMine,history,wallet,totSnap,feedSnap,pcSnap]=await Promise.all([
       db.ref("greedylion/rounds/"+id+"/bets/"+uid).once("value"),
       db.ref("greedylion/rounds/"+(current?id:id-1)+"/bets/"+uid).once("value"),
       histP,
       db.ref("economy/wallets/"+uid).once("value"),
       db.ref("greedylion/rounds/"+id+"/tot").once("value"),
-      db.ref("greedylion/rounds/"+id+"/feed").limitToLast(14).once("value")
+      db.ref("greedylion/rounds/"+id+"/feed").limitToLast(14).once("value"),
+      db.ref("greedylion/rounds/"+id+"/pc").once("value")
     ]);
-    const tot=totSnap.val()||{}, feed=[]; feedSnap.forEach(c=>{const v=c.val()||{};feed.push({k:c.key,mine:v.uid===uid,name:String(v.name||"").slice(0,14),photo:gdlPhoto(v.photo),food:v.food,amount:Number(v.amount)||0});});
+    const tot=totSnap.val()||{}, feed=[]; feedSnap.forEach(c=>{const v=c.val()||{};feed.push({k:c.key,uid:v.uid,mine:v.uid===uid,name:String(v.name||"").slice(0,14),photo:gdlPhoto(v.photo),food:v.food,amount:Number(v.amount)||0});});
     const lm=lastMine.val()||{};
     res.json({ok:true,now,id,elapsed,betMs:GDL.BET,roundMs:GDL.ROUND,revealMs:GDL.REVEAL,chips:live.chips,name:live.name,
       foods:GDL_FOODS.map(f=>({...f,mult:Number(rc.mult[f.id])||f.mult})),
@@ -1235,7 +1239,7 @@ app.post("/greedylion/state", auth, async (req,res) => {
       my:Object.fromEntries(GDL_FOODS.map(f=>[f.id,Number((mine.val()||{})[f.id])||0])),
       result:elapsed>=GDL.BET?gdlWinner(id,rc):null,
       last:current||prev?{...(current||prev),mine:{bet:GDL_FOODS.reduce((n,f)=>n+(Number(lm[f.id])||0),0),win:Number(lm.win)||0}}:null,
-      tot:Object.fromEntries(GDL_FOODS.map(f=>[f.id,Number(tot[f.id])||0])),feed,
+      tot:Object.fromEntries(GDL_FOODS.map(f=>[f.id,Number(tot[f.id])||0])),feed,players:Number(pcSnap.val())||0,
       history,balance:readWallet(wallet.val()).balance,senderBonusBalance:readWallet(wallet.val()).senderBonusBalance});
   } catch(e) { console.error("[greedylion/state]",e); res.status(500).json({ok:false,error:"تعذر تحميل GREEDYLION"}); }
 });
@@ -1248,15 +1252,16 @@ app.post("/greedylion/bet", auth, async (req,res) => {
     if (!GDL_BY_ID[food]) return res.status(400).json({ok:false,error:"اختيار الطعام غير صالح"});
     const now=Date.now(),id=gdlId(now);
     const rc=await gdlRoundCfg(id,live);
-    if (!Number.isSafeInteger(amount)||amount<rc.minBet||amount>rc.maxBet) return res.status(400).json({ok:false,error:"قيمة الرهان يجب أن تكون من "+rc.minBet.toLocaleString("en-US")+" إلى "+rc.maxBet.toLocaleString("en-US")+" عملة"});
+    if (!Number.isSafeInteger(amount)||amount<rc.minBet||amount>rc.maxBet) return res.status(400).json({ok:false,error:"قيمة الرهان يجب ألا تقل عن "+rc.minBet.toLocaleString("en-US")+" عملة"});
     if(now-id*GDL.ROUND>=GDL.BET-500) return res.status(409).json({ok:false,code:"CLOSED",error:"انتهى وقت الرهان — انتظر الجولة التالية"});
     const sp=await spend(req.uid,amount);
     if(!sp.ok) return res.status(402).json({ok:false,code:"LOW",error:"رصيد محفظتك غير كافٍ"});
     parts={main:sp.main,bonus:sp.bonus};
     if(Date.now()-id*GDL.ROUND>=GDL.BET){await refund(req.uid,parts);parts=null;return res.status(409).json({ok:false,code:"CLOSED",error:"انتهى وقت الرهان"});}
-    let over=false;
+    let over=false, first=false;
     const tr=await db.ref("greedylion/rounds/"+id+"/bets/"+req.uid).transaction(b=>{
       over=false;b=b||{};if(b.paid){over=true;return;}
+      first=!GDL_FOODS.some(f=>Number(b[f.id])>0);
       const total=GDL_FOODS.reduce((n,f)=>n+(Number(b[f.id])||0),0);
       if(total+amount>rc.maxRound){over=true;return;}
       b[food]=(Number(b[food])||0)+amount;return b;
@@ -1268,6 +1273,7 @@ app.post("/greedylion/bet", auth, async (req,res) => {
       const u=await gdlBrief(req.uid);
       await Promise.all([
         db.ref("greedylion/rounds/"+id+"/tot/"+food).transaction(v=>(Number(v)||0)+amount),
+        first ? db.ref("greedylion/rounds/"+id+"/pc").transaction(v=>(Number(v)||0)+1) : null,
         db.ref("greedylion/rounds/"+id+"/feed").push({uid:req.uid,name:String(u.name||"لاعب").slice(0,20),photo:gdlPhoto(u.photo),food,amount,t:Date.now()}),
       ]);
     } catch(fe){console.error("[greedylion feed]",fe.message);}
@@ -1284,10 +1290,34 @@ app.post("/greedylion/leaderboard", auth, async (req, res) => {
     const snap = await db.ref("greedylion/lb/" + (week ? "week/" + k.week : "day/" + k.day)).once("value");
     const all = []; snap.forEach((c) => { const v = c.val() || {}; if (Number(v.win) > 0) all.push({ uid: c.key, name: String(v.name || "لاعب"), photo: gdlPhoto(v.photo), win: Number(v.win) || 0 }); });
     all.sort((a, b) => b.win - a.win);
-    const list = all.slice(0, 20).map((x, i) => ({ rank: i + 1, name: x.name, photo: x.photo, win: x.win, me: x.uid === req.uid }));
+    const list = all.slice(0, 20).map((x, i) => ({ rank: i + 1, uid: x.uid, name: x.name, photo: x.photo, win: x.win, me: x.uid === req.uid }));
     const mi = all.findIndex((x) => x.uid === req.uid);
     res.json({ ok: true, range: week ? "week" : "day", list, me: mi >= 0 ? { rank: mi + 1, win: all[mi].win } : null, players: all.length });
   } catch (e) { console.error("[greedylion/leaderboard]", e); res.status(500).json({ ok: false, error: "تعذر تحميل الكاس" }); }
+});
+/* صورة اللاعب للعبة: بتتقدّم كملف صورة عادي (بكاش) بدل ما تتبعت base64 جوه JSON كل ثانية ونص */
+const GDL_AV = new Map();
+app.get("/greedylion/avatar/:uid", async (req, res) => {
+  try {
+    const uid = String(req.params.uid || "");
+    if (!/^[A-Za-z0-9_-]{4,80}$/.test(uid)) return res.status(400).end();
+    let hit = GDL_AV.get(uid);
+    if (!hit || Date.now() - hit.t > 600000) {
+      const p = String((await db.ref("publicProfiles/" + uid + "/photo").once("value")).val() || "");
+      let v = null;
+      const m = /^data:(image\/(?:png|jpe?g|webp|gif));base64,([A-Za-z0-9+\/=\s]+)$/i.exec(p);
+      if (m) v = { type: m[1].toLowerCase(), buf: Buffer.from(m[2].replace(/\s/g, ""), "base64") };
+      else if (/^https:\/\//i.test(p)) v = { url: p };
+      hit = { t: Date.now(), v };
+      if (GDL_AV.size > 300) GDL_AV.clear();
+      GDL_AV.set(uid, hit);
+    }
+    if (!hit.v) return res.status(404).end();
+    res.set("Cache-Control", "public, max-age=900");
+    res.set("Cross-Origin-Resource-Policy", "cross-origin");
+    if (hit.v.url) return res.redirect(302, hit.v.url);
+    res.type(hit.v.type).send(hit.v.buf);
+  } catch (e) { res.status(500).end(); }
 });
 app.post("/greedylion/myHistory", auth, async(req,res)=>{
   try { const s=await db.ref("greedylion/userLog/"+req.uid).orderByKey().limitToLast(30).once("value"),list=[];s.forEach(c=>list.push({id:Number(c.key),...c.val()}));list.reverse();res.json({ok:true,list}); }

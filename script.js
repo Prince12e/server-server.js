@@ -6749,6 +6749,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   /* جسر لقسم الألعاب (games.js) */
   global.RV_BRIDGE = {
     api: function (ep, body) { return callEconomyApi(ep, body); },
+    base: function () { return ECONOMY_API_BASE; },
     toast: function (m) { toast(m); },
     me: function () { return S && S.me; },
     settings: function () { return (S && S.appSettings) || {}; },
