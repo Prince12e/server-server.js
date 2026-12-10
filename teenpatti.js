@@ -199,11 +199,11 @@
     ".tq.win::after{content:'🏆 فاز';position:absolute;left:50%;top:-2%;transform:translateX(-50%);z-index:7;background:linear-gradient(180deg,#ef4444,#b91c1c);border:2px solid #ffd24a;border-radius:99px;padding:1px calc(var(--u)*2);font:900 calc(var(--u)*2.8)/1.3 inherit;color:#fff;white-space:nowrap}",
     ".tq>div{position:absolute}",
     ".tq .cds{display:flex;align-items:center;justify-content:center;perspective:600px;z-index:2}",
-    ".tq .tpc{width:calc(var(--u)*10.8)!important;height:calc(var(--u)*15.4)!important;margin:0!important}",
-    ".tq .tpc .f b{font-size:calc(var(--u)*4.8)!important;top:calc(var(--u)*.5)!important;left:calc(var(--u)*.8)!important;letter-spacing:-1px}",
-    ".tq .tpc .f i{font-size:calc(var(--u)*3.2)!important;top:calc(var(--u)*5.4)!important;left:calc(var(--u)*1)!important}",
-    ".tq .tpc .f u{font-size:calc(var(--u)*8)!important;right:calc(var(--u)*.5)!important;bottom:calc(var(--u)*.2)!important}",
-    ".tq .tpc .k::after{font-size:calc(var(--u)*6)}",
+    ".tq .tpc{width:calc(var(--u)*12.2)!important;height:calc(var(--u)*17.2)!important;margin:0!important}",
+    ".tq .tpc .f b{font-size:calc(var(--u)*5.6)!important;top:calc(var(--u)*.6)!important;left:calc(var(--u)*.9)!important;letter-spacing:-1px}",
+    ".tq .tpc .f i{font-size:calc(var(--u)*3.8)!important;top:calc(var(--u)*6.4)!important;left:calc(var(--u)*1.1)!important}",
+    ".tq .tpc .f u{font-size:calc(var(--u)*9.6)!important;right:calc(var(--u)*.6)!important;bottom:calc(var(--u)*.2)!important}",
+    ".tq .tpc .k::after{font-size:calc(var(--u)*7)}",
     ".tq .inf{z-index:3;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:calc(var(--u)*2.7);color:#fff7c7;text-shadow:0 1px 2px #6b3500;background:linear-gradient(180deg,#ffd45a,#e08a00);clip-path:polygon(0 0,100% 0,96% 50%,100% 100%,0 100%,4% 50%)}",
     ".tq .inf:empty{visibility:hidden}",
     ".tq.win .inf{background:linear-gradient(180deg,#ff6b5e,#b91c1c);color:#fff}",
@@ -213,6 +213,8 @@
     ".tp-sc.toss{animation:tpToss .6s cubic-bezier(.2,.9,.3,1.12) both}",
     "@keyframes tpToss{from{transform:translate(calc(var(--dx,0)*var(--u)),calc(var(--u)*18)) scale(.35) rotate(-200deg);opacity:0}55%{opacity:1}to{transform:rotate(var(--r,0deg));opacity:1}}",
     ".tq .tp-mc{width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);border-width:2px}",
+    ".tq .inf{display:none!important}",
+    ".tq .tp-sc{width:calc(var(--u)*3.2);height:calc(var(--u)*3.2)}",
     ".tq .pot,.tq .mine{display:flex;align-items:center;justify-content:center;gap:calc(var(--u)*1);font-weight:900;font-size:calc(var(--u)*3);color:#fff;z-index:5}",
     ".tq .mine{color:#ffe66d}",
     ".tq .pot svg{width:calc(var(--u)*3.6);height:calc(var(--u)*3)}",
@@ -356,9 +358,9 @@
       var x0 = STG.X[s][0], x1 = STG.X[s][1], bx = x0 - STG.PAD, bw = x1 - x0 + STG.PAD * 2, bh = STG.BY1 - STG.BY0;
       var box = function (y0, y1) { return "left:" + pct(x0 - bx, bw) + ";width:" + pct(x1 - x0, bw) + ";top:" + pct(y0 - STG.BY0, bh) + ";height:" + pct(y1 - y0, bh); };
       h += '<div class="tq" data-s="' + s + '" id="tps' + s + '" style="left:' + pct(bx, STG.W) + ";width:" + pct(bw, STG.W) + ";top:" + pct(STG.BY0, STG.H) + ";height:" + pct(bh, STG.H) + '">' +
-        '<div class="cds" id="tpc' + s + '" style="' + box(334, 596) + '"></div>' +
+        '<div class="cds" id="tpc' + s + '" style="' + box(326, 600) + '"></div>' +
         '<div class="inf" id="tpi' + s + '" style="' + box(334, 362) + '"></div>' +
-        '<div class="pile" id="tpl' + s + '" style="' + box(334, 596) + '"></div>' +
+        '<div class="pile" id="tpl' + s + '" style="' + box(326, 600) + '"></div>' +
         '<div class="pot" style="' + box(606, 660) + '"><span>Pot</span>' + COIN_SVG + '<b id="tpp' + s + '">0</b></div>' +
         '<div class="mine" id="tpm' + s + '" style="' + box(664, 718) + '">Mine: 0</div></div>';
     }
@@ -375,12 +377,16 @@
   /* رقاقة صغيرة بتتحط على الورقة: بصورة قيمتها (لونها حسب الرقاقة) وبتتوزع عشوائي */
   function tossChip(s, amt, mine, animate) {
     var host = $("tpl" + s); if (!host) return null;
-    var e = document.createElement("i"); e.className = "tp-sc" + (mine ? " me" : "") + (animate ? " toss" : "");
+    host._sd = (host._sd || 0) ^ 1;
+    var side = host._sd ? "sl" : "sr";
+    var e = document.createElement("i"); e.className = "tp-sc " + side + (mine ? " me" : "") + (animate ? " toss" : "");
     e.style.backgroundImage = "url(" + chipUrl(Math.max(0, G.chips.indexOf(amt))) + ")";
-    e.style.left = (4 + Math.random() * 80).toFixed(1) + "%"; e.style.top = (6 + Math.random() * 50).toFixed(1) + "%";
-    e.style.setProperty("--r", Math.round(Math.random() * 80 - 40) + "deg"); e.style.setProperty("--dx", (Math.random() * 12 - 6).toFixed(1));
+    e.style.left = (side === "sl" ? 0.4 + Math.random() * 1.4 : 81.2 + Math.random() * 1.4).toFixed(1) + "%";
+    e.style.setProperty("--r", Math.round(Math.random() * 40 - 20) + "deg"); e.style.setProperty("--dx", (Math.random() * 6 - 3).toFixed(1));
     host.appendChild(e);
-    while (host.children.length > 28) host.removeChild(host.firstChild);
+    var arr = Array.prototype.slice.call(host.querySelectorAll(".tp-sc." + side));
+    while (arr.length > 10) host.removeChild(arr.shift());
+    arr.forEach(function (c, i) { c.style.top = (82 - i * 8) + "%"; });
     return e;
   }
   function syncPile() { /* قديم: الرقاقات بقت فردية (tossChip) */ }
