@@ -168,7 +168,7 @@
   };
 
   /* ================= قائمة الألعاب ================= */
-  var BUILTIN = { lucky77: { name: "LUCKY 77", icon: IMG.icon, open: openLucky }, greedylion: { name: "GREEDYLION", icon: GD_IMG.icon, open: openGreedyLion } };
+  var BUILTIN = { lucky77: { name: "LUCKY 77", icon: IMG.icon, open: openLucky }, greedylion: { name: "GREEDYLION", icon: GD_IMG.icon, open: openGreedyLion }, crash: { name: "ROCKET CRASH", icon: "./games/crash-icon.webp", open: function () { window.openRocketCrash(); } } };
   function gamesCfg() {
     var s = B.settings() || {}, g = s.games, out = [];
     if (g && typeof g === "object") {
@@ -180,6 +180,7 @@
       });
     }
     if (!g || typeof g !== "object" || (!g.lucky77 && !Object.keys(g).length)) out.push({ id: "lucky77", name: BUILTIN.lucky77.name, icon: BUILTIN.lucky77.icon, order: 1, soon: false, b: BUILTIN.lucky77 });
+    if (!g || typeof g !== "object" || !g.crash) out.push({ id: "crash", name: BUILTIN.crash.name, icon: BUILTIN.crash.icon, order: 3, soon: false, b: BUILTIN.crash });
     if (!g || typeof g !== "object" || !g.greedylion) out.push({ id: "greedylion", name: BUILTIN.greedylion.name, icon: BUILTIN.greedylion.icon, order: 2, soon: false, b: BUILTIN.greedylion });
     out.sort(function (a, b) { return a.order - b.order; });
     return out;
@@ -608,14 +609,51 @@
     p.classList.add("on");clearInterval(GD.popT);
     GD.popT=setInterval(function(){left--;var c=$("gdl-cd");if(c)c.textContent="("+left+"s)";if(left<=0){clearInterval(GD.popT);var pp=$("gdl-pop");if(pp)pp.classList.remove("on");}},1000);
   }
+  /* النتيجة بتظهر لما العدّاد يوصل 1 */
+  var GD_SHOW=29200;
+  function gdShown(id){var r=GD.state;return !!r&&Date.now()+GD.off>=id*r.roundMs+GD_SHOW;}
+  /* شريط النتائج: بيجمّع كل نتيجة جديدة جنب NEW ويحفظها على الجهاز */
+  function gdHistory(){
+    var r=GD.state;if(!r||!GD.ui.his)return;
+    var map={};
+    if(!GD.hist){try{GD.hist=JSON.parse(localStorage.getItem("gdl_hist"))||[];}catch(e){GD.hist=[];}}
+    var add=function(h){if(h&&h.winner&&gdShown(h.id))map[h.id]=h.winner;};
+    GD.hist.forEach(add);(r.history||[]).forEach(add);add(r.last);
+    var list=Object.keys(map).map(Number).sort(function(a,b){return b-a;}).slice(0,8).map(function(id){return {id:id,winner:map[id]};});
+    var sig=list.map(function(h){return h.id+h.winner;}).join(",");
+    if(sig===GD.histSig)return;
+    GD.histSig=sig;GD.hist=list;try{localStorage.setItem("gdl_hist",JSON.stringify(list));}catch(e){}
+    GD.ui.his.innerHTML=list.length?list.map(function(h,i){var f=gdFood(h.winner);return '<span class="gdl-ri">'+(i===0?'<em>NEW</em>':'')+'<img src="'+(f?f.img:'')+'" alt=""></span>';}).join(""):'<span style="opacity:.7;font-size:12px">لا توجد نتائج بعد</span>';
+  }
+  function gdReveal(){
+    var r=GD.state;if(!r)return;
+    gdHistory();
+    if(r.last&&r.last.id!==GD.lastRound&&gdShown(r.last.id)){
+      GD.lastRound=r.last.id;var mine=r.last.mine||{};
+      if($("gdl-lastwin"))$("gdl-lastwin").textContent=gdFmt(mine.win);
+      var age=(Date.now()+GD.off)-(Number(r.last.t)||0),fresh=GD.first?age<6000:age<9000;
+      if(fresh){
+        var lastR=r.last;
+        if(typeof r.balance==="number"){if(B.setWallet)B.setWallet(r.balance,r.senderBonusBalance);else B.setCoins(r.balance);gdBalance();}
+        gdShowStand(lastR);
+        if(mine.win>0){gaWin();B.toast("🎉 مبروك! تمت إضافة "+gdFmt(mine.win)+" عملة إلى محفظتك");}
+        else if(mine.bet>0)gaLose();
+        /* النتيجة الكاملة بعد ما العدّاد يخلص (نهاية الجولة) */
+        var wait=Math.max(0,(lastR.id+1)*r.roundMs-(Date.now()+GD.off))+250;
+        clearTimeout(GD.resT);
+        GD.resT=setTimeout(function(){if(!GD.on)return;gdHideStand();gdShowResult(lastR);gdShowHist(true);},wait);
+      }
+    }
+  }
   function gdRender(r){
-    var first=!GD.state;
+    if(!GD.state)GD.first=true;
     GD.state=r;GD.off=(Number(r.now)||Date.now())-Date.now();
     var res=r.result||null;if(res!==GD.result){GD.result=res;GD.sp=null;}
     if(Array.isArray(r.foods))r.foods.forEach(function(x){var f=gdFood(x.id);if(f&&Number(x.mult)>0)f.mult=Number(x.mult);});
     if(r.limits&&r.limits.min>0&&r.limits.max>=r.limits.min)GD.limits={min:r.limits.min,max:r.limits.max};
     if(Array.isArray(r.chips)&&r.chips.length)GD.chips=r.chips.slice(0,5);
-    if(typeof r.balance==="number"){if(B.setWallet)B.setWallet(r.balance,r.senderBonusBalance);else B.setCoins(r.balance);}
+    var early=r.last&&r.last.id===r.id&&!gdShown(r.id); /* الرصيد مايكشفش النتيجة بدري */
+    if(!early&&typeof r.balance==="number"){if(B.setWallet)B.setWallet(r.balance,r.senderBonusBalance);else B.setCoins(r.balance);}
     gdBalance();
     var sig=GD.chips.join(",")+"|"+GD.chip+"|"+GD.limits.min+"|"+GD.limits.max;if(sig!==GD.chipSig){GD.chipSig=sig;gdRenderChips();}
     var rd=String(r.id%1000000);if(GD.ui.rd&&GD.ui.rd.textContent!==rd)GD.ui.rd.textContent=rd;
@@ -628,24 +666,9 @@
       var tv=Number(r.tot&&r.tot[f.id])||0,tt=tv>0?"👥 "+gdK(tv):"";if(e.tt.textContent!==tt)e.tt.textContent=tt;e.tt.classList.toggle("on",tv>0);
     });
     if(GD.ui.tot)GD.ui.tot.textContent=gdFmt(total);
-    if(r.history&&GD.ui.his){var hs=r.history.slice(0,8).map(function(h){return h.id+h.winner;}).join(",");if(hs!==GD.histSig){GD.histSig=hs;GD.ui.his.innerHTML=r.history.length?r.history.slice(0,8).map(function(h,i){var f=gdFood(h.winner);return `<span class="gdl-ri">${i===0?'<em>NEW</em>':''}<img src="${f?f.img:''}" alt=""></span>`;}).join(""):'<span style="opacity:.7;font-size:12px">لا توجد نتائج بعد</span>';}}
     GD.players=Number(r.players)||0;
     gdFeed(r);
-    if(r.last&&r.last.id!==GD.lastRound){
-      GD.lastRound=r.last.id;var mine=r.last.mine||{};
-      if($("gdl-lastwin"))$("gdl-lastwin").textContent=gdFmt(mine.win);
-      var age=(Number(r.now)||Date.now())-(Number(r.last.t)||0),fresh=first?age<6000:age<9000;
-      if(fresh){
-        var lastR=r.last;
-        gdShowStand(lastR);
-        if(mine.win>0){gaWin();B.toast("🎉 مبروك! تمت إضافة "+gdFmt(mine.win)+" عملة إلى محفظتك");}
-        else if(mine.bet>0)gaLose();
-        /* النتيجة الكاملة بعد ما العدّاد يخلص (نهاية الجولة) */
-        var wait=Math.max(0,(lastR.id+1)*r.roundMs-(Date.now()+GD.off))+250;
-        clearTimeout(GD.resT);
-        GD.resT=setTimeout(function(){if(!GD.on)return;gdHideStand();gdShowResult(lastR);gdShowHist(true);},wait);
-      }
-    }
+    gdReveal();GD.first=false;
     gdTick();
   }
   /* الواقفون على الرهان الفايز: شاشة فوق المسرح أول ما العجلة تقف، والنتيجة الكاملة بتظهر بعد ما العدّاد يخلص */
@@ -690,7 +713,8 @@
   function gdTick(){
     var r=GD.state;if(!r||!GD.on)return;
     var U=GD.ui,now=Date.now()+GD.off,el=Math.max(0,Math.min(r.roundMs,now-r.id*r.roundMs));
-    var bet=r.betMs,rev=r.revealMs||27500,open=el<bet;
+    var bet=r.betMs,rev=GD_SHOW,open=el<bet;
+    gdReveal();
     var secs=String(open?Math.max(0,Math.ceil((bet-el)/1000)):Math.max(0,Math.ceil((r.roundMs-el)/1000)));
     if(GD.lastSec!==secs){GD.lastSec=secs;if(U.clk)U.clk.textContent=secs;if(open&&Number(secs)>0&&Number(secs)<=3)gaBeep();}
     if(GD.lastOpen!==open){GD.lastOpen=open;if(U.clk)U.clk.classList.toggle("lock",!open);if(U.st)U.st.classList.toggle("closed",!open);}
@@ -703,7 +727,7 @@
     var act=null,win=null;
     if(!open){
       var t=(el-bet)/1000;
-      if(GD.result){var D=Math.max(1,(rev-bet-300)/1000);if(t>=D)win=GD.result;else act=GD_RING[Math.floor(gdSpinPos(Math.max(0,t),D))%8];}
+      if(GD.result){var D=Math.max(1,(rev-bet)/1000);if(t>=D)win=GD.result;else act=GD_RING[Math.floor(gdSpinPos(Math.max(0,t),D))%8];}
       else act=GD_RING[Math.floor(t*15)%8];
     }
     if(act!==GD.curAct||win!==GD.curWin){
