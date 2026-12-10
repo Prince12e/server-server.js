@@ -1731,12 +1731,12 @@ $("gd-refresh").onclick=gdStats;
 </script>
 <script>
 /* ===== 🃏 TEEN PATTI ===== */
-const TPT_DEF={mult:2.85,chips:[50,500,2000,10000],maxBox:5000000};
+const TPT_DEF={mult:3,chips:[50,500,2000,10000],maxBox:5000000};
 function tptRtp(){const m=Number($("tpt-mult").value)||0;$("tpt-rtp").innerHTML=`<b style="color:${m>3?"#ff6b6b":"#4ade80"}">${(m/3*100).toFixed(1)}%</b> <span class="mut">(المضاعف ÷ 3 — أقل من 100% = الربح لصالح التطبيق)</span>`}
 function tptFill(){const c=GM.teenpatti||{};$("tpt-on").checked=c.enabled!==false;$("tpt-mult").value=c.mult!=null?c.mult:TPT_DEF.mult;const ch=gmArr(c.chips);$("tpt-chips").value=(ch.length?ch:TPT_DEF.chips).join(",");$("tpt-max").value=c.maxBox!=null?c.maxBox:TPT_DEF.maxBox;tptRtp()}
 $("tpt-mult").addEventListener("input",tptRtp);
 $("tpt-save").onclick=()=>run(async()=>{
-  const mult=Math.min(2.99,Math.max(1.1,Number($("tpt-mult").value)||TPT_DEF.mult));
+  const mult=3;
   const chips=Array.from(new Set($("tpt-chips").value.split(/[,،\s]+/).map(Number).filter(n=>Number.isFinite(n)&&n>=1&&n<=100000000).map(Math.floor))).sort((a,b)=>a-b).slice(0,6);
   if(!chips.length)return toast("اكتب قيمة رقاقة واحدة على الأقل");
   const maxBox=Math.max(1000,Math.floor(Number($("tpt-max").value)||TPT_DEF.maxBox));

@@ -1628,13 +1628,13 @@ app.post("/admin/lucky77Stats", auth, adminOnly, async (req, res) => {
   catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الإحصائيات" }); }
 });
 
-/* ---------- 🃏 TEEN PATTI — 3 خانات كوتشينة (السيرفر هو المرجع الوحيد) ----------
+/* ---------- 🃏 TEEN PATTI — 3 خانات، كل خانة ورقة واحدة (السيرفر هو المرجع الوحيد) ----------
    - الجولة 30ث: 20ث رهان، بعدها توزيع الأوراق، والنتيجة بتتعلن عند 27.5ث.
-   - كل خانة بتاخد عدد أوراق عشوائي (3 → 7) من كوتشينة 52 ورقة مخلوطة عشوائياً (HMAC سري + رقم الجولة).
-   - الفايز: الأكتر في عدد الأوراق ← لو تعادل: الأكبر في مجموع الأرقام (A=1 … K=13) ← لو لسه تعادل: قرعة عشوائية. مفيش تعادل نهائي.
-   - الاحتمالات متساوية للخانات التلاتة (1/3)، والجائزة = الرهان × المضاعف (الافتراضي 2.85 ≈ RTP 95%). */
+   - كل خانة بتاخد ورقة واحدة بس من كوتشينة 52 ورقة مخلوطة عشوائياً (HMAC سري + رقم الجولة).
+   - الفايز: صاحب أكبر ورقة (A هي الأكبر ثم K Q J 10 … 2). لو نفس الرقم: الأقوى شكلاً ♠ > ♥ > ♦ > ♣. مفيش تعادل.
+   - الجائزة = الرهان × 3 (رهان 10K يكسب 30K وتدخل المحفظة). */
 const TP = { ROUND: 30000, BET: 20000, REVEAL: 27500 };
-const TP_DEF = { name: "TEEN PATTI", mult: 2.85, chips: [50, 500, 2000, 10000], maxBox: 5000000 };
+const TP_DEF = { name: "TEEN PATTI", mult: 3, chips: [50, 500, 2000, 10000], maxBox: 5000000 };
 const tpId = (t) => Math.floor(t / TP.ROUND);
 async function tpCfg() {
   const raw = (await getSetting("games/teenpatti", null)) || {};
@@ -1642,23 +1642,21 @@ async function tpCfg() {
   let chips = Array.isArray(raw.chips) ? raw.chips : (raw.chips && typeof raw.chips === "object" ? Object.values(raw.chips) : []);
   chips = Array.from(new Set(chips.map((c) => Math.floor(Number(c))).filter((c) => c >= 1 && c <= 100000000))).sort((a, b) => a - b).slice(0, 6);
   if (!chips.length) chips = TP_DEF.chips.slice();
-  return { enabled: raw.enabled !== false, name: String(raw.name || TP_DEF.name).slice(0, 40), mult: nz(raw.mult, TP_DEF.mult, 1.1, 2.99), chips, maxBox: Math.floor(nz(raw.maxBox, TP_DEF.maxBox, 1000, 1000000000)) };
+  return { enabled: raw.enabled !== false, name: String(raw.name || TP_DEF.name).slice(0, 40), mult: 3, chips, maxBox: Math.floor(nz(raw.maxBox, TP_DEF.maxBox, 1000, 1000000000)) };
 }
 function tpRoll(id, i) { return crypto.createHmac("sha256", L77_SECRET).update("tp:" + id + ":" + i).digest().readUInt32BE(0) / 4294967296; }
+/* قوة الورقة: A=14 أعلى من K=13 … 2=2 — وبعدين الشكل (♠ أقوى ثم ♥ ♦ ♣) عشان مفيش تعادل */
+const tpRank = (x) => { const r = x % 13; return r === 0 ? 14 : r + 1; };
+const tpPower = (x) => tpRank(x) * 4 + (3 - Math.floor(x / 13));
 function tpCompute(id, cfg) {
-  const counts = [0, 1, 2].map((s) => 3 + Math.floor(tpRoll(id, s) * 5));
   const deck = Array.from({ length: 52 }, (_, i) => i);
   for (let i = 51; i > 0; i--) { const j = Math.floor(tpRoll(id, 10 + i) * (i + 1)); const t = deck[i]; deck[i] = deck[j]; deck[j] = t; }
-  const cards = []; let p = 0;
-  counts.forEach((c) => { cards.push(deck.slice(p, p + c)); p += c; });
-  const sums = cards.map((cs) => cs.reduce((a, x) => a + (x % 13) + 1, 0));
-  const tie = [0, 1, 2].map((s) => tpRoll(id, 99 + s));
+  const cards = [[deck[0]], [deck[1]], [deck[2]]];
+  const counts = [1, 1, 1];
+  const sums = cards.map((cs) => tpRank(cs[0]));
   let win = 0;
-  for (let s = 1; s < 3; s++) {
-    const a = [counts[s], sums[s], tie[s]], b = [counts[win], sums[win], tie[win]];
-    if (a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] > b[2])))) win = s;
-  }
-  return { cards, counts, sums, win, mult: cfg.mult, t: Date.now() };
+  for (let s = 1; s < 3; s++) if (tpPower(cards[s][0]) > tpPower(cards[win][0])) win = s;
+  return { cards, counts, sums, win, mult: 3, t: Date.now() };
 }
 async function tpResult(id, cfg) {
   const ref = db.ref("teenpatti/rounds/" + id + "/res");
@@ -1670,7 +1668,7 @@ async function tpResult(id, cfg) {
 const tpPub = (r) => r ? { cards: r.cards, counts: r.counts, sums: r.sums, win: r.win } : null;
 const tpMine = (b) => [0, 1, 2].map((s) => Number(b && b["s" + s]) || 0);
 const tpStake = (b) => tpMine(b).reduce((a, x) => a + x, 0);
-const tpWin = (b, res) => Math.floor(tpMine(b)[res.win] * (Number(res.mult) || 0));
+const tpWin = (b, res) => Math.floor(tpMine(b)[res.win] * 3);
 
 async function tpSettle(id) {
   const sumRef = db.ref("teenpatti/rounds/" + id + "/summary");
