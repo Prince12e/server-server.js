@@ -2598,6 +2598,7 @@
     if (!box) return;
     box.innerHTML = list.length ? list.map(roomCardHTML).join("") : '<div class="gift-showcase-empty">\u0644\u0627 \u062a\u0648\u062c\u062f \u063a\u0631\u0641 \u062d\u0627\u0644\u064a\u0627\u064b</div>';
     bindRoomCards(box);
+    if (boxId === "rooms-list" && UI.rfilter !== "mine" && global.RVRoomFrames) global.RVRoomFrames.apply(box, list.map(function (r) { return { id: String(r.id), uid: roomDisplayId(r), n: count(r) }; }), cloud && cloud.db);
   }
 
   var bannerTimer = null;

@@ -155,6 +155,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
     </section>
 
     <section data-sec="frames" class="hidden">
+<div class="card"><h2>🖼️ إطارات الغرف (مركز 1 و2 و3)</h2><div id="rfa"></div></div>
       <div class="card"><h2>👑 إطارات الصور الشخصية</h2>
         <p class="mut">ضع رابط GIF أو PNG عام من Cloudinary، ثم أدخل ID المستخدم وحدد مدة الهدية. لا يحتاج Firebase Storage أو اشتراك Storage.</p>
         <label>رابط الإطار المباشر من Cloudinary (GIF / PNG)<input id="fr-url" type="url" value="https://res.cloudinary.com/lplvzed5/image/upload/royal-frame-512.gif" placeholder="https://res.cloudinary.com/.../image/upload/...gif" /></label>
@@ -1747,6 +1748,34 @@ async function tptStats(){try{const d=await callApi("/admin/teenpattiStats");
   $("tpt-stats").innerHTML=[["🎲 جولات فيها رهان",num(d.rounds)],["💸 إجمالي الرهانات",num(d.bets)],["🏆 إجمالي الجوائز",num(d.paid)],["💰 صافي ربح التطبيق",num(d.bets-d.paid)],["📈 RTP الفعلي",d.bets?(d.paid/d.bets*100).toFixed(1)+"%":"—"]].map(s=>`<div class="stat"><small>${s[0]}</small><b>${s[1]}</b></div>`).join("")}
   catch(e){$("tpt-stats").innerHTML=`<div class="mut">${esc(e.message||"تعذر تحميل الإحصائيات")}</div>`}}
 $("tpt-refresh").onclick=tptStats;
+</script>
+<script src="./roomframes.js?v=1"></script>
+<script>
+(function(){
+var box=document.getElementById("rfa"),cfg={},ref=function(p){return firebase.database().ref("app_settings/roomFrames"+(p?"/"+p:""))};
+var say=function(){alert("تعذر الحفظ — تأكد إنك داخل كأدمن")};
+function read(file,cb){if(!file)return;var im=new Image();im.onload=function(){var c=document.createElement("canvas");c.width=c.height=600;c.getContext("2d").drawImage(im,0,0,600,600);URL.revokeObjectURL(im.src);cb(c.toDataURL("image/webp",.86))};im.src=URL.createObjectURL(file)}
+var pic=function(s){return /^(data:image\/|https:\/\/)/.test(s||"")?'<img src="'+String(s).replace(/"/g,"")+'" style="width:90px;height:90px;background:#333;border-radius:8px">':""};
+function draw(){
+ var h='<label><input type="checkbox" id="rfa-on" style="width:auto"'+(cfg.enabled!==false?" checked":"")+'> تشغيل الإطارات</label> <label><input type="checkbox" id="rfa-big" style="width:auto"'+(cfg.big1!==false?" checked":"")+'> المركز 1 كبير</label>';
+ [1,2,3].forEach(function(p){var r=cfg["r"+p]||{};h+='<div class="row">'+pic(r.img||window.RVRoomFrames.defaults[p])+'<label class="grow">مركز '+p+': ثبّت ID (فاضي = حسب عدد المتواجدين)<input data-pin="'+p+'" dir="ltr" value="'+String(r.id||"").replace(/[^\w-]/g,"")+'"></label><label class="grow">تصميم جديد<input type="file" accept="image/*" data-file="'+p+'"></label><button class="btn" type="button" data-reset="'+p+'">الأصلي</button></div>'});
+ h+='<h3>إطار خاص بـ ID</h3><div class="row"><label class="grow">ID المستخدم<input id="rfa-id" dir="ltr"></label><label class="grow">صورة الإطار (مربعة وشفافة)<input id="rfa-file" type="file" accept="image/*"></label><button class="btn ok" type="button" id="rfa-add">إضافة</button></div>';
+ var c=cfg.custom||{};Object.keys(c).forEach(function(k){var id=k.replace(/[^\w-]/g,"");h+='<div class="row">'+pic(c[k].img)+'<b class="grow">ID: '+id+'</b><button class="btn" type="button" data-del="'+id+'">حذف</button></div>'});
+ box.innerHTML=h;
+}
+box.addEventListener("change",function(e){var t=e.target,p;
+ if(t.id==="rfa-on")ref("enabled").set(t.checked).catch(say);
+ if(t.id==="rfa-big")ref("big1").set(t.checked).catch(say);
+ if((p=t.getAttribute("data-pin")))ref("r"+p+"/id").set(t.value.trim()).catch(say);
+ if((p=t.getAttribute("data-file")))read(t.files[0],function(d){ref("r"+p+"/img").set(d).catch(say)});
+});
+box.addEventListener("click",function(e){var t=e.target,p;
+ if((p=t.getAttribute("data-reset")))ref("r"+p+"/img").remove().catch(say);
+ if((p=t.getAttribute("data-del")))ref("custom/"+p).remove().catch(say);
+ if(t.id==="rfa-add"){var id=document.getElementById("rfa-id").value.trim(),f=document.getElementById("rfa-file").files[0];if(!/^[\w-]+$/.test(id)||!f)return alert("اكتب ID واختار صورة");read(f,function(d){ref("custom/"+id).set({img:d}).catch(say)})}
+});
+firebase.auth().onAuthStateChanged(function(u){if(u)ref().on("value",function(s){cfg=s.val()||{};draw()},function(){})});
+})();
 </script>
 </body>
 </html>

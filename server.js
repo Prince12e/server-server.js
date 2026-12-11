@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-10-rocket-v3", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-11-lucky-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -1587,7 +1587,7 @@ app.post("/lucky77/state", auth, async (req, res) => {
     const history = []; hist.forEach((c) => { const v = c.val() || {}; history.push({ id: Number(c.key), sym: v.sym, inner: v.inner }); }); history.reverse();
     const lm = lastMine.val();
     res.json({
-      ok: true, now, id, el, cfg: l77PubCfg(cfg), my: l77My(mySnap.val()), result, history, feed, players: Math.max(1, pres.numChildren()),
+      ok: true, now, id, el, cfg: l77PubCfg(cfg), my: l77My(mySnap.val()), result, history, players: Math.max(1, pres.numChildren()),
       balance: readWallet(w.val()).balance,
       last: last ? { id: last.id, sym: last.sym, inner: last.inner, winners: last.winners || [], pot: last.pot || 0, mine: lm ? { bet: l77Stake(lm), win: l77Win(lm, last) } : null } : null,
     });
