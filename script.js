@@ -1861,6 +1861,87 @@
     attachRealtimeListeners(myId);
   }
 
+
+  /* ===== 🚫 نظام الحظر (حساب Google + إيميل + جهاز) ===== */
+  var RVBAN = { ref: null, shown: false };
+  function rvEmailKey(e) { return String(e || "").toLowerCase().trim().replace(/[.#$\[\]\/]/g, ","); }
+  async function rvDeviceId() {
+    try {
+      var D = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Device;
+      if (D && D.getId) {
+        var r = await D.getId();
+        var id = r && (r.identifier || r.uuid);
+        if (id) return "a_" + String(id).replace(/[.#$\[\]\/]/g, "_");
+      }
+    } catch (e) { /* */ }
+    try {
+      var k = localStorage.getItem("rv_dev");
+      if (!k) { k = "w_" + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("rv_dev", k); }
+      return k;
+    } catch (e) { return ""; }
+  }
+  function rvShowBan(rec) {
+    var old = document.getElementById("rv-ban-screen"); if (old) old.remove();
+    var reason = (rec && (rec.reason || rec.reasonType)) || "مخالفة شروط الاستخدام";
+    if (rec && rec.until > 0) reason += "\n(ينتهي الحظر: " + new Date(rec.until).toLocaleString("ar-EG") + ")";
+    var o = document.createElement("div");
+    o.id = "rv-ban-screen";
+    o.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#0d0d1a;color:#fff;display:flex;align-items:center;justify-content:center;padding:24px;direction:rtl;font-family:sans-serif;text-align:center";
+    var box = document.createElement("div");
+    box.style.cssText = "max-width:340px;width:100%";
+    var h = document.createElement("div"); h.style.cssText = "font-size:56px;margin-bottom:8px"; h.textContent = "🚫";
+    var t = document.createElement("h2"); t.style.cssText = "margin:0 0 12px"; t.textContent = "تم حظر حسابك";
+    var p = document.createElement("p"); p.style.cssText = "margin:0 0 6px;color:#bbb"; p.textContent = "سبب الحظر:";
+    var r = document.createElement("div"); r.style.cssText = "background:#1b1b2f;border-radius:12px;padding:14px;line-height:1.7;margin-bottom:18px;white-space:pre-line"; r.textContent = reason;
+    var b = document.createElement("button"); b.textContent = "حسناً";
+    b.style.cssText = "width:100%;padding:12px;border:0;border-radius:10px;background:#7c3aed;color:#fff;font-size:16px";
+    b.onclick = function () { o.remove(); };
+    box.appendChild(h); box.appendChild(t); box.appendChild(p); box.appendChild(r); box.appendChild(b);
+    o.appendChild(box); document.body.appendChild(o);
+  }
+  /* يرجّع true لو المستخدم محظور (وبيسجّله خروج ويعرض السبب) */
+  async function rvBanCheck(gUser) {
+    try {
+      if (!cloud.on || !cloud.db || !gUser || !gUser.uid) return false;
+      var uid = gUser.uid, dev = await rvDeviceId(), em = gUser.email ? rvEmailKey(gUser.email) : "";
+      var reads = [cloud.db.ref("bans/" + uid).once("value")];
+      reads.push(em ? cloud.db.ref("bannedEmails/" + em).once("value") : Promise.resolve(null));
+      reads.push(dev ? cloud.db.ref("bannedDevices/" + dev).once("value") : Promise.resolve(null));
+      var res = await Promise.all(reads), rec = null;
+      for (var i = 0; i < res.length; i++) {
+        if (res[i] && res[i].exists()) {
+          var cand = res[i].val() || {};
+          if (cand.until > 0 && cand.until <= Date.now()) continue; /* الحظر انتهى */
+          rec = cand; break;
+        }
+      }
+      if (rec) {
+        if (RVBAN.ref) { try { RVBAN.ref.off(); } catch (e) { /* */ } RVBAN.ref = null; }
+        rvShowBan(rec);
+        try { cleanupAllListeners(); } catch (e) { /* */ }
+        try { await cloud.auth.signOut(); } catch (e) { /* */ }
+        UI.googleUser = null; UI.authReady = false;
+        try { showAuthGate(true, "login"); } catch (e) { /* */ }
+        return true;
+      }
+      /* مش محظور: سجّل الإيميل والجهاز عشان الأدمن يقدر يحظرهم، وراقب الحظر لحظيًا */
+      var up = { deviceId: dev };
+      if (gUser.email) up.email = String(gUser.email).toLowerCase();
+      cloud.db.ref("users/" + uid).update(up).catch(function () { /* */ });
+      if (RVBAN.ref) { try { RVBAN.ref.off(); } catch (e) { /* */ } }
+      RVBAN.ref = cloud.db.ref("bans/" + uid);
+      RVBAN.ref.on("value", function (snap) {
+        if (!snap.exists()) return;
+        var v = snap.val() || {};
+        if (v.until > 0 && v.until <= Date.now()) return;
+        try { RVBAN.ref.off(); } catch (e) { /* */ } RVBAN.ref = null;
+        rvShowBan(v);
+        Promise.resolve().then(function () { return signOutApp(); }).catch(function () { /* */ });
+      }, function () { /* */ });
+      return false;
+    } catch (e) { return false; }
+  }
+
   async function handleAuthenticatedUser(gUser) {
     try {
       await handleAuthenticatedUserInner(gUser);
@@ -1874,6 +1955,7 @@
 
   async function handleAuthenticatedUserInner(gUser) {
     if (!gUser || !gUser.uid) return;
+    if (await rvBanCheck(gUser)) return;
     setAuthError(""); setGuestSession(false); UI.googleUser = gUser;
     var uidVal = gUser.uid;
     loadUserLocalCache(uidVal, false);
@@ -3932,11 +4014,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     wireUI();
     initPwaInstall(); initSwUpdate();
     var cloudOk = initCloud();
-    if (isGuestSession()) { signInAsGuest(); return; }
+    if (isGuestSession()) setGuestSession(false);
     if (cloudOk && cloud.auth) {
       cloud.auth.getRedirectResult().catch(function () {});
       cloud.auth.onAuthStateChanged(function (u) {
-        if (u) handleAuthenticatedUser(u);
+        if (u && u.isAnonymous) { try { cloud.auth.signOut(); } catch (e) { /* */ } hideSplash(); showAuthGate(true, "login"); }
+        else if (u) handleAuthenticatedUser(u);
         else { hideSplash(); showAuthGate(true, "login"); }
       });
     } else { hideSplash(); showAuthGate(true, "login"); }

@@ -105,7 +105,13 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
     <section data-sec="users" class="hidden"><div class="card">
       <h2>👥 المستخدمون</h2>
       <input id="u-q" placeholder="ابحث بالاسم أو ID أو UID..." />
-      <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>الرصيد</th><th>منح / خصم عملات</th><th>تغيير ID</th></tr></thead><tbody id="u-body"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>الرصيد</th><th>منح / خصم عملات</th><th>تغيير ID</th><th>حظر</th></tr></thead><tbody id="u-body"></tbody></table></div>
+    </div></section>
+
+    <section data-sec="bans" class="hidden"><div class="card">
+      <h2>🚫 المحظورون</h2>
+      <p class="mut">الحظر بيمنع الحساب (وإيميله وجهازه) من الدخول، وحتى لو سجّل خروج أو دخل كزائر. لحظر مستخدم جديد روح تبويب المستخدمون واضغط "حظر".</p>
+      <div class="scroll"><table><thead><tr><th>المستخدم</th><th>السبب</th><th>المدة</th><th>إجراء</th></tr></thead><tbody id="bn-body"></tbody></table></div>
     </div></section>
 
     <section data-sec="rooms" class="hidden"><div class="card">
@@ -581,7 +587,7 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
 function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
@@ -659,7 +665,7 @@ function users(){
     return `<tr><td><span class="av" ${ph}>${ph?"":esc((p.name||"?")[0])}</span><b>${esc(p.name||"مستخدم")}</b><div class="mut">${esc(u)}</div></td>
     <td><code>${esc(p.specialId||"-")}</code></td><td><b>${num(bal(u))}</b> 🪙</td>
     <td><div class="row"><input id="c_${esc(u)}" type="number" min="1" placeholder="المبلغ" style="width:90px"><button class="btn ok sm" data-coin="${esc(u)}" data-s="1">منح</button><button class="btn bad sm" data-coin="${esc(u)}" data-s="-1">خصم</button></div></td>
-    <td><div class="row"><input id="i_${esc(u)}" maxlength="7" inputmode="numeric" placeholder="7 أرقام" style="width:100px"><button class="btn sm" data-id="${esc(u)}">تغيير</button></div></td></tr>`}).join("");
+    <td><div class="row"><input id="i_${esc(u)}" maxlength="7" inputmode="numeric" placeholder="7 أرقام" style="width:100px"><button class="btn sm" data-id="${esc(u)}">تغيير</button></div></td><td>${(window.BANS&&window.BANS[u]&&window.banActive(window.BANS[u]))?`<span class="mut">🚫 محظور</span> <button class="btn ok sm" data-unban="${esc(u)}">فك الحظر</button>`:`<div class="row"><select id="bt_${esc(u)}" style="width:150px">${(window.BAN_TYPES||[]).map(t=>`<option>${t}</option>`).join("")}</select><select id="bl_${esc(u)}" style="width:100px">${(window.BAN_DURS||[]).map(d=>`<option value="${d[1]}">${d[0]}</option>`).join("")}</select><input id="bd_${esc(u)}" placeholder="تفاصيل (اختياري)" style="width:130px"><button class="btn bad sm" data-ban="${esc(u)}">حظر</button></div>`}</td></tr>`}).join("");
 }
 $("u-q").oninput=users;
 $("u-body").onclick=e=>{
@@ -1783,6 +1789,55 @@ box.addEventListener("click",function(e){var t=e.target,p;
 });
 document.addEventListener("click",function(e){var n=e.target.closest&&e.target.closest("button,a");if(n&&!box.contains(n))setTimeout(draw,80)});
 firebase.auth().onAuthStateChanged(function(u){if(u)ref().on("value",function(s){cfg=s.val()||{};draw()},function(){})});
+})();
+</script>
+<script>
+(function(){
+window.BAN_TYPES=["ترويج لتطبيق آخر","شتم أو إساءة","محتوى غير لائق","احتيال أو نصب","أخرى"];
+window.BANS={};
+window.BAN_DURS=[["دائم",0],["ساعة",3600000],["يوم",86400000],["3 أيام",259200000],["أسبوع",604800000],["شهر",2592000000]];
+window.banActive=function(b){return !(b.until>0&&b.until<=Date.now())};
+var ek=function(e){return String(e||"").toLowerCase().trim().replace(/[.#$\[\]\/]/g,",")};
+function draw(){
+  var tb=document.getElementById("bn-body");if(!tb)return;
+  var ids=Object.keys(window.BANS).sort(function(a,b){return (window.BANS[b].at||0)-(window.BANS[a].at||0)});
+  tb.innerHTML=ids.length?ids.map(function(u){var b=window.BANS[u];
+    return '<tr><td><b>'+esc(b.name||u)+'</b><div class="mut">'+esc(b.email||"")+'</div><div class="mut"><code>'+esc(u)+'</code></div></td><td>'+esc(b.reason||b.reasonType||"-")+'</td><td>'+(b.until>0?(window.banActive(b)?'حتى '+new Date(b.until).toLocaleString("ar-EG"):'<span class="mut">منتهي</span>'):'دائم')+'<div class="mut">'+new Date(b.at||0).toLocaleString("ar-EG")+'</div></td><td><button class="btn ok sm" data-unban="'+esc(u)+'">فك الحظر</button></td></tr>'}).join(""):'<tr><td colspan="4" class="mut">لا يوجد محظورون ✅</td></tr>';
+}
+async function ban(uid,type,details,ms){
+  var d=firebase.database(),me=firebase.auth().currentUser;
+  var u=(await d.ref("users/"+uid).once("value")).val()||{};
+  if(u.isAdmin===true)return toast("لا يمكن حظر أدمن");
+  var p=(typeof P!=="undefined"&&P[uid])||{};
+  var reason=type+(details?" — "+details:"");
+  var rec={uid:uid,name:u.name||p.name||"",email:String(u.email||"").toLowerCase(),deviceId:u.deviceId||"",reasonType:type,reason:reason,at:Date.now(),until:ms>0?Date.now()+ms:0,by:me.uid};
+  var up={};up["bans/"+uid]=rec;
+  var tag={uid:uid,reasonType:type,reason:reason,at:rec.at,until:rec.until};
+  if(rec.email)up["bannedEmails/"+ek(rec.email)]=tag;
+  if(rec.deviceId)up["bannedDevices/"+rec.deviceId]=tag;
+  await d.ref().update(up);
+  try{await audit({action:"banUser",targetUid:uid,note:reason})}catch(e){}
+  toast("تم حظر "+(rec.name||uid)+(ms>0?" لمدة محددة":" دائم")+(rec.email||rec.deviceId?"":" (الحساب بس — مفيش إيميل/جهاز مسجّل لسه)"));
+}
+async function unban(uid){
+  var d=firebase.database(),b=window.BANS[uid]||{},up={};
+  up["bans/"+uid]=null;
+  if(b.email)up["bannedEmails/"+ek(b.email)]=null;
+  if(b.deviceId)up["bannedDevices/"+b.deviceId]=null;
+  await d.ref().update(up);
+  try{await audit({action:"unbanUser",targetUid:uid})}catch(e){}
+  toast("تم فك الحظر ✅");
+}
+document.addEventListener("click",function(e){
+  var bb=e.target.closest&&e.target.closest("[data-ban]"),ub=e.target.closest&&e.target.closest("[data-unban]");
+  if(bb){var u=bb.dataset.ban,t=document.getElementById("bt_"+u),dd=document.getElementById("bd_"+u),bl=document.getElementById("bl_"+u);
+    if(!confirm("تأكيد حظر هذا المستخدم؟"))return;
+    ban(u,t?t.value:"أخرى",dd?dd.value.trim():"",bl?Number(bl.value):0).catch(function(){toast("تعذر الحظر — انشر قواعد Firebase الجديدة")})}
+  if(ub){if(!confirm("فك الحظر؟"))return;unban(ub.dataset.unban).catch(function(){toast("تعذر فك الحظر")})}
+});
+firebase.auth().onAuthStateChanged(function(u){if(!u)return;
+  firebase.database().ref("bans").on("value",function(s){window.BANS=s.val()||{};draw();try{users()}catch(e){}},function(){toast("تعذر قراءة المحظورين — انشر قواعد Firebase الجديدة")});
+});
 })();
 </script>
 </body>
