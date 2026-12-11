@@ -45,7 +45,7 @@ jobs:
           done
           cp *.png www/ 2>/dev/null || true
           cp *.webp www/ 2>/dev/null || true
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor-firebase/authentication@6 firebase@10
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/device@6 @capacitor-firebase/authentication@6 firebase@10
           npx cap add android
           sed -i 's/^ext {/ext {\n    rgcfaIncludeGoogle = true/' android/variables.gradle
           mkdir -p ~/.android
