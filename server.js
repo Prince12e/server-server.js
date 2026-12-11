@@ -382,7 +382,8 @@ app.post("/luckySend", auth, async (req, res) => {
     }
     credited = true; /* من هنا الفلوس اتحركت — مفيش رد */
 
-    const pct = clamp(Number(await getSetting("diamondPct", 10)), 0, 100);
+    /* هدايا الحظ: المستلم ياخد ماس = 10% من قيمة الهدية (تتغير من app_settings/luckyDiamondPct) */
+    const pct = clamp(Number(await getSetting("luckyDiamondPct", 10)), 0, 100);
     const diamonds = Math.floor(total * pct / 100);
     const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
     const mult = price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0;

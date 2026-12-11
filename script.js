@@ -3533,6 +3533,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     o.classList.toggle("hidden", !r);
     if (r) $("floating-orb-label").textContent = r.name || "\u063a\u0631\u0641\u0629";
   }
+  function msgSig(m) { return String(m && (m.key || ((m.t || 0) + "|" + (m.uid || m.from || "") + "|" + (m.text || "")))); }
+  function snapChatBase(r) { var b = {}; ((r && r.msgs) || []).forEach(function (m) { b[msgSig(m)] = 1; }); UI.chatBase = b; }
   function renderRoomChat() {
     var r = getRoom(UI.roomId), box = $("room-chat"); if (!r || !box) return;
     var tab = UI.roomTab || "all";
@@ -3544,7 +3546,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         '<div class="rv-pill-sys">\ud83d\udc4b \u062f\u062e\u0644 \u0627\u0644\u063a\u0631\u0641\u0629 <b>' + esc(r.name || "REAL VOICE") + '</b></div>' +
         '<div class="rv-card rv-row">\u270f\ufe0f \u0645\u0648\u0627\u0636\u064a\u0639 \u0644\u0645\u0634\u0627\u0631\u0643\u062a\u0647\u0627 \u0645\u0639 \u0627\u0644\u062c\u0645\u064a\u0639</div>';
     }
+    var base = UI.chatBase || {};
     var body = (r.msgs || []).slice(-100).filter(function (m) {
+      if (base[msgSig(m)]) return false; /* رسائل قبل دخولي مش بتظهر */
       if (tab === "gifts") return m.type === "gift";
       if (tab === "chat") return m.type !== "gift";
       return true;
@@ -4079,7 +4083,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var p = global.prompt("\u0643\u0644\u0645\u0629 \u0633\u0631 \u0627\u0644\u063a\u0631\u0641\u0629");
       if (p !== r.passcode) { toast("\u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631 \u063a\u064a\u0631 \u0635\u062d\u064a\u062d\u0629"); return; }
     }
-    UI.roomId = id; UI.roomSessionStart = now();
+    UI.roomId = id; UI.roomSessionStart = now(); snapChatBase(r);
     showRoomView();
     rbgWatch(id);
     if (cloud.on && cloud.db) {
@@ -4105,7 +4109,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   async function leaveRoom(full) {
     if (!full) { minimizeRoom(); return; }
     var id = UI.roomId || UI.floatingRoomId, r = id ? getRoom(id) : null, me = S.me.id;
-    rbgWatch(""); UI.roomId = null; UI.floatingRoomId = null; offDb("giftFx"); offDb("entryFx"); efReset(); ytDestroy();
+    UI.chatBase = null; rbgWatch(""); UI.roomId = null; UI.floatingRoomId = null; offDb("giftFx"); offDb("entryFx"); efReset(); ytDestroy();
     $("room-view").classList.remove("open");
     updateOverlayLock(); renderFloatingOrb(); renderCurrentPage();
     if (id && cloud.on && cloud.db) {
@@ -4336,9 +4340,17 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     openSheet("<h3>\u062e\u064a\u0627\u0631\u0627\u062a \u0627\u0644\u063a\u0631\u0641\u0629</h3><div class='actlist'>" +
       "<button id='rm-spk' type='button'>" + (UI.roomSpeakerMuted ? "\ud83d\udd0a \u062a\u0634\u063a\u064a\u0644 \u0627\u0644\u0633\u0645\u0627\u0639\u0629" : "\ud83d\udd07 \u0643\u062a\u0645 \u0627\u0644\u0633\u0645\u0627\u0639\u0629") + "</button>" +
       (mod ? "<button id='rm-appr' type='button'>\u270b \u0637\u0644\u0628 \u0627\u0644\u0645\u0627\u064a\u0643: " + (r.micApprovalMode ? "\u0645\u0641\u0639\u0651\u0644" : "\u0645\u062a\u0648\u0642\u0641") + "</button>" : "") +
+      (owner ? "<button id='rm-clear' type='button'>\ud83e\uddf9 \u0645\u0633\u062d \u0627\u0644\u062f\u0631\u062f\u0634\u0629 \u0644\u0644\u062c\u0645\u064a\u0639</button>" : "") +
       (owner ? "<button id='rm-name' type='button'>\u270f\ufe0f \u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u0627\u0633\u0645</button>" : "") + "</div>");
     $("rm-spk").onclick = function () { closeSheet(); UI.roomSpeakerMuted = !UI.roomSpeakerMuted; applyRoomSpeakerMuteState(); };
     if ($("rm-appr")) $("rm-appr").onclick = function () { closeSheet(); roomRef(r.id).child("micApprovalMode").set(!r.micApprovalMode); };
+    if ($("rm-clear")) $("rm-clear").onclick = function () {
+      closeSheet();
+      if (!global.confirm("\u0645\u0633\u062d \u0643\u0644 \u0627\u0644\u0631\u0633\u0627\u0626\u0644 \u0645\u0646 \u0627\u0644\u063a\u0631\u0641\u0629 \u0646\u0647\u0627\u0626\u064a\u0627\u064b\u061f \u0645\u062d\u062f\u0634 \u0647\u064a\u0634\u0648\u0641\u0647\u0627 \u062a\u0627\u0646\u064a.")) return;
+      var p = (cloud.on && cloud.db && !UI.isGuest) ? roomRef(r.id).child("msgs").remove() : Promise.resolve();
+      Promise.resolve(p).then(function () { r.msgs = []; renderRoomChat(); toast("\ud83e\uddf9 \u062a\u0645 \u0645\u0633\u062d \u0627\u0644\u062f\u0631\u062f\u0634\u0629"); saveLocal(); })
+        .catch(function () { toast("\u062a\u0639\u0630\u0631 \u0645\u0633\u062d \u0627\u0644\u062f\u0631\u062f\u0634\u0629"); });
+    };
     if ($("rm-name")) $("rm-name").onclick = function () { closeSheet(); var n = clean(global.prompt("\u0627\u0644\u0627\u0633\u0645 \u0627\u0644\u062c\u062f\u064a\u062f", r.name) || "").trim(); if (n) roomRef(r.id).child("name").set(n); };
   }
 
@@ -5362,6 +5374,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           res = await pre[to];
           if (!(res && res.ok)) { if (!failMsg) failMsg = luckyErrorText(res); continue; }
           okCount = qty;
+          /* الرصيد والماس الحقيقيين من رد السيرفر (فيهم الجائزة) — يتحدثوا فوراً وبعدها refreshMyWallet يأكدهم */
+          if (res.balance != null) S.me.coins = Math.max(0, Number(res.balance) || 0);
+          if (res.senderBonusBalance != null) S.me.senderBonusBalance = Math.max(0, Number(res.senderBonusBalance) || 0);
+          if (Number(res.diamonds) > 0) { giftDiamonds += Number(res.diamonds); if (to === me) S.me.diamonds = Math.max(0, Number(S.me.diamonds || 0)) + Number(res.diamonds); }
+          try { renderTop(); } catch (e) { /* */ }
           lkOk++; lkPay += Number(res.payout) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
           broadcastLuckyFx(r, g, to, res, qty, price, job.targets.length);
         } else {
@@ -5967,6 +5984,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
 
   function wireRoomExtras() {
+    on("room-chat", function (e) {
+      var av = e.target.closest(".rv-ch-av"); if (!av) return;
+      var row = av.closest(".rv-chatrow"), uid = row && row.getAttribute("data-uid");
+      if (uid) showUserSheet(uid);
+    });
     on("room-seats", function (e) { var s = e.target.closest(".seat"); if (s) seatTapped(Number(s.getAttribute("data-seat"))); });
     (function () {
       /* ضغطة = كتم/فك الكتم — ضغطة مطوّلة = التحكم في مستوى الصوت */
