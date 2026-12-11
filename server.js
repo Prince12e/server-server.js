@@ -381,6 +381,7 @@ app.post("/luckySend", auth, async (req, res) => {
       }
     }
     credited = true; /* من هنا الفلوس اتحركت — مفيش رد */
+    const wt = Date.now(); /* ترتيب زمني للرصيد: الكلاينت يتجاهل أي رد أقدم */
 
     /* هدايا الحظ: المستلم ياخد ماس = 10% من قيمة الهدية (تتغير من app_settings/luckyDiamondPct) */
     const pct = clamp(Number(await getSetting("luckyDiamondPct", 10)), 0, 100);
@@ -416,7 +417,7 @@ app.post("/luckySend", auth, async (req, res) => {
       }
     } catch (be) { console.error("[luckySend] banner", be); }
 
-    const result = { ok: true, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
+    const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
     await txRef.set({ status: "done", result, t: Date.now() }).catch(() => {});
     return res.json(result);
   } catch (e) {

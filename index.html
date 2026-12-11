@@ -2421,6 +2421,13 @@ button,a,[role="button"],.navbtn{outline:none}
   });
 })();
 </script>
+<style id="ob-extra-css">
+.ob-pen{position:absolute;right:-2px;bottom:-2px;width:28px;height:28px;border-radius:50%;background:#7c3aed;color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;border:2px solid #14102a}
+#auth-step-onboard .ob-field{width:100%;box-sizing:border-box;padding:12px 14px;border-radius:14px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:#fff;font-size:15px;font-family:inherit;margin-bottom:6px;color-scheme:dark}
+#auth-step-onboard .ob-field option{background:#1a1433;color:#fff}
+#auth-step-onboard .ob-warn{margin:2px 0 8px;font-size:12.5px;color:#ff7b8a}
+#auth-gate .auth-card{max-height:calc(100vh - 24px);overflow-y:auto}
+</style>
 </head>
 <body>
   <div id="splash-screen">
@@ -2874,21 +2881,26 @@ button,a,[role="button"],.navbtn{outline:none}
 
       <div id="auth-step-onboard" class="hidden">
         <div id="onboard-error-box" class="auth-error hidden"></div>
-        <div style="display:flex;align-items:center;gap:12px;margin-bottom:10px">
-          <div class="avatar lg" id="ob-av-preview">RV</div>
-          <label class="btn sm ghost" for="ob-photo-input" style="margin:0;cursor:pointer">اختيار صورة</label>
+        <div style="display:flex;justify-content:center;margin-bottom:14px">
+          <label for="ob-photo-input" style="position:relative;cursor:pointer;display:block">
+            <div class="avatar lg" id="ob-av-preview">RV</div>
+            <span class="ob-pen">✎</span>
+          </label>
           <input id="ob-photo-input" type="file" accept="image/*" class="hidden" />
         </div>
-        <label>الاسم</label>
-        <input id="ob-name" maxlength="24" placeholder="اكتب اسمك..." />
-        <label>العمر (اختياري)</label>
-        <input id="ob-age" type="number" min="10" max="99" placeholder="مثال: 22" />
-        <label>النوع</label>
+        <label>الاسم المستعار</label>
+        <input id="ob-name" maxlength="24" placeholder="الرجاء إدخال لقبك" />
+        <label>منطقة/بلد</label>
+        <select id="ob-country" class="ob-field"></select>
+        <label>عيد الميلاد</label>
+        <input id="ob-birth" class="ob-field" type="date" />
+        <div id="ob-age-warn" class="ob-warn hidden">⚠️ التسجيل غير مسموح به لمن هم دون سن 18 عامًا</div>
+        <label>الجنس</label>
         <div class="gender-row">
-          <button class="gender-pill active" data-gender="ذكر" type="button">ذكر</button>
-          <button class="gender-pill" data-gender="أنثى" type="button">أنثى</button>
+          <button class="gender-pill active" data-gender="ذكر" type="button">♂ ذكر</button>
+          <button class="gender-pill" data-gender="أنثى" type="button">♀ أنثى</button>
         </div>
-        <button class="btn block" id="ob-submit-btn" type="button" style="margin-top:14px">دخول التطبيق ✅</button>
+        <button class="btn block" id="ob-submit-btn" type="button" style="margin-top:16px">تم</button>
         <button class="btn ghost block" id="ob-back-login-btn" type="button">العودة لتسجيل الدخول</button>
       </div>
     </div>
@@ -3120,7 +3132,7 @@ button,a,[role="button"],.navbtn{outline:none}
 #room-view .rt-actions .icon-btn,#room-view .rt-actions .btn.red{width:29px!important;height:29px!important;min-width:29px!important;font-size:13px!important}
 #room-view .rv-chips{transform:scale(.92);transform-origin:center top}
 </style>
-<script src="./script.js?v=89"></script>
+<script src="./script.js?v=92"></script>
   <script src="./teenpatti.js?v=6"></script>
   <script src="./games.js?v=18"></script>
 <script src="./crash.js?v=11"></script>

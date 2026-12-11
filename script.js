@@ -1173,6 +1173,8 @@
       updates["users/" + S.me.id + "/bio"] = publicProfilePayload.bio;
       updates["users/" + S.me.id + "/gender"] = publicProfilePayload.gender;
       updates["users/" + S.me.id + "/age"] = publicProfilePayload.age;
+      if (S.me.birth) updates["users/" + S.me.id + "/birth"] = String(S.me.birth);
+      if (S.me.country) updates["users/" + S.me.id + "/country"] = String(S.me.country);
       if (S.me.specialId) updates["users/" + S.me.id + "/specialId"] = S.me.specialId;
       updates["users/" + S.me.id + "/online"] = true;
       updates["users/" + S.me.id + "/updatedAt"] = serverTs();
@@ -1264,7 +1266,9 @@
     if (targetStep === "onboard") {
       setOnboardError("");
       if ($("ob-name")) $("ob-name").value = (S && S.me && S.me.name) || "";
-      if ($("ob-age")) $("ob-age").value = (S && S.me && S.me.age) || "";
+      fillObCountries();
+      if ($("ob-birth")) { $("ob-birth").max = new Date().toISOString().slice(0, 10); $("ob-birth").value = (S && S.me && S.me.birth) || ""; }
+      obAgeWarn();
       UI.onboardPhoto = (S && S.me && S.me.photo) || "";
       UI.onboardGender = (S && S.me && S.me.gender) || "\u0630\u0643\u0631";
       renderOnboardPreview();
@@ -1274,6 +1278,26 @@
     }
   }
 
+  function fillObCountries() {
+    var sel = $("ob-country"); if (!sel) return;
+    if (!sel.options.length) {
+      sel.innerHTML = '<option value="">اختر البلد</option>' + COUNTRIES.filter(function (c) { return c[0] !== "WW"; }).map(function (c) { return '<option value="' + c[0] + '">' + flagEmoji(c[0]) + "  " + esc(c[1]) + "</option>"; }).join("");
+    }
+    var cur = (S && S.me && S.me.country && S.me.country !== "WW") ? S.me.country : "";
+    if (!cur) { try { var m = String(navigator.language || "").match(/[-_]([A-Za-z]{2})$/); if (m) cur = m[1].toUpperCase(); } catch (e) { /* */ } }
+    if (!cur || !COUNTRIES.some(function (c) { return c[0] === cur; })) cur = "EG";
+    sel.value = cur;
+  }
+  function calcAgeFrom(ymd) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd || "")); if (!m) return null;
+    var y = +m[1], mo = +m[2], d = +m[3], t = new Date();
+    var age = t.getFullYear() - y; if (t.getMonth() + 1 < mo || (t.getMonth() + 1 === mo && t.getDate() < d)) age--;
+    return (y < 1900 || age < 0) ? null : age;
+  }
+  function obAgeWarn() {
+    var w = $("ob-age-warn"), b = $("ob-birth"); if (!w || !b) return;
+    var a = calcAgeFrom(b.value); w.classList.toggle("hidden", !(a !== null && a < 18));
+  }
   function renderOnboardPreview() {
     var prev = $("ob-av-preview");
     if (!prev) return;
@@ -1394,6 +1418,9 @@
         }
       }
 
+      /* مفيش إنشاء تلقائي: المستخدم الجديد لازم يعمل "إنشاء غرفة" بنفسه (اسم + صورة) */
+      return null;
+      /* eslint-disable no-unreachable */
       var roomId = "room_" + userId;
       var reservation = await cloud.db.ref("userRoomIndex/" + userId).transaction(function (curr) {
         return curr == null ? roomId : undefined;
@@ -1983,12 +2010,19 @@
   }
 
   function completeOnboarding() {
-    var nameInput = $("ob-name"), ageInput = $("ob-age");
-    var nm = clean((nameInput && nameInput.value) || "").trim();
-    var ag = ageInput ? String(ageInput.value || "").trim() : "";
-    if (!nm) { setOnboardError("\u0645\u0646 \u0641\u0636\u0644\u0643 \u0627\u0643\u062a\u0628 \u0627\u0633\u0645\u0643 \u0623\u0648\u0644\u0627\u064b"); toast("\u0645\u0646 \u0641\u0636\u0644\u0643 \u0627\u0643\u062a\u0628 \u0627\u0633\u0645\u0643 \u0623\u0648\u0644\u0627\u064b"); return; }
+    var nm = clean(($("ob-name") && $("ob-name").value) || "").trim();
+    var cc = ($("ob-country") && $("ob-country").value) || "";
+    var bd = ($("ob-birth") && $("ob-birth").value) || "";
+    function bad(msg) { setOnboardError(msg); toast(msg); return; }
+    if (!nm) return bad("اكتب اسمك أولاً");
+    if (!cc) return bad("اختر بلدك");
+    if (!bd) return bad("اختر تاريخ ميلادك");
+    var age = calcAgeFrom(bd);
+    if (age === null || age > 99) return bad("تاريخ الميلاد غير صحيح");
+    if (age < 18) { obAgeWarn(); return bad("التسجيل غير مسموح به لمن هم دون سن 18 عامًا"); }
+    if (!UI.onboardGender) return bad("اختر الجنس");
     setOnboardError("");
-    S.me.name = nm; S.me.age = ag; S.me.gender = UI.onboardGender || "\u0630\u0643\u0631";
+    S.me.name = nm; S.me.age = String(age); S.me.birth = bd; S.me.country = cc; S.me.gender = UI.onboardGender;
     if (UI.onboardPhoto) S.me.photo = UI.onboardPhoto;
     setOnboardDoneForUser(S.me.id, UI.isGuest, true);
     UI.authReady = true; showAuthGate(false);
@@ -1996,10 +2030,9 @@
     else {
       attachRealtimeListeners(S.me.id);
       save();
-      ensureAutoPersonalRoom(S.me.id, nm);
       ckAutoOpen();
     }
-    scheduleRenderAll(); toast("\u062a\u0645 \u062d\u0641\u0638 \u0628\u064a\u0627\u0646\u0627\u062a\u0643 \u0648\u0625\u0646\u0634\u0627\u0621 \u063a\u0631\u0641\u062a\u0643 \u0628\u0646\u062c\u0627\u062d \u2705");
+    scheduleRenderAll(); toast("تم حفظ بياناتك ✅ — أنشئ غرفتك من الصفحة الرئيسية");
   }
 
   function getRoom(id) {
@@ -2432,6 +2465,7 @@
     if ((e = $("rv-exit-dlg"))) push(e, function () { rvExitClose(); return true; });
     if ((e = $("cr")) && shown(e)) push(e, function () { return !!(global.RVCrash && global.RVCrash.close()); });
     if ((e = $("agent-sheet"))) push(e, function () { return clickIn(e, "#ag-x"); });
+    if ((e = $("rc-page"))) push(e, function () { closeRoomCreatePage(); return true; });
     if ((e = $("rbg-prev"))) push(e, function () { return clickIn(e, ".rbgp-x"); });
     if ((e = $("rbg-page"))) push(e, function () { return clickIn(e, ".rbgg-back"); });
     if ((e = $("rbg-sheet"))) push(e, function () { rbgCloseSheet(); return true; });
@@ -2606,6 +2640,8 @@
     else if (UI.filter === "friends") list = list.filter(function (r) { return isFriendWith(r.owner) || getRoomParticipantIds(r).some(isFriendWith); });
     else if (UI.filter === "vip") list = list.filter(function (r) { return r.vip || r.cat === "vip"; });
     else if (UI.filter === "games") list = list.filter(function (r) { return r.cat === "games"; });
+    /* الترتيب الافتراضي: الغرفة الأكتر مستخدمين فوق، ولو متساويين الأحدث الأول (فلتر "جديد" بيفضل بالأحدث) */
+    if (UI.filter !== "new") list = list.slice().sort(function (a, b) { return (count(b) - count(a)) || ((b.created || b.t || 0) - (a.created || a.t || 0)); });
     renderFlagStrip(list);
     if (UI.country) list = list.filter(function (r) { return roomCountryCode(r) === UI.country; });
     var fi = $("home-flag-info");
@@ -3857,6 +3893,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("google-login-btn", signInWithGoogleApp);
     on("guest-login-btn", startWithoutGoogle);
     on("ob-submit-btn", completeOnboarding);
+    on("ob-birth", obAgeWarn, "change");
+    on("ob-birth", obAgeWarn, "input");
     on("ob-back-login-btn", function () { showAuthGate(true, "login"); });
     var gp = document.querySelectorAll(".gender-pill");
     for (var g = 0; g < gp.length; g++) gp[g].addEventListener("click", function () {
@@ -4300,38 +4338,72 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var fab = $("fab-create"); if (fab) fab.textContent = mine ? "\ud83c\udfe0 \u063a\u0631\u0641\u062a\u064a" : "+ \u0625\u0646\u0634\u0627\u0621 \u063a\u0631\u0641\u0629";
   }
 
+  function ensureRcStyle() {
+    if ($("rc-style")) return;
+    var st = document.createElement("style"); st.id = "rc-style";
+    st.textContent =
+      "#rc-page{position:fixed;inset:0;z-index:640;background:#0a0a0c;color:#fff;display:flex;flex-direction:column;align-items:center;direction:rtl;font-family:inherit;padding:calc(env(safe-area-inset-top,0px) + 14px) 22px calc(env(safe-area-inset-bottom,0px) + 18px);overflow:auto}" +
+      "#rc-page .rc-x{align-self:flex-start;width:44px;height:44px;border:0;background:none;color:#fff;font-size:30px;line-height:1;cursor:pointer}" +
+      "#rc-page .rc-photo{margin-top:clamp(20px,8vh,70px);width:min(46vw,190px);aspect-ratio:1;border-radius:28px;background:#1c1c20;display:flex;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;color:#7d7d86}" +
+      "#rc-page .rc-photo img{width:100%;height:100%;object-fit:cover;display:block}" +
+      "#rc-page .rc-photo svg{width:42%;height:42%}" +
+      "#rc-page .rc-lbl{align-self:stretch;margin-top:34px;font-size:20px;font-weight:800}" +
+      "#rc-page .rc-in{align-self:stretch;margin-top:14px;background:transparent;border:0;border-bottom:1px solid #2c2c33;color:#fff;font-size:17px;padding:12px 0;outline:none;font-family:inherit}" +
+      "#rc-page .rc-in::placeholder{color:#8b8b95}" +
+      "#rc-page .rc-cnt{align-self:stretch;text-align:left;direction:ltr;color:#6f6f78;font-size:15px;margin-top:8px}" +
+      "#rc-page .rc-go{margin-top:46px;width:min(100%,330px);padding:17px;border:0;border-radius:999px;background:linear-gradient(90deg,#6d28d9,#a855f7);color:#fff;font-size:19px;font-weight:800;cursor:pointer;font-family:inherit}" +
+      "#rc-page .rc-go:disabled{background:linear-gradient(90deg,#2e1065,#4c1d95);color:#cfc3ea;opacity:.75}" +
+      "#rc-page .rc-hint{margin-top:14px;font-size:12px;color:#8b8b95;text-align:center}";
+    document.head.appendChild(st);
+  }
+  function closeRoomCreatePage() { var p = $("rc-page"); if (p && p.parentNode) p.parentNode.removeChild(p); }
   function createRoomSheet() {
     var mine = myOwnedRoom();
-    if (mine) { toast("\u0639\u0646\u062f\u0643 \u063a\u0631\u0641\u0629 \u0628\u0627\u0644\u0641\u0639\u0644 \u2014 \u062f\u062e\u0644\u0646\u0627\u0643 \u0639\u0644\u064a\u0647\u0627"); openRoom(mine.id); return; }
-    if (UI.isGuest || !cloud.on) { toast("\u0633\u062c\u0651\u0644 \u0627\u0644\u062f\u062e\u0648\u0644 \u0644\u0625\u0646\u0634\u0627\u0621 \u063a\u0631\u0641\u0629"); return; }
-    if (S.appSettings && S.appSettings.allowCreateRoom === false) { toast("\u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u063a\u0631\u0641 \u0645\u062a\u0648\u0642\u0641 \u062d\u0627\u0644\u064a\u0627\u064b"); return; }
-    openSheet("<h3>\u2795 \u0625\u0646\u0634\u0627\u0621 \u063a\u0631\u0641\u062a\u0643</h3>" +
-      "<label>\u0627\u0633\u0645 \u0627\u0644\u063a\u0631\u0641\u0629</label><input id='cr-name' maxlength='30' placeholder='\u0645\u062b\u0627\u0644: \u0633\u0647\u0631\u0629 \u0627\u0644\u0623\u0635\u062f\u0642\u0627\u0621' />" +
-      "<label>\u0635\u0648\u0631\u0629 \u0627\u0644\u063a\u0631\u0641\u0629</label><div class='cr-photo-row'><div class='cr-photo-prev' id='cr-prev'>\ud83d\uddbc\ufe0f</div><label class='btn sm ghost' for='cr-photo' style='margin:0;cursor:pointer'>\u0627\u062e\u062a\u064a\u0627\u0631 \u0635\u0648\u0631\u0629</label><input id='cr-photo' type='file' accept='image/*' class='hidden' /></div>" +
-      "<div style='font-size:11.5px;opacity:.7;margin-top:8px'>\u26a0\ufe0f \u0644\u0643\u0644 \u0639\u0636\u0648 \u063a\u0631\u0641\u0629 \u0648\u0627\u062d\u062f\u0629 \u0628\u0633\u060c \u0648\u0645\u0634 \u0647\u062a\u0642\u062f\u0631 \u062a\u062d\u0630\u0641\u0647\u0627 \u0628\u0639\u062f \u0627\u0644\u0625\u0646\u0634\u0627\u0621.</div>" +
-      "<button class='btn block' id='cr-go' type='button' style='margin-top:12px'>\u0625\u0646\u0634\u0627\u0621</button>");
+    if (mine) { toast("عندك غرفة بالفعل — دخلناك عليها"); openRoom(mine.id); return; }
+    if (UI.isGuest || !cloud.on) { toast("سجّل الدخول لإنشاء غرفة"); return; }
+    if (S.appSettings && S.appSettings.allowCreateRoom === false) { toast("إنشاء الغرف متوقف حالياً"); return; }
+    ensureRcStyle(); closeRoomCreatePage();
+    var CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.4h6.8L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.3" r="3.6"/><circle cx="17.6" cy="10.4" r=".6" fill="currentColor"/></svg>';
+    var pg = document.createElement("div"); pg.id = "rc-page";
+    pg.innerHTML = '<button type="button" class="rc-x" aria-label="إغلاق">✕</button>' +
+      '<label class="rc-photo" for="rc-photo-input" id="rc-prev">' + CAM + '</label><input id="rc-photo-input" type="file" accept="image/*" class="hidden" />' +
+      '<div class="rc-lbl">اسم الغرفة</div>' +
+      '<input id="rc-name" class="rc-in" maxlength="16" autocomplete="off" placeholder="لا يمكن أكثر من 16 حرف" />' +
+      '<div class="rc-cnt" id="rc-cnt">0/16</div>' +
+      '<button type="button" class="rc-go" id="rc-go" disabled>إنشاء غرفة</button>' +
+      '<div class="rc-hint">لكل عضو غرفة واحدة فقط، ومش هتقدر تحذفها بعد كده</div>';
+    document.body.appendChild(pg);
     var photoData = "";
-    $("cr-photo").onchange = function () {
+    function refresh() {
+      var n = clean($("rc-name").value || "").trim();
+      $("rc-cnt").textContent = ($("rc-name").value || "").length + "/16";
+      $("rc-go").disabled = !(n && photoData);
+    }
+    pg.querySelector(".rc-x").onclick = closeRoomCreatePage;
+    $("rc-name").oninput = refresh;
+    $("rc-photo-input").onchange = function () {
       var f = this.files && this.files[0]; if (!f) return;
       readImageFileAsDataUrl(f, 800, 0.85).then(function (d) {
-        photoData = d; var pv = $("cr-prev"); if (pv) pv.innerHTML = '<img src="' + d + '" alt="" />';
-      }).catch(function (e) { toast((e && e.message) || "\u062a\u0639\u0630\u0631 \u0642\u0631\u0627\u0621\u0629 \u0627\u0644\u0635\u0648\u0631\u0629"); });
+        photoData = d; $("rc-prev").innerHTML = '<img src="' + d + '" alt="" />'; refresh();
+      }).catch(function (e) { toast((e && e.message) || "تعذر قراءة الصورة"); });
     };
-    $("cr-go").onclick = async function () {
-      var name = clean($("cr-name").value || "").trim();
-      if (!name) { toast("\u0627\u0643\u062a\u0628 \u0627\u0633\u0645 \u0627\u0644\u063a\u0631\u0641\u0629"); return; }
-      if (!photoData) { toast("\u0627\u062e\u062a\u0627\u0631 \u0635\u0648\u0631\u0629 \u0644\u0644\u063a\u0631\u0641\u0629"); return; }
-      if (myOwnedRoom()) { toast("\u0639\u0646\u062f\u0643 \u063a\u0631\u0641\u0629 \u0628\u0627\u0644\u0641\u0639\u0644"); return; }
-      this.disabled = true;
+    $("rc-go").onclick = async function () {
+      var name = clean($("rc-name").value || "").trim();
+      if (!name) { toast("اكتب اسم الغرفة"); return; }
+      if (!photoData) { toast("اختار صورة للغرفة"); return; }
+      if (myOwnedRoom()) { toast("عندك غرفة بالفعل"); return; }
+      var btn = this; btn.disabled = true;
       var n = 10, id = "room_" + S.me.id;
       var payload = { name: name, desc: "", cat: "chat", owner: S.me.id, seatCount: n, seats: makeSeats(n), micApprovalMode: false, priv: false, passcode: "", locked: false, adminOrder: 1000, created: Date.now(), color: Math.floor(Math.random() * COVERS.length), icon: Math.floor(Math.random() * COVER_ICONS.length), roomPhoto: photoData };
       try {
         var res = await roomRef(id).transaction(function (cur) { return cur === null ? payload : undefined; });
-        if (!res || !res.committed) { toast("\u0639\u0646\u062f\u0643 \u063a\u0631\u0641\u0629 \u0628\u0627\u0644\u0641\u0639\u0644"); this.disabled = false; return; }
+        if (!res || !res.committed) { toast("عندك غرفة بالفعل"); btn.disabled = false; return; }
+        try { cloud.db.ref("userRoomIndex/" + S.me.id).set(id).catch(function () { /* */ }); } catch (e2) { /* */ }
         S.rooms = dedupeRoomsList([normalizeRoom(id, Object.assign({}, payload, { created: now() }))].concat(S.rooms || []));
-        updateMyRoomCard(); closeSheet(); openRoom(id);
-      } catch (e) { toast("\u062a\u0639\u0630\u0631 \u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u063a\u0631\u0641\u0629 \u2014 \u0631\u0627\u062c\u0639 \u0642\u0648\u0627\u0639\u062f Firebase"); this.disabled = false; }
+        updateMyRoomCard(); closeRoomCreatePage(); openRoom(id);
+      } catch (e) { toast("تعذر إنشاء الغرفة — راجع قواعد Firebase"); btn.disabled = false; }
     };
+    setTimeout(function () { try { $("rc-name").focus(); } catch (e) { /* */ } }, 250);
   }
 
   function roomMenuSheet() {
@@ -4987,7 +5059,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     clearTimeout(lpTimer);
     var el = document.createElement("div"); el.id = "rv-lp";
     el.innerHTML = '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
-      (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') + '</div>';
+      (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') +
+      (res.net != null && Number(res.net) !== Number(res.payout) ? '<div class="s">الصافي بعد سعر الهدية: ' + (Number(res.net) >= 0 ? '+' : '-') + fmtCoins(Math.abs(Number(res.net))) + '</div>' : '') + '</div>';
     document.body.appendChild(el);
     /* دخول من الشمال ← وقوف في نص الشاشة ← خروج من اليمين */
     var gone = function () { if (el.parentNode) el.parentNode.removeChild(el); };
@@ -5375,8 +5448,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           if (!(res && res.ok)) { if (!failMsg) failMsg = luckyErrorText(res); continue; }
           okCount = qty;
           /* الرصيد والماس الحقيقيين من رد السيرفر (فيهم الجائزة) — يتحدثوا فوراً وبعدها refreshMyWallet يأكدهم */
-          if (res.balance != null) S.me.coins = Math.max(0, Number(res.balance) || 0);
-          if (res.senderBonusBalance != null) S.me.senderBonusBalance = Math.max(0, Number(res.senderBonusBalance) || 0);
+          /* لو الردود وصلت بترتيب مختلف (كومبو سريع) نتجاهل أي رد أقدم من اللي اتطبق */
+          if (res.wt == null || Number(res.wt) >= (S._walletWt || 0)) {
+            if (res.wt != null) S._walletWt = Number(res.wt);
+            if (res.balance != null) S.me.coins = Math.max(0, Number(res.balance) || 0);
+            if (res.senderBonusBalance != null) S.me.senderBonusBalance = Math.max(0, Number(res.senderBonusBalance) || 0);
+          }
           if (Number(res.diamonds) > 0) { giftDiamonds += Number(res.diamonds); if (to === me) S.me.diamonds = Math.max(0, Number(S.me.diamonds || 0)) + Number(res.diamonds); }
           try { renderTop(); } catch (e) { /* */ }
           lkOk++; lkPay += Number(res.payout) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
@@ -5410,7 +5487,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var tnow = Date.now();
       if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
       toast(lmsg);
-      if (lkPay > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins });
+      if (lkPay > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, net: lkPay - lkCost });
     }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
