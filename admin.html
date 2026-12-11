@@ -1749,7 +1749,7 @@ async function tptStats(){try{const d=await callApi("/admin/teenpattiStats");
   catch(e){$("tpt-stats").innerHTML=`<div class="mut">${esc(e.message||"تعذر تحميل الإحصائيات")}</div>`}}
 $("tpt-refresh").onclick=tptStats;
 </script>
-<script src="./roomframes.js?v=3"></script>
+<script src="./roomframes.js?v=4"></script>
 <script>
 (function(){
 var box=document.getElementById("rfa"),cfg={},ref=function(p){return firebase.database().ref("app_settings/roomFrames"+(p?"/"+p:""))};
@@ -1763,6 +1763,7 @@ function draw(){
  var rooms=typeof R!=="undefined"?R:{},prof=typeof P!=="undefined"?P:{};
  var name=function(k){var id=Object.keys(rooms).filter(function(x){return rooms[x]&&rooms[x].owner===k})[0],u=prof[k]||{};return id?(rooms[id].name||u.name||k)+(u.specialId?" — "+u.specialId:""):"ID: "+k};
  h+='<h3>🎁 منح إطار لغرفة</h3><label>1) اختار الغرفة<select id="rfa-room"><option value="">— اختار —</option>'+Object.keys(rooms).map(function(x){var o=(rooms[x]||{}).owner;return o?'<option value="'+q(o)+'">'+q(name(o))+'</option>':""}).join("")+'</select></label><label>أو اكتب ID صاحب الغرفة<input id="rfa-id" dir="ltr"></label><label>2) اختار الإطار<select id="rfa-design"><option value="1">إطار 1 الذهبي</option><option value="2">إطار 2 الفضي</option><option value="3">إطار 3 البرونزي</option><option value="0">تصميم جديد (ارفع صورة)</option></select></label><label>صورة التصميم الجديد<input id="rfa-file" type="file" accept="image/*"></label><button class="btn ok" type="button" id="rfa-add">3) منح الإطار ✅</button>';
+ h+='<h3>📌 تثبيت غرفة فوق</h3><label>ID صاحب الغرفة<input id="rfa-top" dir="ltr" value="'+q(cfg.top||"")+'"></label><div class="row"><button class="btn ok" type="button" id="rfa-pin">تثبيت</button><button class="btn bad" type="button" id="rfa-unpin">إلغاء التثبيت</button></div>';
  var c=cfg.custom||{};Object.keys(c).forEach(function(k){h+='<div class="row">'+pic(c[k].img||window.RVRoomFrames.defaults[c[k].p])+'<b class="grow">'+q(name(k))+'</b><button class="btn bad" type="button" data-del="'+q(k)+'">سحب الإطار</button></div>'});
  box.innerHTML=h;
 }
@@ -1774,6 +1775,8 @@ box.addEventListener("change",function(e){var t=e.target,p;
 box.addEventListener("click",function(e){var t=e.target,p;
  if((p=t.getAttribute("data-reset")))ref("r"+p+"/img").remove().catch(say);
  if((p=t.getAttribute("data-del")))ref("custom/"+p).remove().catch(say);
+ if(t.id==="rfa-pin"){var v=document.getElementById("rfa-top").value.trim();if(!/^[\w-]+$/.test(v))return alert("اكتب ID صحيح");ref("top").set(v).then(function(){alert("تم التثبيت 📌")}).catch(say)}
+ if(t.id==="rfa-unpin")ref("top").remove().catch(say);
  if(t.id==="rfa-add"){var $v=function(x){return document.getElementById(x).value.trim()},id=$v("rfa-room")||$v("rfa-id"),d=Number($v("rfa-design")),f=document.getElementById("rfa-file").files[0];
   if(!/^[\w-]+$/.test(id))return alert("اختار الغرفة أو اكتب الـ ID");if(!d&&!f)return alert("ارفع صورة التصميم");
   var give=function(v){ref("custom/"+id).set(v).then(function(){alert("تم منح الإطار ✅")}).catch(say)};if(d)give({p:d});else read(f,function(img){give({img:img})})}
