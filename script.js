@@ -3681,6 +3681,15 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("pf-verified-badge").classList.toggle("hidden", !u.verified);
     var stt = S.settings || {};
     if ($("ps-notif")) { $("ps-notif").checked = stt.notif !== false; $("ps-sound").checked = stt.sound !== false; $("ps-hide").checked = !!stt.hideFromSearch; }
+    if ($("ps-me-name")) {
+      try { setAvatarEl($("ps-me-av"), u); } catch (e) { /* */ }
+      $("ps-me-name").textContent = u.name || "—";
+      $("ps-me-id").textContent = u.specialId ? "ID: " + u.specialId : "";
+      var cu = cloud.auth && cloud.auth.currentUser, pv = (cu && cu.providerData) || [], chips = "";
+      if (pv.some(function (p) { return p && p.providerId === "google.com"; })) chips += "<span>Google ✅</span>";
+      if (pv.some(function (p) { return p && p.providerId === "facebook.com"; })) chips += "<span>Facebook ✅</span>";
+      $("ps-me-prov").innerHTML = chips;
+    }
     var pft = UI.pftab || "overview";
     var social = (pft === "friends" || pft === "followers" || pft === "following");
     var bagTab = (pft === "bag"), storeTab = (pft === "store");
@@ -6933,11 +6942,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   function openSettingsSheet() {
     var st = S.settings || {};
-    function sw(id, label, checked) { return "<label class='switchrow'><span>" + label + "</span><input type='checkbox' id='" + id + "'" + (checked ? " checked" : "") + "></label>"; }
-    openSheet("<h3>⚙️ الإعدادات</h3><div class='actlist'><button id='st-edit' type='button'>✏️ تعديل الملف الشخصي</button><button id='st-link' type='button'>🔗 ربط الحساب</button></div>" +
-      sw("st-notif", "الإشعارات", st.notif !== false) + sw("st-sound", "تنبيهات الإشعارات", st.sound !== false) +
-      sw("st-hide", "إخفائي من نتائج البحث", !!st.hideFromSearch) +
-      "<div class='actlist'><button class='danger' id='st-out' type='button'>تسجيل الخروج</button></div>");
+    function btn(id, ico, txt, a, b, c) { return "<button class='set3-row' id='" + id + "' type='button'><i class='ic' style='--a:" + a + ";--b:" + b + ";--c:" + c + "'>" + ico + "</i><span class='tx'>" + txt + "</span><i class='go'>‹</i></button>"; }
+    function sw(id, ico, txt, a, b, c, on) { return "<label class='set3-row'><i class='ic' style='--a:" + a + ";--b:" + b + ";--c:" + c + "'>" + ico + "</i><span class='tx'>" + txt + "</span><input type='checkbox' class='sw3' id='" + id + "'" + (on ? " checked" : "") + "></label>"; }
+    openSheet("<h3>⚙️ الإعدادات</h3><div class='set3'>" +
+      "<div class='set3-grp'>" + btn("st-edit", "✏️", "تعديل الملف الشخصي", "#38bdf8", "#0b7bd0", "#064e8a") + btn("st-link", "🔗", "ربط الحساب", "#34d399", "#059669", "#065f46") + "</div>" +
+      "<div class='set3-grp'>" + sw("st-notif", "🔔", "الإشعارات", "#fbbf24", "#d97706", "#7c3a04", st.notif !== false) +
+      sw("st-sound", "🔊", "تنبيهات الإشعارات", "#f472b6", "#db2777", "#7a1347", st.sound !== false) +
+      sw("st-hide", "🙈", "إخفائي من نتائج البحث", "#a78bfa", "#6d28d9", "#3b1a82", !!st.hideFromSearch) + "</div>" +
+      "<button class='set3-out' id='st-out' type='button'>🚪 تسجيل الخروج</button></div>");
     function bindSw(id, key) { $(id).onchange = function () { S.settings[key] = this.checked; save(); }; }
     bindSw("st-notif", "notif"); bindSw("st-sound", "sound"); bindSw("st-hide", "hideFromSearch");
     $("st-edit").onclick = editProfileSheet;
@@ -6950,16 +6962,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var u = cloud.auth && cloud.auth.currentUser;
     if (!u || u.isAnonymous) { toast("سجّل الدخول بحساب Google أو Facebook الأول"); return; }
     function has(pid) { return (u.providerData || []).some(function (p) { return p && p.providerId === pid; }); }
-    function row(pid, ico, name) {
+    function row(pid, ico, name, a, b, c) {
       var on = has(pid);
-      return "<div class='glass' style='display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:10px'>" +
-        "<div style='font-size:26px'>" + ico + "</div><div style='flex:1;font-weight:800'>" + name + "</div>" +
-        (on ? "<span style='color:#22c55e;font-weight:800'>✅ مربوط</span>"
-            : "<button class='btn sm' data-link='" + pid + "' type='button'>ربط</button>") + "</div>";
+      return "<div class='set3-row'><i class='ic' style='--a:" + a + ";--b:" + b + ";--c:" + c + "'>" + ico + "</i><span class='tx'>" + name + "<small>" + (on ? "مربوط بحسابك" : "غير مربوط") + "</small></span>" +
+        (on ? "<span class='set3-ok'>✅ مربوط</span>" : "<button class='set3-btn' data-link='" + pid + "' type='button'>ربط</button>") + "</div>";
     }
     openSheet("<h3>🔗 ربط الحساب</h3>" +
       "<div style='opacity:.8;font-size:13px;line-height:1.8;margin-bottom:12px'>اربط حسابك بـ Facebook أو Google، وتقدر تدخل بأي واحد فيهم على نفس الحساب بنفس بياناتك.</div>" +
-      row("google.com", "🇬", "Google") + row("facebook.com", "📘", "Facebook"));
+      "<div class='set3'><div class='set3-grp'>" + row("google.com", "🇬", "Google", "#ef4444", "#b91c1c", "#6b0f0f") + row("facebook.com", "📘", "Facebook", "#4f7bff", "#1d4ed8", "#14307f") + "</div></div>");
     var btns = document.querySelectorAll("[data-link]");
     for (var i = 0; i < btns.length; i++) btns[i].onclick = function () { linkProvider(this.getAttribute("data-link"), this); };
   }

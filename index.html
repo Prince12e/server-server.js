@@ -2704,19 +2704,59 @@ button,a,[role="button"],.navbtn{outline:none}
       </div>
       <div class="pgx-view" data-view="blocked"><div id="pgx-blocked-list"></div></div>
       <div class="pgx-view" data-view="wealth"><div id="pgx-wealth"></div></div>
-      <div class="pgx-view" data-view="settings">
-        <div class="glass" id="pf-settings-card" style="padding:14px;margin-top:16px">
-        <h3 class="sec-title" style="margin:0 0 8px">⚙️ الإعدادات</h3>
-        <div class="pf-set-list">
-          <button class="pf-set-btn" id="ps-edit" type="button">✏️ تعديل الملف الشخصي</button>
-          <button class="pf-set-btn" id="ps-link" type="button">🔗 ربط الحساب</button>
-          <label class="pf-set-sw"><span>🔔 الإشعارات</span><input type="checkbox" id="ps-notif"></label>
-          <label class="pf-set-sw"><span>🔊 تنبيهات الإشعارات</span><input type="checkbox" id="ps-sound"></label>
-          <label class="pf-set-sw"><span>🙈 إخفائي من نتائج البحث</span><input type="checkbox" id="ps-hide"></label>
-          <button class="pf-set-btn danger" id="ps-out" type="button">🚪 تسجيل الخروج</button>
+      <style id="set3-css">
+.set3{display:flex;flex-direction:column;gap:18px;padding:4px 2px 26px;color:#fff;direction:rtl;font-family:inherit}
+.set3 *{box-sizing:border-box}
+.set3-me{display:flex;align-items:center;gap:14px;padding:16px;border-radius:24px;background:linear-gradient(160deg,#7447f5,#4a22b8 55%,#321592);box-shadow:0 7px 0 #1b0b66,0 16px 28px rgba(8,3,45,.65),inset 0 2px 0 rgba(255,255,255,.38),inset 0 -4px 10px rgba(0,0,0,.28)}
+.set3-me .meav{flex:none;width:62px;height:62px;border-radius:50%;box-shadow:0 0 0 3px #ffd75e,0 5px 0 3px #b8891a,0 8px 14px rgba(0,0,0,.45)}
+.set3-me .meav .avatar{width:100%;height:100%}
+.set3-me .mi{min-width:0;flex:1}
+.set3-me b{display:block;font-size:17px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.set3-me small{display:block;opacity:.85;margin-top:4px;font-size:12px;font-weight:700}
+.set3-me .prov{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+.set3-me .prov span{font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;background:rgba(0,0,0,.28);box-shadow:inset 0 1px 2px rgba(0,0,0,.4)}
+.set3-ttl{font-size:12.5px;font-weight:900;color:#bfb0ff;margin:0 10px 8px;letter-spacing:.3px}
+.set3-grp{border-radius:22px;background:linear-gradient(180deg,#2d1d6b,#1b1047);box-shadow:0 6px 0 #0b0627,0 14px 26px rgba(0,0,0,.55),inset 0 1.5px 0 rgba(255,255,255,.17),inset 0 -2px 6px rgba(0,0,0,.25);overflow:hidden}
+.set3-row{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:0;margin:0;background:transparent;color:#fff;font:inherit;font-weight:800;font-size:15px;text-align:start;cursor:pointer;transition:background .15s,transform .1s;-webkit-tap-highlight-color:transparent}
+.set3-row+.set3-row{border-top:1px solid rgba(255,255,255,.07)}
+button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);transform:translateY(1px)}
+.set3-row .ic{flex:none;width:40px;height:40px;border-radius:13px;display:grid;place-items:center;font-size:20px;font-style:normal;background:linear-gradient(160deg,var(--a,#7c5cff),var(--b,#4a2fd0));box-shadow:0 4px 0 var(--c,#2a1a80),0 8px 12px rgba(0,0,0,.4),inset 0 2px 0 rgba(255,255,255,.5),inset 0 -2px 4px rgba(0,0,0,.2)}
+.set3-row .tx{flex:1;min-width:0}
+.set3-row .tx small{display:block;font-weight:600;opacity:.62;font-size:11.5px;margin-top:2px}
+.set3-row .go{flex:none;opacity:.5;font-size:24px;font-style:normal;line-height:1}
+.sw3{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:56px;height:31px;margin:0;border-radius:99px;cursor:pointer;outline:0;background:linear-gradient(180deg,#120829,#2b1b60);box-shadow:inset 0 3px 7px rgba(0,0,0,.7),0 1px 0 rgba(255,255,255,.14);transition:background .2s}
+.sw3::after{content:"";position:absolute;top:3px;left:3px;width:25px;height:25px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff,#d8d0fa 70%,#b3a6ee);box-shadow:0 3px 0 #7d70b8,0 6px 8px rgba(0,0,0,.5);transition:left .2s}
+.sw3:checked{background:linear-gradient(180deg,#14a34a,#4ade80);box-shadow:inset 0 3px 7px rgba(0,50,10,.55),0 1px 0 rgba(255,255,255,.2)}
+.sw3:checked::after{left:28px}
+.set3-out{display:block;width:100%;padding:15px;border:0;border-radius:20px;color:#fff;font:inherit;font-weight:900;font-size:16px;text-align:center;cursor:pointer;background:linear-gradient(180deg,#ff7070,#d62839);box-shadow:0 6px 0 #8c1325,0 14px 24px rgba(214,40,57,.35),inset 0 2px 0 rgba(255,255,255,.42);transition:transform .1s,box-shadow .1s}
+.set3-out:active{transform:translateY(4px);box-shadow:0 2px 0 #8c1325,0 6px 12px rgba(214,40,57,.3),inset 0 2px 0 rgba(255,255,255,.35)}
+.set3-btn{flex:none;border:0;border-radius:14px;padding:8px 18px;font:inherit;font-weight:900;font-size:14px;color:#3a2400;cursor:pointer;background:linear-gradient(180deg,#ffe66d,#f5b700);box-shadow:0 4px 0 #a86f00,0 8px 12px rgba(0,0,0,.4),inset 0 2px 0 rgba(255,255,255,.6);transition:transform .1s,box-shadow .1s}
+.set3-btn:active{transform:translateY(3px);box-shadow:0 1px 0 #a86f00,0 3px 6px rgba(0,0,0,.4),inset 0 2px 0 rgba(255,255,255,.5)}
+.set3-ok{flex:none;font-weight:900;font-size:13px;color:#4ade80;padding:5px 12px;border-radius:99px;background:rgba(0,0,0,.3);box-shadow:inset 0 2px 4px rgba(0,0,0,.5)}
+.set3-ver{text-align:center;font-size:11.5px;opacity:.45;font-weight:700}
+</style>
+<div class="pgx-view" data-view="settings">
+        <div class="set3" id="pf-settings-card">
+          <div class="set3-me"><div class="meav"><div class="avatar lg" id="ps-me-av"></div></div>
+            <div class="mi"><b id="ps-me-name">—</b><small id="ps-me-id"></small><div class="prov" id="ps-me-prov"></div></div></div>
+          <div><div class="set3-ttl">الحساب</div><div class="set3-grp">
+            <button class="set3-row" id="ps-edit" type="button"><i class="ic" style="--a:#38bdf8;--b:#0b7bd0;--c:#064e8a">✏️</i><span class="tx">تعديل الملف الشخصي<small>الاسم والصورة والنبذة</small></span><i class="go">‹</i></button>
+            <button class="set3-row" id="ps-link" type="button"><i class="ic" style="--a:#34d399;--b:#059669;--c:#065f46">🔗</i><span class="tx">ربط الحساب<small>اربط Google و Facebook بنفس الحساب</small></span><i class="go">‹</i></button>
+          </div></div>
+          <div><div class="set3-ttl">الإشعارات والخصوصية</div><div class="set3-grp">
+            <label class="set3-row"><i class="ic" style="--a:#fbbf24;--b:#d97706;--c:#7c3a04">🔔</i><span class="tx">الإشعارات<small>استقبال إشعارات التطبيق</small></span><input type="checkbox" class="sw3" id="ps-notif"></label>
+            <label class="set3-row"><i class="ic" style="--a:#f472b6;--b:#db2777;--c:#7a1347">🔊</i><span class="tx">تنبيهات الإشعارات<small>صوت عند وصول إشعار</small></span><input type="checkbox" class="sw3" id="ps-sound"></label>
+            <label class="set3-row"><i class="ic" style="--a:#a78bfa;--b:#6d28d9;--c:#3b1a82">🙈</i><span class="tx">إخفائي من نتائج البحث<small>لا يظهر حسابك في البحث</small></span><input type="checkbox" class="sw3" id="ps-hide"></label>
+          </div></div>
+          <div><div class="set3-ttl">عن التطبيق</div><div class="set3-grp">
+            <button class="set3-row" id="ps-privacy" type="button"><i class="ic" style="--a:#60a5fa;--b:#2563eb;--c:#1e3a8a">🔒</i><span class="tx">بيان الخصوصية<small>ما نحفظه وكيف نستخدمه</small></span><i class="go">‹</i></button>
+            <button class="set3-row" id="ps-about" type="button"><i class="ic" style="--a:#fb923c;--b:#ea580c;--c:#7c2d05">ℹ️</i><span class="tx">حول التطبيق<small>معلومات عن REAL VOICE</small></span><i class="go">‹</i></button>
+          </div></div>
+          <button class="set3-out" id="ps-out" type="button">🚪 تسجيل الخروج</button>
+          <div class="set3-ver">REAL VOICE</div>
         </div>
       </div>
-      </div>
+
     </div>
   </div>
 
