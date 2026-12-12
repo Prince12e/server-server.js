@@ -1430,14 +1430,16 @@ $("nf-send").onclick=async()=>{try{
   const title=$("nf-t").value.trim(),body=$("nf-b").value.trim();if(!title&&!body)return toast("اكتب عنوان أو نص الرسالة");
   await db.ref("systemMessages/"+uid).push({type:$("nf-ty").value,title:title.slice(0,80),body:body.slice(0,500),createdAt:Date.now(),by:auth.currentUser.uid});
   audit({action:"sendSystemMessage",targetUid:uid,note:title}).catch(()=>{});
-  toast("✅ اتبعتت لـ "+((P[uid]||{}).name||uid));$("nf-t").value="";$("nf-b").value="";
+  let pm="";try{const pr=await callApi("/admin/pushSend",{uid:uid,title:title,body:body});pm=pr.sent>0?" + إشعار جوال 📲":" (من غير إشعار جوال: الجهاز مش مسجّل)"}catch(e){pm=" (تعذر إشعار الجوال)"}
+  toast("✅ اتبعتت لـ "+((P[uid]||{}).name||uid)+pm);$("nf-t").value="";$("nf-b").value="";
 }catch(e){toast("❌ تعذر الإرسال: "+(e.message||e.code))}};
 $("bc-send").onclick=async()=>{try{
   const title=$("bc-t").value.trim(),body=$("bc-b").value.trim();if(!title&&!body)return toast("اكتب عنوان أو نص الرسالة");
   if(!await rbAsk("إرسال الرسالة لكل المستخدمين؟"))return;
   await db.ref("systemBroadcast").push({type:$("bc-ty").value,title:title.slice(0,80),body:body.slice(0,500),createdAt:Date.now(),by:auth.currentUser.uid});
   audit({action:"sendBroadcast",note:title}).catch(()=>{});
-  toast("✅ اتبعتت للجميع");$("bc-t").value="";$("bc-b").value="";nfLoad();
+  let pm2="";try{await callApi("/admin/pushSend",{all:true,title:title,body:body});pm2=" + إشعار جوال 📲"}catch(e){pm2=" (تعذر إشعار الجوال)"}
+  toast("✅ اتبعتت للجميع"+pm2);$("bc-t").value="";$("bc-b").value="";nfLoad();
 }catch(e){toast("❌ تعذر الإرسال: "+(e.message||e.code))}};
 $("wl-save").onclick=async()=>{try{
   await db.ref("app_settings/welcomeMessage").set({enabled:$("wl-on").checked,title:$("wl-t").value.trim().slice(0,80),body:$("wl-b").value.trim().slice(0,500)});
@@ -1808,22 +1810,36 @@ async function ban(uid,type,details,ms){
   var d=firebase.database(),me=firebase.auth().currentUser;
   var u=(await d.ref("users/"+uid).once("value")).val()||{};
   if(u.isAdmin===true)return toast("لا يمكن حظر أدمن");
-  var p=(typeof P!=="undefined"&&P[uid])||{};
   var reason=type+(details?" — "+details:"");
-  var rec={uid:uid,name:u.name||p.name||"",email:String(u.email||"").toLowerCase(),deviceId:u.deviceId||"",reasonType:type,reason:reason,at:Date.now(),until:ms>0?Date.now()+ms:0,by:me.uid};
-  var up={};up["bans/"+uid]=rec;
-  var tag={uid:uid,reasonType:type,reason:reason,at:rec.at,until:rec.until};
-  if(rec.email)up["bannedEmails/"+ek(rec.email)]=tag;
-  if(rec.deviceId)up["bannedDevices/"+rec.deviceId]=tag;
+  var now=Date.now(),until=ms>0?now+ms:0;
+  var devs={};if(u.deviceId)devs[u.deviceId]=1;
+  (await d.ref("userDevices/"+uid).once("value")).forEach(function(c){devs[c.key]=1});
+  var linked={};
+  for(var dv in devs){(await d.ref("deviceUsers/"+dv).once("value")).forEach(function(c){if(c.key!==uid)linked[c.key]=1})}
+  var devList=Object.keys(devs),up={};
+  var mk=function(id,usr,why,isLinked){return {uid:id,name:usr.name||"",email:String(usr.email||"").toLowerCase(),devices:devList,reasonType:type,reason:why,at:now,until:until,by:me.uid,linked:!!isLinked}};
+  var rec=mk(uid,u,reason,false);
+  up["bans/"+uid]=rec;
+  if(rec.email)up["bannedEmails/"+ek(rec.email)]={uid:uid,reasonType:type,reason:reason,at:now,until:until};
+  devList.forEach(function(x){up["bannedDevices/"+x]={uid:uid,reasonType:type,reason:reason,at:now,until:until}});
+  var n=0;
+  for(var lu in linked){
+    var lv=(await d.ref("users/"+lu).once("value")).val()||{};
+    if(lv.isAdmin===true)continue;
+    var r2=mk(lu,lv,reason+" (حساب على نفس الجهاز المحظور)",true);
+    up["bans/"+lu]=r2;
+    if(r2.email)up["bannedEmails/"+ek(r2.email)]={uid:lu,reasonType:type,reason:r2.reason,at:now,until:until};
+    n++;
+  }
   await d.ref().update(up);
   try{await audit({action:"banUser",targetUid:uid,note:reason})}catch(e){}
-  toast("تم حظر "+(rec.name||uid)+(ms>0?" لمدة محددة":" دائم")+(rec.email||rec.deviceId?"":" (الحساب بس — مفيش إيميل/جهاز مسجّل لسه)"));
+  toast("تم الحظر ✅ "+(devList.length?("الأجهزة: "+devList.length):"⚠️ مفيش جهاز مسجّل للحساب ده لسه")+(n?(" + حسابات مرتبطة: "+n):""));
 }
 async function unban(uid){
   var d=firebase.database(),b=window.BANS[uid]||{},up={};
   up["bans/"+uid]=null;
   if(b.email)up["bannedEmails/"+ek(b.email)]=null;
-  if(b.deviceId)up["bannedDevices/"+b.deviceId]=null;
+  (b.devices||[]).forEach(function(x){up["bannedDevices/"+x]=null});if(b.deviceId)up["bannedDevices/"+b.deviceId]=null;
   await d.ref().update(up);
   try{await audit({action:"unbanUser",targetUid:uid})}catch(e){}
   toast("تم فك الحظر ✅");

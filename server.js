@@ -1822,4 +1822,50 @@ if (!process.env.VERCEL) {
   const PORT = process.env.PORT || 3000;
   app.listen(PORT, "0.0.0.0", () => console.log("REAL VOICE server on :" + PORT));
 }
+
+/* ---------- 🔔 إشعارات الجوال (FCM) ---------- */
+const pushKey = (tok) => require("crypto").createHash("sha1").update(String(tok)).digest("hex");
+app.post("/registerPush", auth, async (req, res) => {
+  try {
+    const token = String((req.body || {}).token || "").trim();
+    if (token.length < 20 || token.length > 4096) return res.status(400).json({ ok: false, error: "توكن غير صالح" });
+    const k = pushKey(token);
+    const ownerRef = db.ref("pushOwners/" + k);
+    const old = (await ownerRef.once("value")).val();
+    if (old && old !== req.uid) await db.ref("pushTokens/" + old + "/" + k).remove().catch(() => {});
+    await db.ref("pushTokens/" + req.uid + "/" + k).set({ token, at: Date.now() });
+    await ownerRef.set(req.uid);
+    try { await admin.messaging().subscribeToTopic([token], "all"); } catch (e) { console.error("[push] subscribe", e.message); }
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر تسجيل الجهاز" }); }
+});
+function pushPayload(title, body) {
+  return {
+    notification: { title: String(title || "REAL VOICE").slice(0, 80), body: String(body || "").slice(0, 300) },
+    android: { priority: "high", notification: { channelId: "rv_admin", sound: "default" } },
+  };
+}
+app.post("/admin/pushSend", auth, adminOnly, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const title = String(b.title || "").trim(), body = String(b.body || "").trim();
+    if (!title && !body) return res.status(400).json({ ok: false, error: "اكتب عنوان أو نص" });
+    if (b.all === true) {
+      await admin.messaging().send(Object.assign({ topic: "all" }, pushPayload(title, body)));
+      audit({ action: "pushAll", by: req.uid, note: title });
+      return res.json({ ok: true, sent: "all" });
+    }
+    const uid = String(b.uid || "").trim();
+    if (!uid) return res.status(400).json({ ok: false, error: "مفيش مستخدم" });
+    const snap = await db.ref("pushTokens/" + uid).once("value");
+    const rows = []; snap.forEach((c) => { const v = c.val(); if (v && v.token) rows.push({ k: c.key, t: v.token }); });
+    if (!rows.length) return res.json({ ok: true, sent: 0, note: "المستخدم ما فتحش التطبيق بالنسخة الجديدة / مش مفعّل الإشعارات" });
+    const r = await admin.messaging().sendEachForMulticast(Object.assign({ tokens: rows.map((x) => x.t) }, pushPayload(title, body)));
+    const dead = [];
+    r.responses.forEach((x, i) => { if (!x.success && x.error && /registration-token-not-registered|invalid-argument|invalid-registration-token/.test(x.error.code || "")) dead.push(rows[i].k); });
+    await Promise.all(dead.map((k) => db.ref("pushTokens/" + uid + "/" + k).remove().catch(() => {})));
+    res.json({ ok: true, sent: r.successCount, failed: r.failureCount });
+  } catch (e) { console.error("[push]", e.message); res.status(500).json({ ok: false, error: "تعذر إرسال الإشعار: " + e.message }); }
+});
+
 module.exports = app;

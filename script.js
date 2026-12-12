@@ -1900,23 +1900,35 @@
     o.appendChild(box); document.body.appendChild(o);
   }
   /* يرجّع true لو المستخدم محظور (وبيسجّله خروج ويعرض السبب) */
+  function rvSafeGet(ref) { return ref.once("value").catch(function () { return null; }); }
+  function rvActive(v) { return !(v && v.until > 0 && v.until <= Date.now()); }
+  /* الحساب المحظور بيربط جهازه تلقائي: أي حساب تاني على نفس الجهاز يتحظر */
+  function rvBindDevice(uid, dev, rec) {
+    try {
+      if (!dev || !cloud.db) return Promise.resolve();
+      return cloud.db.ref("bannedDevices/" + dev).set({ uid: uid, reasonType: rec.reasonType || "", reason: rec.reason || "", at: rec.at || Date.now(), until: rec.until || 0 }).catch(function () { /* */ });
+    } catch (e) { return Promise.resolve(); }
+  }
   async function rvBanCheck(gUser) {
     try {
       if (!cloud.on || !cloud.db || !gUser || !gUser.uid) return false;
       var uid = gUser.uid, dev = await rvDeviceId(), em = gUser.email ? rvEmailKey(gUser.email) : "";
-      var reads = [cloud.db.ref("bans/" + uid).once("value")];
-      reads.push(em ? cloud.db.ref("bannedEmails/" + em).once("value") : Promise.resolve(null));
-      reads.push(dev ? cloud.db.ref("bannedDevices/" + dev).once("value") : Promise.resolve(null));
-      var res = await Promise.all(reads), rec = null;
+      var res = await Promise.all([
+        rvSafeGet(cloud.db.ref("bans/" + uid)),
+        em ? rvSafeGet(cloud.db.ref("bannedEmails/" + em)) : Promise.resolve(null),
+        dev ? rvSafeGet(cloud.db.ref("bannedDevices/" + dev)) : Promise.resolve(null)
+      ]);
+      var rec = null, byUid = false;
       for (var i = 0; i < res.length; i++) {
         if (res[i] && res[i].exists()) {
           var cand = res[i].val() || {};
-          if (cand.until > 0 && cand.until <= Date.now()) continue; /* الحظر انتهى */
-          rec = cand; break;
+          if (!rvActive(cand)) continue; /* الحظر انتهى */
+          rec = cand; byUid = (i === 0); break;
         }
       }
       if (rec) {
         if (RVBAN.ref) { try { RVBAN.ref.off(); } catch (e) { /* */ } RVBAN.ref = null; }
+        if (byUid) await rvBindDevice(uid, dev, rec); /* اربط الجهاز بالحظر */
         rvShowBan(rec);
         try { cleanupAllListeners(); } catch (e) { /* */ }
         try { await cloud.auth.signOut(); } catch (e) { /* */ }
@@ -1924,17 +1936,22 @@
         try { showAuthGate(true, "login"); } catch (e) { /* */ }
         return true;
       }
-      /* مش محظور: سجّل الإيميل والجهاز عشان الأدمن يقدر يحظرهم، وراقب الحظر لحظيًا */
-      var up = { deviceId: dev };
-      if (gUser.email) up.email = String(gUser.email).toLowerCase();
-      cloud.db.ref("users/" + uid).update(up).catch(function () { /* */ });
+      /* مش محظور: سجّل الجهاز والإيميل عشان الأدمن يقدر يحظرهم، وراقب الحظر لحظيًا */
+      if (dev) {
+        cloud.db.ref("users/" + uid + "/deviceId").set(dev).catch(function () { /* */ });
+        cloud.db.ref("userDevices/" + uid + "/" + dev).set(Date.now()).catch(function () { /* */ });
+        cloud.db.ref("deviceUsers/" + dev + "/" + uid).set(Date.now()).catch(function () { /* */ });
+      }
+      if (gUser.email) cloud.db.ref("users/" + uid + "/email").set(String(gUser.email).toLowerCase()).catch(function () { /* */ });
+      setTimeout(function () { try { rvInitPush(); } catch (e) { /* */ } }, 5000);
       if (RVBAN.ref) { try { RVBAN.ref.off(); } catch (e) { /* */ } }
       RVBAN.ref = cloud.db.ref("bans/" + uid);
       RVBAN.ref.on("value", function (snap) {
         if (!snap.exists()) return;
         var v = snap.val() || {};
-        if (v.until > 0 && v.until <= Date.now()) return;
+        if (!rvActive(v)) return;
         try { RVBAN.ref.off(); } catch (e) { /* */ } RVBAN.ref = null;
+        rvBindDevice(uid, dev, v);
         rvShowBan(v);
         Promise.resolve().then(function () { return signOutApp(); }).catch(function () { /* */ });
       }, function () { /* */ });
@@ -3771,7 +3788,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function ckWasDismissed() { try { return global.localStorage.getItem(ckDismissKey()) === "1"; } catch (e) { return false; } }
   function ckRememberDismiss() { try { global.localStorage.setItem(ckDismissKey(), "1"); } catch (e) { /* */ } }
   function ckLoad() {
-    return callEconomyApi("dailyCheckinStatus", {}).then(function (r) { if (r && r.ok) { CK.data = r; ckUpdateBadge(); } return r; });
+    return callEconomyApi("dailyCheckinStatus", {}).then(function (r) { if (r && r.ok) { CK.data = r; ckUpdateBadge(); try { rvSyncCheckinReminder(); } catch (e) { /* */ } } return r; });
   }
   function ckLogTitle(r) {
     if (r.type === "coins") return fmtCoins(r.amount) + " عملة 🪙";
@@ -3908,6 +3925,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         CK.data.history = [hr].concat(CK.data.history || []).slice(0, 30);
       } catch (e) { /* */ }
       ckRender(); ckUpdateBadge();
+      try { rvSyncCheckinReminder(); } catch (e) { /* */ }
       var ckMsg = "📅 " + ckRewardText(r.reward) + " — رجّع بكرة للمكافأة اللي بعدها 🌙";
       var shown = !(S && S.settings && (S.settings.notif === false || S.settings.sound === false));
       try { pushNotification({ type: "checkin", text: ckMsg }); } catch (e) { shown = false; }
@@ -3926,6 +3944,86 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     CK.autoFor = S.me.id;
     setTimeout(function () { ckOpen(false).catch(function () { /* */ }); }, 1800);
   }
+
+  /* ===== 🔔 تذكير تسجيل الحضور (إشعار خارج التطبيق) ===== */
+  var RVN = { asked: false };
+  function rvLN() {
+    var C = window.Capacitor;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+    return (C.Plugins && C.Plugins.LocalNotifications) || null;
+  }
+  function rvConfirmNotif() {
+    return new Promise(function (resolve) {
+      var o = document.createElement("div");
+      o.style.cssText = "position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:24px;direction:rtl;font-family:sans-serif";
+      var box = document.createElement("div");
+      box.style.cssText = "background:#fff;color:#111;border-radius:14px;padding:22px;max-width:340px;width:100%";
+      var t = document.createElement("h3"); t.style.cssText = "margin:0 0 10px;font-size:20px"; t.textContent = "تمكين إذن الإشعارات";
+      var p = document.createElement("p"); p.style.cssText = "margin:0 0 18px;line-height:1.7;color:#333"; p.textContent = "اسمح بالإشعارات عشان نفكّرك بمكافأة تسجيل الحضور اليومية وتستلم هديتك كل يوم 🎁";
+      var row = document.createElement("div"); row.style.cssText = "display:flex;gap:10px;justify-content:flex-start";
+      function mk(txt, val, main) {
+        var b = document.createElement("button"); b.textContent = txt;
+        b.style.cssText = "border:0;background:none;font-size:16px;padding:8px 10px;color:" + (main ? "#7c3aed" : "#888") + ";font-weight:" + (main ? "700" : "400");
+        b.onclick = function () { o.remove(); resolve(val); }; return b;
+      }
+      row.appendChild(mk("متابعة", true, true)); row.appendChild(mk("لاحقًا", false, false));
+      box.appendChild(t); box.appendChild(p); box.appendChild(row); o.appendChild(box); document.body.appendChild(o);
+    });
+  }
+  async function rvNotifGranted() {
+    var LN = rvLN(); if (!LN) return false;
+    var p = await LN.checkPermissions();
+    if (p.display === "granted") return true;
+    if (p.display === "denied") return false;
+    if (RVN.pending) return RVN.pending;
+    if (RVN.asked) return false;
+    var today = new Date().toDateString();
+    try { if (localStorage.getItem("rv_notif_skip") === today) return false; } catch (e) { /* */ }
+    RVN.asked = true;
+    RVN.pending = (async function () {
+      var yes = await rvConfirmNotif();
+      if (!yes) { try { localStorage.setItem("rv_notif_skip", today); } catch (e) { /* */ } return false; }
+      var r = await LN.requestPermissions();
+      return !!(r && r.display === "granted");
+    })();
+    var out = await RVN.pending; RVN.pending = null; return out;
+  }
+  function rvAt(daysAhead, hour) { var d = new Date(); d.setDate(d.getDate() + daysAhead); d.setHours(hour, 0, 0, 0); return d; }
+  async function rvSyncCheckinReminder() {
+    try {
+      var LN = rvLN();
+      if (!LN || !CK.data || CK.data.enabled === false) return;
+      if (!(await rvNotifGranted())) return;
+      try { await LN.createChannel({ id: "checkin", name: "تذكير الحضور اليومي", description: "تذكير بمكافأة تسجيل الحضور", importance: 4, visibility: 1 }); } catch (e) { /* */ }
+      try { await LN.cancel({ notifications: [{ id: 7001 }, { id: 7002 }, { id: 7003 }, { id: 7004 }, { id: 7005 }] }); } catch (e) { /* */ }
+      var claimed = !!CK.data.claimedToday, now = Date.now(), times = [];
+      if (!claimed) { var ev = rvAt(0, 20); if (rvAt(0, 10).getTime() <= now && ev.getTime() > now + 60000) times.push(ev); }
+      for (var k = claimed ? 1 : 0; k < (claimed ? 5 : 4); k++) { var at = rvAt(k, 10); if (at.getTime() > now + 60000) times.push(at); }
+      var list = times.slice(0, 5).map(function (at, i) {
+        return { id: 7001 + i, title: "🎁 مكافأتك اليومية جاهزة", body: "ادخل سجّل حضورك واستلم هديتك قبل ما تفوتك!", channelId: "checkin", schedule: { at: at, allowWhileIdle: true } };
+      });
+      if (list.length) await LN.schedule({ notifications: list });
+    } catch (e) { /* */ }
+  }
+
+
+  /* ===== 📲 إشعارات الجوال من لوحة التحكم (FCM) ===== */
+  var RVP = { done: false };
+  async function rvInitPush() {
+    try {
+      var C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+      var PN = C.Plugins && C.Plugins.PushNotifications; if (!PN || RVP.done) return;
+      if (!(await rvNotifGranted())) return;
+      RVP.done = true;
+      try { await PN.createChannel({ id: "rv_admin", name: "رسائل الإدارة", description: "رسائل وتنبيهات من الإدارة", importance: 4, visibility: 1, sound: "default" }); } catch (e) { /* */ }
+      PN.addListener("registration", function (t) {
+        if (t && t.value) callEconomyApi("registerPush", { token: t.value }).catch(function () { /* */ });
+      });
+      PN.addListener("registrationError", function () { RVP.done = false; });
+      await PN.register();
+    } catch (e) { RVP.done = false; }
+  }
+
   function wireCheckin() {
     on("ck-close", function () { ckClose(true); });
     on("ck-claim", ckClaim);
