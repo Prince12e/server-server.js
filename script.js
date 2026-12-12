@@ -4055,10 +4055,112 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     return rvmDb().then(function (d) {
       return new Promise(function (ok, no) {
         var tx = d.transaction(["meta", "files"], "readwrite");
-        tx.objectStore("meta").put(meta); tx.objectStore("files").put(blob, meta.id);
+        tx.objectStore("meta").put(meta); if (blob) tx.objectStore("files").put(blob, meta.id);
         tx.oncomplete = function () { ok(); }; tx.onerror = tx.onabort = function () { no(tx.error); };
       });
     });
+  }
+  function rvmPutMany(metas) {
+    return rvmDb().then(function (d) {
+      return new Promise(function (ok, no) {
+        var tx = d.transaction("meta", "readwrite"), st = tx.objectStore("meta");
+        metas.forEach(function (m) { st.put(m); });
+        tx.oncomplete = function () { ok(); }; tx.onerror = tx.onabort = function () { no(tx.error); };
+      });
+    });
+  }
+  function rvmCacheFile(id, blob) {
+    return rvmDb().then(function (d) {
+      return new Promise(function (ok, no) {
+        var tx = d.transaction("files", "readwrite"); tx.objectStore("files").put(blob, id);
+        tx.oncomplete = function () { ok(); }; tx.onerror = tx.onabort = function () { no(tx.error); };
+      });
+    });
+  }
+  /* قراءة أغنية: من نسخة محفوظة في التطبيق، أو من موسيقى الجهاز (أندرويد) على دفعات */
+  async function rvmGetBlob(m) {
+    var b = await rvmGetFile(m.id); if (b) return b;
+    if (m.src !== "dev") return null;
+    var ML = rvmML(); if (!ML) return null;
+    toast("جاري تجهيز الأغنية...");
+    var parts = [], off = 0, CH = 1048576;
+    for (;;) {
+      var r = await ML.readChunk({ id: m.devId, offset: off, length: CH });
+      var n = (r && r.n) || 0; if (!n) break;
+      var bin = atob(r.data), arr = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      parts.push(arr); off += n; if (n < CH) break;
+    }
+    if (!parts.length) return null;
+    var blob = new Blob(parts, { type: "audio/mpeg" });
+    try { await rvmCacheFile(m.id, blob); } catch (e) { /* */ }
+    return blob;
+  }
+  function rvmML() {
+    var C = window.Capacitor;
+    if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+    var P = C.Plugins && C.Plugins.MusicLibrary;
+    return (P && P.list) ? P : null;
+  }
+  function rvmAsk(title, text) {
+    return new Promise(function (resolve) {
+      var o = document.createElement("div");
+      o.style.cssText = "position:fixed;inset:0;z-index:2147483200;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:24px;direction:rtl;font-family:sans-serif";
+      var box = document.createElement("div");
+      box.style.cssText = "background:#fff;color:#111;border-radius:14px;padding:22px;max-width:340px;width:100%";
+      var t = document.createElement("h3"); t.style.cssText = "margin:0 0 10px;font-size:20px"; t.textContent = title;
+      var p = document.createElement("p"); p.style.cssText = "margin:0 0 18px;line-height:1.7;color:#333"; p.textContent = text;
+      var row = document.createElement("div"); row.style.cssText = "display:flex;gap:10px";
+      function mk(txt, val, main) { var b = document.createElement("button"); b.textContent = txt; b.style.cssText = "border:0;background:none;font-size:16px;padding:8px 10px;color:" + (main ? "#7c3aed" : "#888") + ";font-weight:" + (main ? "700" : "400"); b.onclick = function () { o.remove(); resolve(val); }; return b; }
+      row.appendChild(mk("متابعة", true, true)); row.appendChild(mk("إلغاء", false, false));
+      box.appendChild(t); box.appendChild(p); box.appendChild(row); o.appendChild(box); document.body.appendChild(o);
+    });
+  }
+  /* زر "إضافة الموسيقى": على أندرويد يعرض كل أغاني الجهاز؛ غير كده يفتح اختيار الملفات */
+  async function rvmOpenDevice() {
+    var ML = rvmML();
+    if (!ML) { rvmPick(); return; }
+    try {
+      var p = await ML.checkPermission();
+      if (!p || !p.granted) {
+        var yes = await rvmAsk("السماح بالوصول للموسيقى", "اسمح للتطبيق يشوف الأغاني اللي على جهازك عشان تضيفها كلها مرة واحدة 🎶");
+        if (!yes) return;
+        p = await ML.requestPermission();
+        if (!p || !p.granted) { toast("لازم تسمح بالوصول للموسيقى من إعدادات الموبايل"); return; }
+      }
+      RVM.view = "dev"; RVM.dev = { items: [], sel: {}, q: "", loading: true }; rvmRender();
+      var r = await ML.list();
+      RVM.dev.items = ((r && r.items) || []).filter(function (it) { return it.size <= 40 * 1024 * 1024; });
+      RVM.dev.loading = false;
+    } catch (e) { toast("تعذر قراءة موسيقى الجهاز"); RVM.view = "list"; RVM.dev = null; }
+    rvmRender();
+  }
+  function rvmDevNew() {
+    var have = {}; RVM.tracks.forEach(function (t) { if (t.devId) have[t.devId] = 1; });
+    var q = String((RVM.dev && RVM.dev.q) || "").trim().toLowerCase();
+    return ((RVM.dev && RVM.dev.items) || []).filter(function (it) { return !have[it.id] && (!q || (it.title + " " + it.artist).toLowerCase().indexOf(q) >= 0); });
+  }
+  function rvmDevCount() { return Object.keys((RVM.dev && RVM.dev.sel) || {}).filter(function (k) { return RVM.dev.sel[k]; }).length; }
+  function rvmDevListHtml() {
+    if (!RVM.dev || RVM.dev.loading) return "<div class='rvm-empty'>جاري قراءة موسيقى جهازك... ⏳</div>";
+    var L = rvmDevNew();
+    if (!L.length) return "<div class='rvm-empty'>" + (RVM.dev.items.length ? "كل أغانيك اتضافت ✅" : "مفيش موسيقى على الجهاز") + "</div>";
+    return L.slice(0, 400).map(function (it) {
+      return "<div class='rvm-it' data-act='devpick' data-id='" + it.id + "'><span class='rvm-ck" + (RVM.dev.sel[it.id] ? " on" : "") + "'>" + (RVM.dev.sel[it.id] ? "✓" : "") + "</span><span class='n'>" + esc(it.title || "أغنية") + (it.artist ? " — " + esc(it.artist) : "") + "</span><span class='d'>" + rvmFmt(it.dur) + "</span></div>";
+    }).join("") + (L.length > 400 ? "<div class='rvm-empty'>اعرض أكتر بالبحث (" + L.length + " أغنية)</div>" : "");
+  }
+  function rvmDevRefresh() { var l = $("rvm-dlist"); if (l) l.innerHTML = rvmDevListHtml(); var b = $("rvm-devgo"); if (b) b.textContent = "＋ إضافة المحدد (" + rvmDevCount() + ")"; }
+  async function rvmDevAdd() {
+    var ids = Object.keys(RVM.dev.sel).filter(function (k) { return RVM.dev.sel[k]; });
+    if (!ids.length) { toast("اختار أغاني الأول"); return; }
+    var byId = {}; RVM.dev.items.forEach(function (it) { byId[it.id] = it; });
+    var metas = [], t0 = Date.now();
+    ids.forEach(function (id, k) {
+      var it = byId[id]; if (!it) return;
+      metas.push({ id: "d" + it.id, devId: it.id, src: "dev", title: it.title || "أغنية", artist: it.artist || "", size: it.size, dur: it.dur, at: t0 + k });
+    });
+    try { await rvmPutMany(metas); metas.forEach(function (m) { RVM.tracks.push(m); }); } catch (e) { toast("تعذرت الإضافة"); return; }
+    RVM.dev = null; RVM.view = "list"; rvmRender(); toast("تمت إضافة " + metas.length + " أغنية ✅");
   }
   function rvmDelIds(ids) {
     return rvmDb().then(function (d) {
@@ -4134,7 +4236,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     RVM.busy = true;
     try {
       await rvMusicHalt();
-      var blob = await rvmGetFile(m.id);
+      var blob = await rvmGetBlob(m);
       if (!blob) throw new Error("missing");
       var file = new File([blob], m.title + ".mp3", { type: blob.type || "audio/mpeg" });
       var t = await AgoraRTC.createBufferSourceAudioTrack({ source: file });
@@ -4156,7 +4258,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   function rvmEnded() { var n = rvmNextIdx(1); RVM.t = null; RVM.playing = false; if (n >= 0) rvmPlay(n); else rvmRender(); }
   async function rvmToggle() {
-    if (!RVM.tracks.length) { rvmPick(); return; }
+    if (!RVM.tracks.length) { rvmOpenDevice(); return; }
     if (!RVM.t) { rvmPlay(RVM.idx >= 0 ? RVM.idx : 0); return; }
     try {
       if (RVM.playing) { RVM.t.pauseProcessAudioBuffer(); RVM.playing = false; }
@@ -4233,6 +4335,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var o = $("rvm"); if (!o) return;
     var p = o.querySelector(".rvm-p"); if (!p) return;
     var m = RVM.tracks[RVM.idx], playingNow = !!(RVM.t && RVM.playing);
+    if (RVM.view === "dev" && RVM.dev) {
+      p.className = "rvm-p list";
+      p.innerHTML = "<div class='rvm-h'></div><div class='rvm-top'><button class='rvm-link' data-act='devback' type='button'>›</button><h3>موسيقى الجهاز</h3><button class='rvm-link' data-act='devall' type='button'>تحديد الكل</button></div>" +
+        "<input class='rvm-q' id='rvm-dq' placeholder='🔍 البحث في أغاني الجهاز' value='" + esc(RVM.dev.q) + "'><div class='rvm-list' id='rvm-dlist'>" + rvmDevListHtml() + "</div>" +
+        "<button class='rvm-add' id='rvm-devgo' data-act='devgo' type='button'>＋ إضافة المحدد (" + rvmDevCount() + ")</button>" +
+        "<button class='rvm-link' data-act='devfiles' type='button' style='width:100%;margin-top:6px'>📁 اختيار من الملفات بدل كده</button>";
+      return;
+    }
     if (RVM.view === "list") {
       var nSel = Object.keys(RVM.sel).filter(function (k) { return RVM.sel[k]; }).length;
       p.className = "rvm-p list";
@@ -4266,7 +4376,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (RVM.timer) { clearInterval(RVM.timer); RVM.timer = null; }
     var o = $("rvm"); if (o) o.remove();
   }
-  function rvMusicBack() { if (RVM.view === "list") { RVM.view = "player"; RVM.del = false; RVM.delAsk = false; RVM.sel = {}; rvmRender(); } else rvmClose(); }
+  function rvMusicBack() { if (RVM.view === "dev") { RVM.dev = null; RVM.view = "list"; rvmRender(); } else if (RVM.view === "list") { RVM.view = "player"; RVM.del = false; RVM.delAsk = false; RVM.sel = {}; rvmRender(); } else rvmClose(); }
   async function rvMusicOpen() {
     rvmCss();
     if (!window.indexedDB) { toast("الجهاز ده مش بيدعم حفظ الموسيقى"); return; }
@@ -4285,7 +4395,16 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (a === "close") rvmClose();
       else if (a === "back") rvMusicBack();
       else if (a === "list") { RVM.view = "list"; rvmRender(); }
-      else if (a === "add") rvmPick();
+      else if (a === "add") rvmOpenDevice();
+      else if (a === "devback") { RVM.dev = null; RVM.view = "list"; rvmRender(); }
+      else if (a === "devfiles") { RVM.dev = null; RVM.view = "list"; rvmRender(); rvmPick(); }
+      else if (a === "devall") {
+        if (!RVM.dev || RVM.dev.loading) return;
+        var L = rvmDevNew(), allOn = L.length && L.every(function (it) { return RVM.dev.sel[it.id]; });
+        L.forEach(function (it) { RVM.dev.sel[it.id] = !allOn; }); rvmDevRefresh();
+      }
+      else if (a === "devpick") { var did = b.getAttribute("data-id"); if (RVM.dev) { RVM.dev.sel[did] = !RVM.dev.sel[did]; rvmDevRefresh(); } }
+      else if (a === "devgo") rvmDevAdd();
       else if (a === "toggle") rvmToggle();
       else if (a === "stop") rvmStopAll();
       else if (a === "prev") { var n = rvmNextIdx(-1); if (n >= 0) rvmPlay(n); }
@@ -4311,7 +4430,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     });
     o.addEventListener("input", function (e) {
       var el = e.target;
-      if (el.id === "rvm-q") { RVM.q = el.value; var l = $("rvm-list"); if (l) l.innerHTML = rvmListHtml(); }
+      if (el.id === "rvm-dq") { if (RVM.dev) { RVM.dev.q = el.value; rvmDevRefresh(); } }
+      else if (el.id === "rvm-q") { RVM.q = el.value; var l = $("rvm-list"); if (l) l.innerHTML = rvmListHtml(); }
       else if (el.id === "rvm-vol") { RVM.vol = Number(el.value) || 0; rvmPct(el); var v = $("rvm-volv"); if (v) v.textContent = RVM.vol + "%"; if (RVM.t) { try { RVM.t.setVolume(RVM.vol); } catch (er) { /* */ } } }
       else if (el.id === "rvm-seek") { RVM.seeking = true; rvmPct(el); var d = RVM.t ? (RVM.t.duration || 0) : 0, cu = $("rvm-cur"); if (cu && d) cu.textContent = rvmFmt(Number(el.value) / 1000 * d); }
     });
