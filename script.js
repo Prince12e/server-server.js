@@ -2047,6 +2047,41 @@
     }
   }
 
+  async function signInWithFacebookApp() {
+    setAuthError("");
+    if (UI.authSigningIn) return;
+    if (!cloud.on || !cloud.auth) initCloud();
+    if (!cloud.auth) { setAuthError("تعذر تهيئة Firebase في الصفحة"); return; }
+    UI.authSigningIn = true;
+    var btn = $("facebook-login-btn");
+    if (btn) { btn.disabled = true; btn.style.opacity = ".55"; }
+    try {
+      var mk = function () { var p = new firebase.auth.FacebookAuthProvider(); p.addScope("email"); p.addScope("public_profile"); return p; };
+      var res, FA = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseAuthentication;
+      var native = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && FA && FA.signInWithFacebook);
+      if (native) {
+        var nres = await FA.signInWithFacebook({ skipNativeAuth: true });
+        var tok = nres && nres.credential && nres.credential.accessToken;
+        if (!tok) throw { code: "native/no-token", message: "no accessToken" };
+        res = await cloud.auth.signInWithCredential(firebase.auth.FacebookAuthProvider.credential(tok));
+      } else {
+        res = await cloud.auth.signInWithPopup(mk());
+      }
+      if (res && res.user) await handleAuthenticatedUser(res.user);
+    } catch (e) {
+      var code = e && e.code ? e.code : "";
+      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+        try { await cloud.auth.signInWithRedirect(new firebase.auth.FacebookAuthProvider()); return; } catch (r) { e = r; code = (r && r.code) || code; }
+      }
+      if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") { /* المستخدم قفل النافذة */ }
+      else if (code === "auth/account-exists-with-different-credential") setAuthError("الإيميل ده مسجل قبل كده بطريقة تانية، ادخل بحساب Google.");
+      else setAuthError("تعذر تسجيل الدخول بحساب Facebook (" + (code || "error") + "): " + (e && e.message ? e.message : "خطأ"));
+    } finally {
+      UI.authSigningIn = false;
+      if (btn) { btn.disabled = false; btn.style.opacity = ""; }
+    }
+  }
+
   async function startWithoutGoogle() {
     setAuthError("");
     if (UI.authSigningIn) return;
@@ -4494,6 +4529,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("avatar-top", function () { showPage("profile"); });
     on("scrim", closeSheet);
     on("google-login-btn", signInWithGoogleApp);
+    on("facebook-login-btn", signInWithFacebookApp);
     on("guest-login-btn", startWithoutGoogle);
     on("ob-submit-btn", completeOnboarding);
     on("ob-birth", obAgeWarn, "change");
