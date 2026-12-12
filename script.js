@@ -4112,6 +4112,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     wireUI();
     initPwaInstall(); initSwUpdate();
     var cloudOk = initCloud();
+    /* 🔔 أول ما أي مستخدم (جديد أو قديم) يفتح التطبيق نطلب منه إذن الإشعارات */
+    setTimeout(function () { try { rvNotifGranted().catch(function () { /* */ }); } catch (e) { /* */ } }, 2500);
     if (isGuestSession()) setGuestSession(false);
     if (cloudOk && cloud.auth) {
       cloud.auth.getRedirectResult().catch(function () {});
