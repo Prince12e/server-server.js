@@ -45,8 +45,9 @@ jobs:
           done
           cp *.png www/ 2>/dev/null || true
           cp *.webp www/ 2>/dev/null || true
-          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/device@6 @capacitor-firebase/authentication@6 firebase@10
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/device@6 @capacitor/local-notifications@6 @capacitor/push-notifications@6 @capacitor-firebase/authentication@6 firebase@10
           npx cap add android
+          grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's/^ext {/ext {\n    rgcfaIncludeGoogle = true/' android/variables.gradle
           mkdir -p ~/.android
           SRC=""
