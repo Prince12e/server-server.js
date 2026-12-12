@@ -21,6 +21,8 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          FB_APP_ID: ${{ secrets.FACEBOOK_APP_ID }}
+          FB_CLIENT_TOKEN: ${{ secrets.FACEBOOK_CLIENT_TOKEN }}
         run: |
           mkdir www
           echo "=== files in repo ==="
@@ -46,9 +48,22 @@ jobs:
           cp *.png www/ 2>/dev/null || true
           cp *.webp www/ 2>/dev/null || true
           npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/app@6 @capacitor/device@6 @capacitor/local-notifications@6 @capacitor/push-notifications@6 @capacitor-firebase/authentication@6 firebase@10
+          if [ -n "$FB_APP_ID" ] && [ -n "$FB_CLIENT_TOKEN" ]; then
+            echo "Facebook native login: ON"
+            node -e 'const fs=require("fs"),f="capacitor.config.json",c=JSON.parse(fs.readFileSync(f));const p=c.plugins.FirebaseAuthentication.providers;if(!p.includes("facebook.com"))p.push("facebook.com");fs.writeFileSync(f,JSON.stringify(c,null,2))'
+          else
+            echo "::warning::FACEBOOK_APP_ID / FACEBOOK_CLIENT_TOKEN مش متضافين في GitHub Secrets — تسجيل فيسبوك في الـ APK مش هيشتغل لحد ما تضيفهم"
+          fi
           npx cap add android
           grep -q "POST_NOTIFICATIONS" android/app/src/main/AndroidManifest.xml || sed -i 's#<application#<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's/^ext {/ext {\n    rgcfaIncludeGoogle = true/' android/variables.gradle
+          if [ -n "$FB_APP_ID" ] && [ -n "$FB_CLIENT_TOKEN" ]; then
+            sed -i 's/^ext {/ext {\n    rgcfaIncludeFacebook = true/' android/variables.gradle
+            sed -i "s#</resources>#    <string name=\"facebook_app_id\">${FB_APP_ID}</string>\n    <string name=\"fb_login_protocol_scheme\">fb${FB_APP_ID}</string>\n    <string name=\"facebook_client_token\">${FB_CLIENT_TOKEN}</string>\n</resources>#" android/app/src/main/res/values/strings.xml
+            FBM='<meta-data android:name="com.facebook.sdk.ApplicationId" android:value="@string/facebook_app_id"/><meta-data android:name="com.facebook.sdk.ClientToken" android:value="@string/facebook_client_token"/><activity android:name="com.facebook.FacebookActivity" android:configChanges="keyboard|keyboardHidden|screenLayout|screenSize|orientation" android:label="@string/app_name"/><activity android:name="com.facebook.CustomTabActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="@string/fb_login_protocol_scheme"/></intent-filter></activity>'
+            sed -i "s#</application>#${FBM}</application>#" android/app/src/main/AndroidManifest.xml
+            echo "=== facebook config applied ==="; grep -n "facebook" android/app/src/main/res/values/strings.xml android/app/src/main/AndroidManifest.xml android/variables.gradle | cut -c1-160
+          fi
           mkdir -p ~/.android
           SRC=""
           [ -f icon-512.png ] && SRC=icon-512.png
