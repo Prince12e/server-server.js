@@ -1012,6 +1012,8 @@ async function decideTopup(req, res, approve) {
     db.ref("systemMessages/" + t.uid).push(approve
       ? { type: "topup", title: "تم شحن رصيدك 💰", body: "تم إضافة " + Number(t.coins) + " عملة إلى حسابك بعد مراجعة طلب الشحن.", createdAt: Date.now() }
       : { type: "alert", title: "تم رفض طلب الشحن ❌", body: "تم رفض طلب شحن " + t.price + " جنيه. لو في مشكلة تواصل مع الإدارة.", createdAt: Date.now() }).catch(() => {});
+    if (approve) await pushToUser(t.uid, "تم شحن رصيدك 💰", "تم شحن " + nf(t.coins) + " عملة في حسابك بعد مراجعة طلبك 🎉 استمتع بوقتك في REAL VOICE 💜");
+    else await pushToUser(t.uid, "تم رفض طلب الشحن ❌", "لو في أي مشكلة تواصل مع الإدارة وهنساعدك 🙏");
     audit({ adminUid: req.uid, action: approve ? "approveTopup" : "rejectTopup", targetUid: t.uid, delta: approve ? Number(t.coins) : 0, note: "طلب شحن " + t.price + " جنيه" });
     res.json({ ok: true, status: approve ? "approved" : "rejected" });
   } catch (e) { console.error("[decideTopup]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
@@ -1138,6 +1140,7 @@ app.post("/agent/send", auth, async (req, res) => {
     db.ref("agentLogs/" + req.uid).push({ type: "send", amount: n, to: u.uid, toName: to.name, toSid: to.specialId, t }).catch(() => {});
     db.ref("economy/transactions").push({ type: "agent_transfer", from: req.uid, to: u.uid, amount: n, t }).catch(() => {});
     db.ref("systemMessages/" + u.uid).push({ type: "topup", title: "تم شحن رصيدك 💰", body: "وصلك " + n + " عملة من وكيل الشحن.", createdAt: t }).catch(() => {});
+    pushToUser(u.uid, "تم شحن رصيدك 💰", "وصلك " + nf(n) + " عملة من وكيل الشحن 🎉 استمتع بوقتك في REAL VOICE 💜");
     audit({ action: "agentSend", adminUid: req.uid, targetUid: u.uid, delta: n, note: "agent transfer" });
     res.json({ ok: true, balance: Number(r.snapshot.val().balance) || 0, to });
   } catch (e) { console.error("[agentSend]", e, deducted ? "(اترد الرصيد)" : ""); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
@@ -1899,6 +1902,19 @@ function pushPayload(title, body) {
     android: { priority: "high", notification: { channelId: "rv_admin", sound: "default" } },
   };
 }
+/* يبعت إشعار جوال لمستخدم واحد (لا يوقف العملية الأساسية لو فشل) */
+async function pushToUser(uid, title, body) {
+  try {
+    const snap = await db.ref("pushTokens/" + uid).once("value");
+    const rows = []; snap.forEach((c) => { const v = c.val(); if (v && v.token) rows.push({ k: c.key, t: v.token }); });
+    if (!rows.length) return;
+    const r = await admin.messaging().sendEachForMulticast(Object.assign({ tokens: rows.map((x) => x.t) }, pushPayload(title, body)));
+    const dead = [];
+    r.responses.forEach((x, i) => { if (!x.success && x.error && /registration-token-not-registered|invalid-argument|invalid-registration-token/.test(x.error.code || "")) dead.push(rows[i].k); });
+    await Promise.all(dead.map((k) => db.ref("pushTokens/" + uid + "/" + k).remove().catch(() => {})));
+  } catch (e) { console.error("[pushToUser]", e.message); }
+}
+const nf = (n) => Number(n).toLocaleString("en-US");
 app.post("/admin/pushSend", auth, adminOnly, async (req, res) => {
   try {
     const b = req.body || {};

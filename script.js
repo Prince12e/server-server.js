@@ -823,6 +823,22 @@
   }
   /* يُنفَّذ بالتسلسل (قفل) كي لا تتداخل ضغطات الكتم/فك الكتم السريعة */
   var micSyncBusy = false, micSyncAgain = false;
+  /* ===== 🎙️ إشعار "أنت على المايك" (خدمة أندرويد دايمة) — بيظهر طول ما انت قاعد على مقعد ويختفي لما تنزل أو تخرج ===== */
+  var RVMN = { on: false, rid: "" };
+  function rvMicNotifSync() {
+    try {
+      var C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
+      var P = C.Plugins && C.Plugins.MicService; if (!P) return;
+      var room = (S && S.me) ? getRoom(UI.roomId || UI.floatingRoomId) : null;
+      var on = !!(room && seatIndexOf(room, S.me.id) >= 0);
+      var rid = on ? room.id : "";
+      if (on === RVMN.on && rid === RVMN.rid) return;
+      RVMN.on = on; RVMN.rid = rid;
+      if (on) P.start({ title: "\ud83c\udf99\ufe0f \u0623\u0646\u062a \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u064a\u0643", text: "\u063a\u0631\u0641\u0629 \u00ab" + String(room.name || "").slice(0, 40) + "\u00bb \u2014 \u0627\u0636\u063a\u0637 \u0644\u0644\u0631\u062c\u0648\u0639 \u0644\u0644\u063a\u0631\u0641\u0629" }).catch(function () { RVMN.on = false; RVMN.rid = ""; });
+      else P.stop().catch(function () { /* */ });
+    } catch (e) { /* */ }
+  }
+
   async function syncMicHardwareState() {
     if (micSyncBusy) { micSyncAgain = true; return; }
     micSyncBusy = true;
@@ -837,7 +853,7 @@
         else { await publishLocalMic(); }
         updateSpeakingIndicators();
       } while (micSyncAgain);
-    } finally { micSyncBusy = false; }
+    } finally { micSyncBusy = false; rvMicNotifSync(); }
   }
   async function waitForAgora(ms) {
     var t0 = Date.now();
@@ -4818,7 +4834,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var id = UI.roomId || UI.floatingRoomId, r = id ? getRoom(id) : null, me = S.me.id;
     UI.chatBase = null; rbgWatch(""); UI.roomId = null; UI.floatingRoomId = null; offDb("giftFx"); offDb("entryFx"); efReset(); ytDestroy();
     $("room-view").classList.remove("open");
-    updateOverlayLock(); renderFloatingOrb(); renderCurrentPage();
+    updateOverlayLock(); renderFloatingOrb(); renderCurrentPage(); try { RVMN.on = true; rvMicNotifSync(); } catch (e0) { /* */ }
     if (id && cloud.on && cloud.db) {
       var idx = r ? seatIndexOf(r, me) : -1;
       try {
