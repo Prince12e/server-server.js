@@ -2620,6 +2620,7 @@
     });
     if ((e = isOpen("up-page"))) push(e, function () { closeUserProfile(); return true; });
     if ((e = isOpen("us-page"))) push(e, function () { closeUserSearch(); return true; });
+    if ((e = isOpen("rk-page"))) push(e, function () { closeRank(); return true; });
     if ((e = isOpen("gift-cup-page"))) push(e, function () { e.classList.remove("open"); return true; });
     if ((e = isOpen("pgx"))) push(e, function () { closePgx(); return true; });
     if ((e = isOpen("checkin-overlay"))) push(e, function () { return ckClose(true); });
@@ -6553,6 +6554,96 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function openRoomCup() { var pg = $("gift-cup-page"); pg.setAttribute("data-kind", "room"); renderRoomCup(); pg.classList.add("open"); }
 
 
+  /* ===== قائمة الترتيب: غرفة / مساهمة (الثروة) / الشهرة (الجاذبية) × يومي / أسبوعي / شهري ===== */
+  var RK = { kind: "room", per: "d", data: {}, timer: 0, reqId: 0 };
+  var RK_STAR = '<svg viewBox="0 0 24 24"><defs><linearGradient id="rkg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff176"/><stop offset="1" stop-color="#f9a825"/></linearGradient></defs><path d="M12 2.2l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17l-5.9 3.3 1.3-6.6L2.5 9.1l6.6-.8z" fill="url(#rkg)" stroke="#b9770e" stroke-width=".8" stroke-linejoin="round"/></svg>';
+  var RK_TROPHY = '<svg viewBox="0 0 64 64"><defs><linearGradient id="rkt" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a8"/><stop offset=".55" stop-color="#ffc83a"/><stop offset="1" stop-color="#c9780c"/></linearGradient></defs><path d="M18 8h28v16c0 9-6 15-14 15S18 33 18 24z" fill="url(#rkt)" stroke="#8a5200" stroke-width="1.5"/><path d="M18 12H8c0 9 4 15 11 16M46 12h10c0 9-4 15-11 16" fill="none" stroke="#e8a317" stroke-width="3.5" stroke-linecap="round"/><path d="M28 39h8v8h-8z" fill="#d98a10"/><rect x="19" y="47" width="26" height="8" rx="2.5" fill="url(#rkt)" stroke="#8a5200" stroke-width="1.4"/><path d="M32 14l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="#fff8d6" opacity=".9"/></svg>';
+  function rkCrown(i) {
+    var c = [["#fff6b0", "#ffc928", "#b9770e", "#ffe27a"], ["#f3fbff", "#8ac8ff", "#3f78c4", "#d6efff"], ["#ffe7da", "#e5a083", "#a85f4a", "#ffd2bd"]][i], g = "rkc" + i;
+    return '<svg class="rk-crown" viewBox="0 0 120 48"><defs><linearGradient id="' + g + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + c[0] + '"/><stop offset=".55" stop-color="' + c[1] + '"/><stop offset="1" stop-color="' + c[2] + '"/></linearGradient></defs>' +
+      '<path d="M2 24c14-2 26 0 40 8-12 0-26-2-40-8zM118 24c-14-2-26 0-40 8 12 0 26-2 40-8zM10 30c12 0 22 1 34 8-10 0-24-2-34-8zM110 30c-12 0-22 1-34 8 10 0 24-2 34-8z" fill="url(#' + g + ')" opacity=".95"/>' +
+      '<path d="M40 38l-4-24 11 11 7-17 7 17 11-11-4 24z" fill="url(#' + g + ')" stroke="' + c[2] + '" stroke-width="1.3" stroke-linejoin="round"/>' +
+      '<rect x="40" y="36" width="40" height="6" rx="3" fill="url(#' + g + ')" stroke="' + c[2] + '" stroke-width="1.2"/>' +
+      '<circle cx="36" cy="14" r="2.2" fill="' + c[3] + '"/><circle cx="60" cy="8" r="2.4" fill="' + c[3] + '"/><circle cx="84" cy="14" r="2.2" fill="' + c[3] + '"/>' +
+      '<text x="60" y="33" text-anchor="middle" font-size="14" font-weight="900" fill="#fff" stroke="' + c[2] + '" stroke-width=".7" paint-order="stroke" font-family="Arial">' + (i + 1) + '</text></svg>';
+  }
+  function rkFmt(n) { n = Math.floor(Number(n) || 0); if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, "") + "B"; if (n >= 1e6) return (n / 1e6).toFixed(2) + "M"; if (n >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K"; return String(n); }
+  function rkEntity(x) {
+    if (RK.kind === "room") {
+      var r = getRoom(x.id) || {};
+      return { name: r.name || "غرفة", media: '<div class="rk-rm">' + (r.roomPhoto ? '<img src="' + esc(r.roomPhoto) + '" alt="" loading="lazy" onerror="this.remove()">' : "🎙️") + "</div>", chips: "", click: "data-room" };
+    }
+    var u = resolveLiveUser(x.id), vip = getEffectiveVip(u), lv = RK.kind === "charm" ? getCharmLevel(u.charm) : computeLevelFromXp(u.xp || 0);
+    return { name: u.name || "مستخدم", media: avatarHTML(u, ""), click: "data-user",
+      chips: (vip > 0 ? '<span class="rk-chip rk-vip">VIP' + vip + "</span>" : "") + '<span class="rk-chip rk-lv">' + lv + "</span>" };
+  }
+  function rkRowHtml(x, i) {
+    var e = rkEntity(x), top = i < 3, attr = e.click + '="' + esc(x.id) + '"', val = '<span class="rk-val">' + RK_STAR + "<span>" + rkFmt(x.v) + "</span></span>";
+    var mid = '<div class="rk-mid"><div class="rk-nm">' + esc(e.name) + '</div><div class="rk-chips">' + e.chips + "</div></div>";
+    if (top) return '<div class="rk-card r' + (i + 1) + '" ' + attr + ">" + rkCrown(i) + '<div class="rk-av">' + e.media + "</div>" + mid + val + "</div>";
+    return '<div class="rk-row' + (x.id === S.me.id ? " me" : "") + '" ' + attr + '><span class="rk-n">' + (i + 1) + '</span><div class="rk-av">' + e.media + "</div>" + mid + val + "</div>";
+  }
+  function rkRender() {
+    var box = $("rk-body"), d = RK.data[RK.kind + RK.per], me = $("rk-me");
+    if (!box) return;
+    if (!d) { box.innerHTML = '<div class="rk-load">جارِ التحميل…</div>'; me.style.display = "none"; return; }
+    if (d.err) { box.innerHTML = '<div class="rk-empty"><span class="e">📡</span>' + esc(d.err) + '<br><span style="text-decoration:underline" id="rk-retry">إعادة المحاولة</span></div>'; me.style.display = "none"; var rt = $("rk-retry"); if (rt) rt.onclick = function () { rkLoad(true); }; return; }
+    if (!d.rows.length) { box.innerHTML = '<div class="rk-empty"><span class="e">🏆</span>مفيش ترتيب لسه في الفترة دي<br>أول هدية هتحط صاحبها في الصدارة!</div>'; }
+    else box.innerHTML = d.rows.map(rkRowHtml).join("");
+    if (RK.kind === "room") me.style.display = "none";
+    else {
+      var u = resolveLiveUser(S.me.id), idx = -1, k; for (k = 0; k < d.rows.length; k++) if (d.rows[k].id === S.me.id) { idx = k; break; }
+      me.style.display = "flex";
+      me.innerHTML = '<div class="rk-av">' + avatarHTML(u, "") + '</div><div><div class="t">ترتيبي</div><div class="nm">' + esc(u.name || "") + '</div></div><div class="rank"><b>' + (idx >= 0 ? idx + 1 : "—") + "</b><span>" + (idx >= 0 ? "المركز" : "خارج الـ50") + '</span></div><span class="rk-val">' + RK_STAR + "<span>" + rkFmt(d.mine) + "</span></span>";
+    }
+  }
+  function rkTick() {
+    var d = RK.data[RK.kind + RK.per], el = $("rk-cd"); if (!el) return;
+    if (!d || !d.resetAt) { el.innerHTML = ""; return; }
+    var s = Math.max(0, Math.floor((d.resetAt - (Date.now() + (d.skew || 0))) / 1000)), dd = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60, p2 = function (n) { return (n < 10 ? "0" : "") + n; };
+    el.innerHTML = "يتجدد الترتيب بعد <b>" + (dd ? dd + " يوم " : "") + p2(hh) + ":" + p2(mm) + ":" + p2(ss) + "</b>";
+    if (s === 0 && !RK.reload) { RK.reload = true; setTimeout(function () { RK.reload = false; delete RK.data[RK.kind + RK.per]; rkLoad(true); }, 2500); }
+  }
+  async function rkLoad(force) {
+    var key = RK.kind + RK.per, c = RK.data[key], id = ++RK.reqId;
+    if (c && !c.err && !force && Date.now() - c.at < 20000) { rkRender(); rkTick(); return; }
+    if (!c || c.err) { delete RK.data[key]; rkRender(); }
+    var res = await callEconomyApi("rankings", { kind: RK.kind, period: RK.per });
+    if (res && res.ok) RK.data[key] = { rows: res.rows || [], mine: res.mine || 0, resetAt: res.resetAt, skew: (res.now || Date.now()) - Date.now(), at: Date.now() };
+    else if (!c) RK.data[key] = { err: (res && res.error) || "تعذر تحميل الترتيب", rows: [] };
+    if (id === RK.reqId || RK.data[key]) { rkRender(); rkTick(); }
+  }
+  function rkSync() {
+    ["room", "wealth", "charm"].forEach(function (k) { var b = $("rk-t-" + k); if (b) b.classList.toggle("on", RK.kind === k); });
+    ["d", "w", "m"].forEach(function (k) { var b = $("rk-p-" + k); if (b) b.classList.toggle("on", RK.per === k); });
+  }
+  function openRank() {
+    var pg = $("rk-page"); if (!pg) return;
+    pg.classList.add("open"); pg.setAttribute("aria-hidden", "false"); rkSync(); rkLoad(false);
+    clearInterval(RK.timer); RK.timer = setInterval(rkTick, 1000);
+  }
+  function closeRank() { var pg = $("rk-page"); if (pg) { pg.classList.remove("open"); pg.setAttribute("aria-hidden", "true"); } clearInterval(RK.timer); var h = $("rk-help"); if (h) h.classList.remove("open"); }
+  function rkHelp() {
+    var T = { room: ["غرفة", "يعتمد ترتيب الغرف على القيمة الإجمالية للهدايا المُرسلة داخل الغرفة."],
+      wealth: ["مساهمة", "المساهمة = الثروة: يعتمد ترتيبك على إجمالي قيمة الهدايا التي أرسلتها للآخرين (1 عملة = 1 ثروة، وهدايا الحظ كل 10 = 1)."],
+      charm: ["الشهرة", "الشهرة = الجاذبية: يعتمد ترتيبك على إجمالي قيمة الهدايا التي استلمتها."] }[RK.kind];
+    $("rk-hb").innerHTML = "<h3>" + T[0] + "</h3><div>" + T[1] + "</div><div style='margin-top:10px'>الفترة الإحصائية:</div>" +
+      "<div>• الترتيب اليومي يُحتسب الساعة 00:00 (UTC+3)</div><div>• الترتيب الأسبوعي يُحتسب الساعة 00:00 كل يوم أحد (UTC+3)</div><div>• الترتيب الشهري يُحتسب الساعة 00:00 في اليوم الأول من كل شهر (UTC+3)</div>" +
+      "<div style='margin-top:6px'>كل هدية تُرسل في أي غرفة تُحتسب تلقائياً في الترتيب.</div><span class='ok' id='rk-ok'>تمام</span>";
+    $("rk-help").classList.add("open"); $("rk-ok").onclick = function () { $("rk-help").classList.remove("open"); };
+  }
+  function rkInit() {
+    var pg = $("rk-page"); if (!pg || pg.getAttribute("data-init")) return; pg.setAttribute("data-init", "1");
+    ["room", "wealth", "charm"].forEach(function (k) { $("rk-t-" + k).onclick = function () { RK.kind = k; rkSync(); rkLoad(false); }; });
+    ["d", "w", "m"].forEach(function (k) { $("rk-p-" + k).onclick = function () { RK.per = k; rkSync(); rkLoad(false); }; });
+    $("rk-back").onclick = closeRank; $("rk-q").onclick = rkHelp; $("rk-ref").onclick = function () { rkLoad(true); };
+    $("rk-help").onclick = function (e) { if (e.target === this) this.classList.remove("open"); };
+    $("rk-body").onclick = function (e) {
+      var r = e.target.closest && e.target.closest("[data-room]"); if (r) { closeRank(); openRoom(r.getAttribute("data-room")); return; }
+      var u = e.target.closest && e.target.closest("[data-user]"); if (u) showUserSheet(u.getAttribute("data-user"));
+    };
+  }
+
   /* ===== معلومات الغرفة ===== */
   function openRoomInfo() {
     var r = getRoom(UI.roomId); if (!r) return;
@@ -6765,7 +6856,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { inviteFriendToRoom(this.getAttribute("data-user")); closeSheet(); toast("\u062a\u0645 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u062f\u0639\u0648\u0629 \u2705"); };
     }
     on("room-friends-btn", openInvite); on("room-mail-btn", openInvite);
-    on("room-cup-btn", openRoomCup); on("room-cup-top", function () { var b = $("room-cup-btn"); if (b) b.click(); }); on("gift-cup-banner", openGiftCup);
+    on("room-cup-btn", openRoomCup); on("room-cup-top", function () { var b = $("room-cup-btn"); if (b) b.click(); }); rkInit(); on("rk-banner", openRank);
     on("room-cup-strip", openRoomCup);
     on("room-id-chip", function () { var r = getRoom(UI.roomId); if (!r) return; var v = roomDisplayId(r); try { navigator.clipboard.writeText(v); } catch (e) { /* */ } toast("تم نسخ ID الغرفة: " + v + " ✅"); });
     on("gift-cup-back", function () { $("gift-cup-page").classList.remove("open"); });

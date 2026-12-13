@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-11-lucky-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-11-lucky-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -184,6 +184,46 @@ app.post("/initWallet", auth, async (req, res) => {
   } catch (e) { console.error("[initWallet]", e); res.status(500).json({ ok: false, error: "تعذر تجهيز المحفظة" }); }
 });
 
+/* ---------- ترتيب الغرف / المساهمة (الثروة) / الشهرة (الجاذبية): يومي - أسبوعي - شهري بتوقيت UTC+3 ----------
+   كل هدية بتزوّد 3 عدّادات × 3 فترات في rankings/{kind}/{periodKey}/{id} (بيتصفّر لوحده لأن المفتاح بيتغيّر). */
+const RK_TZ = 3 * 3600e3;
+function rkParts(ts) { const d = new Date((ts || Date.now()) + RK_TZ), p = (n) => String(n).padStart(2, "0"); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), wd: d.getUTCDay(), p }; }
+function rankKeys(ts) {
+  const t = rkParts(ts), p = t.p, w = new Date(Date.UTC(t.y, t.m, t.d - t.wd)), wy = w.getUTCFullYear() + p(w.getUTCMonth() + 1) + p(w.getUTCDate());
+  return { d: "d" + t.y + p(t.m + 1) + p(t.d), w: "w" + wy, m: "m" + t.y + p(t.m + 1) };
+}
+function rankResetAt(per) {
+  const t = rkParts();
+  const loc = per === "d" ? Date.UTC(t.y, t.m, t.d + 1) : per === "w" ? Date.UTC(t.y, t.m, t.d - t.wd + 7) : Date.UTC(t.y, t.m + 1, 1);
+  return loc - RK_TZ;
+}
+function rankBump(kind, id, amt) {
+  amt = Math.floor(Number(amt) || 0); if (!id || !(amt > 0)) return [];
+  const k = rankKeys(), inc = admin.database.ServerValue.increment(amt);
+  return ["d", "w", "m"].map((per) => { try { return db.ref("rankings/" + kind + "/" + k[per] + "/" + id).set(inc); } catch (_) { return Promise.resolve(); } });
+}
+function rankBumpAll(o) { return [...rankBump("room", o.roomId, o.room), ...rankBump("wealth", o.from, o.wealth), ...rankBump("charm", o.to, o.charm)]; }
+const rkCache = new Map();
+app.post("/rankings", auth, async (req, res) => {
+  try {
+    const kind = ["room", "wealth", "charm"].includes(req.body && req.body.kind) ? req.body.kind : "room";
+    const per = ["d", "w", "m"].includes(req.body && req.body.period) ? req.body.period : "d";
+    const key = rankKeys()[per], ck = kind + key, hit = rkCache.get(ck);
+    let rows;
+    if (hit && Date.now() - hit.t < 15000) rows = hit.rows;
+    else {
+      const snap = await db.ref("rankings/" + kind + "/" + key).orderByValue().limitToLast(50).once("value");
+      rows = []; snap.forEach((c) => { const v = Number(c.val()) || 0; if (v > 0) rows.push({ id: c.key, v }); });
+      rows.sort((a, b) => b.v - a.v);
+      rkCache.set(ck, { t: Date.now(), rows });
+      if (rkCache.size > 60) rkCache.delete(rkCache.keys().next().value);
+    }
+    let mine = 0;
+    if (kind !== "room") mine = Number((await db.ref("rankings/" + kind + "/" + key + "/" + req.uid).once("value")).val()) || 0;
+    res.json({ ok: true, kind, period: per, key, rows, mine, resetAt: rankResetAt(per), now: Date.now() });
+  } catch (e) { console.error("[rankings]", e); res.status(500).json({ ok: false, error: "تعذر تحميل الترتيب" }); }
+});
+
 /* ---------- send normal gift ----------
    - مسموح الإرسال لأي حد (ولنفسك كمان).
    - المرسل بيتخصم منه السعر كامل.
@@ -232,6 +272,7 @@ app.post("/sendGift", auth, async (req, res) => {
       db.ref("publicProfiles/" + from + "/xp").transaction((c) => (Number(c) || 0) + (isLuckyG ? Math.floor(price / 10) : price)),
       db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: gName, e: gEmoji, count: 1, price, t: admin.database.ServerValue.TIMESTAMP }),
       db.ref("economy/transactions").push({ type: "gift", from, to, roomId, giftId, price, diamonds, pct, t: admin.database.ServerValue.TIMESTAMP }),
+      ...rankBumpAll({ roomId, from, to, room: price, charm: price, wealth: isLuckyG ? Math.floor(price / 10) : price }),
     ]);
     /* شريط الهدية العام: بيظهر فوق في كل الغرف والرئيسية عند كل المستخدمين (لا يؤثر على نجاح الإرسال لو فشل) */
     try {
@@ -399,6 +440,7 @@ app.post("/luckySend", auth, async (req, res) => {
       db.ref("publicProfiles/" + from + "/xp").transaction((x) => (Number(x) || 0) + Math.floor(total / 10)),
       db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: String(g.n || g.name || "هدية"), e: String(g.e || g.emoji || "🍀"), count: qty, price, t: admin.database.ServerValue.TIMESTAMP }),
       db.ref("economy/transactions").push({ type: "luckyGift", from, to, roomId, giftId, price, qty, payout: outcome.payout, wins: outcome.wins, capped: outcome.capped, diamonds, rtp, t: admin.database.ServerValue.TIMESTAMP }),
+      ...rankBumpAll({ roomId, from, to, room: total, charm: total, wealth: Math.floor(total / 10) }),
     ].filter(Boolean));
 
     try {
