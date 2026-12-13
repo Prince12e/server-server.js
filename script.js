@@ -4589,7 +4589,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         .catch(function (e) { toast(e && e.message ? e.message : "تعذر قراءة الصورة"); });
     }, "change");
     
-    on("room-leave-top", function () { leaveRoom(true); });
+    on("room-leave-top", function () { rvExitAsk(); });
     on("room-send", sendRoomMsg);
     on("room-input", function (e) { if (e.key === "Enter") sendRoomMsg(); }, "keydown");
     on("chat-back", function () { closeDM(); });

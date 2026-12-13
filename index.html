@@ -2918,6 +2918,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
           <div class="rt-meta">
             <button type="button" class="rt-chip rt-id" id="room-id-chip" title="نسخ الـ ID"><span class="rt-k">ID</span><span id="room-right-id">1768304</span></button>
             <span class="rt-chip rt-flag" id="room-flag-chip" title="دولة الغرفة">🌍</span>
+            <button class="icon-btn" id="room-menu" type="button" title="خيارات الغرفة">⋮</button>
             <span class="rt-online-hidden">🎧 <span id="room-online-count">0</span></span>
           </div>
           <span class="room-brandline" id="room-topic">استمع إلى الأغاني وتحدث معًا</span>
@@ -2925,7 +2926,6 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
       </div>
       <div class="rt-actions">
         <button class="icon-btn" id="room-info-top" type="button" title="معلومات الغرفة">ℹ️</button>
-        <button class="icon-btn" id="room-menu" type="button" title="خيارات الغرفة">⋮</button>
         <button class="btn sm red" id="room-leave-top" type="button">خروج</button>
       </div>
     </div>
@@ -3404,6 +3404,30 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 #room-view .rv-chips .pa-av{width:18px!important;height:18px!important;margin-left:-6px!important;border-width:1.5px!important;font-size:9px!important}
 #room-view .rv-chips .pa-stack .pa-av:first-child{margin-left:0!important}
 
+/* الترس جنب الكوكب جوه الكبسولة + زر الخروج بشكل X + شريط الوضع صغير */
+#room-view .room-top .rt-meta #room-menu{position:static!important;left:auto!important;top:auto!important;transform:none!important;display:inline-flex!important;align-items:center;justify-content:center;
+ width:24px!important;height:24px!important;min-width:24px!important;flex:0 0 24px!important;margin:0!important;padding:0!important;z-index:1}
+#room-view #room-leave-top{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffd6e8' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E")!important;background-size:48% 48%!important}
+/* ===== قسم (غرفة عادية / يوتيوب) فوق في المكان الفاضي بين زر X وكبسولة الغرفة — بنفسجي 3D ===== */
+#room-view > #room-mode-bar{position:static!important;flex-direction:row!important;align-items:center!important;justify-content:center!important;align-self:center!important;
+ width:fit-content!important;gap:6px!important;margin:2px auto 0!important;padding:3px 8px!important}
+#room-view > #room-mode-bar:not(:has(.rmb-cnt)){padding:0!important;margin:0!important;border:0!important;background:none!important;min-height:0!important;height:0!important}
+#room-view #room-mode-bar .rmb-seg{position:absolute!important;z-index:40;display:flex!important;flex-direction:column!important;gap:7px!important;
+ left:52px;top:calc(12px + env(safe-area-inset-top,0px));width:clamp(84px,24.5vw,104px)}
+#room-view #room-mode-bar .rmb-seg button,#room-view #room-mode-bar .rmb-cnt button{
+ border:1px solid rgba(214,190,255,.55)!important;color:#efe2ff!important;font-weight:900!important;text-shadow:0 1px 2px rgba(0,0,0,.65);
+ background:linear-gradient(180deg,#7545da 0%,#4623a0 52%,#2d1274 100%)!important;
+ box-shadow:0 4px 0 #1a0a4d,0 7px 10px rgba(10,4,40,.55),inset 0 1px 0 rgba(255,255,255,.38),inset 0 -2px 6px rgba(0,0,0,.35)!important;
+ transition:transform .08s,box-shadow .08s}
+#room-view #room-mode-bar .rmb-seg button{width:100%;height:28px;padding:0 6px!important;border-radius:11px!important;font-size:11.5px!important;line-height:1;display:flex;align-items:center;justify-content:center;gap:4px}
+#room-view #room-mode-bar .rmb-seg button:active,#room-view #room-mode-bar .rmb-cnt button:active{transform:translateY(3px);box-shadow:0 1px 0 #1a0a4d,0 2px 5px rgba(10,4,40,.5),inset 0 1px 0 rgba(255,255,255,.3)!important}
+#room-view #room-mode-bar button.on{color:#fff!important;border-color:#f3e6ff!important;
+ background:linear-gradient(180deg,#d29bff 0%,#9b3df0 46%,#6a1fc8 100%)!important;
+ box-shadow:0 4px 0 #3b0a86,0 0 16px rgba(192,132,252,.9),0 7px 12px rgba(10,4,40,.5),inset 0 1px 0 rgba(255,255,255,.65),inset 0 -2px 6px rgba(60,0,120,.4)!important}
+#room-view #room-mode-bar .rmb-cnt{order:0!important;gap:4px!important}
+#room-view #room-mode-bar .rmb-cnt span{font-size:11px!important}
+#room-view #room-mode-bar .rmb-cnt button{padding:0 7px!important;min-width:26px!important;height:20px;border-radius:8px!important;font-size:10.5px!important;line-height:1;box-shadow:0 3px 0 #1a0a4d,0 5px 8px rgba(10,4,40,.5),inset 0 1px 0 rgba(255,255,255,.35)!important}
+#room-view .room-top .rt-main{max-width:calc(100% - 168px)!important}
 /* لما حد يقعد على المقعد: اخفي شكل المقعد (الكرة) اللي وراه وسيب صورته بس */
 #room-view #room-seats .seat.occ::before{display:none!important;content:none!important}
 #room-view #room-seats .seat.occ .seat-orb{background:transparent!important}
