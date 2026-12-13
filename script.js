@@ -4059,7 +4059,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var list = times.slice(0, 5).map(function (at, i) {
         return { id: 7001 + i, title: "🎁 مكافأتك اليومية جاهزة", body: "ادخل سجّل حضورك واستلم هديتك قبل ما تفوتك!", channelId: "checkin", schedule: { at: at, allowWhileIdle: true } };
       });
-      if (list.length) await LN.schedule({ notifications: list });
+      if (list.length) {
+        try { await LN.schedule({ notifications: list }); }
+        catch (e1) {
+          /* أندرويد 12+ بيرفض التنبيه الدقيق من غير إذن — نجرّب جدولة عادية (بتتأخر دقايق بس بتوصل) */
+          try { await LN.schedule({ notifications: list.map(function (n) { return Object.assign({}, n, { schedule: { at: n.schedule.at, allowWhileIdle: false } }); }) }); }
+          catch (e2) { try { localStorage.setItem("rv_ck_err", String((e2 && e2.message) || e2)); } catch (e3) { /* */ } }
+        }
+      }
     } catch (e) { /* */ }
   }
 
