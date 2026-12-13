@@ -3378,6 +3378,36 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
   display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #room-view #room-seats#room-seats{grid-auto-rows:calc(var(--A)*.80 + 52px)!important}
 </style>
+<style id="rm-compact">
+/* ===== تصغير هيدر الغرفة + شريط المتواجدين صغير على الشمال + إخفاء شكل المقعد لما حد يقعد ===== */
+#room-view .room-top .rt-main{flex:0 1 auto!important;width:auto!important;max-width:calc(100% - 96px)!important;gap:6px!important;padding:3px 7px 3px 9px!important}
+#room-view .room-top-thumb{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:12px!important;border-width:1.5px!important}
+#room-view .room-top-thumb img{border-radius:10px!important}
+#room-view .room-top-thumb::after{width:9px!important;height:9px!important;right:-2px!important;bottom:-2px!important;border-width:1.5px!important}
+#room-view .rt-title{font-size:12px!important;line-height:1.2!important;max-width:34vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#room-view .rt-meta{gap:4px!important;margin-top:0!important}
+#room-view .rt-chip.rt-id{width:82px!important;height:22px!important;padding:0 0 0 28px!important;font-size:10px!important}
+#room-view .rt-flag{height:20px!important;font-size:11px!important;padding:0 4px!important}
+#room-view .room-top{padding-bottom:2px!important}
+#room-view .rt-actions #room-menu{left:50px!important;width:30px!important;height:30px!important;min-width:30px!important}
+#room-view .rt-actions .btn.red,#room-view .rt-actions .icon-btn{width:28px!important;height:28px!important;min-width:28px!important}
+
+/* شريط المتواجدين: كبسولة صغيرة على الشمال على قد العدد و3 صور */
+#room-view .rv-chips{position:relative!important;display:flex!important;width:fit-content!important;max-width:none!important;min-height:0!important;height:26px!important;
+ margin:2px auto 2px 10px!important;padding:0 8px 0 6px!important;overflow:visible!important;transform:none!important;
+ background-image:none!important;background:linear-gradient(90deg,rgba(60,30,130,.55),rgba(20,10,66,.7))!important}
+#room-view .rv-chips::before,#room-view .rv-chips::after{display:none!important;content:none!important}
+#room-view .rv-chips button#chip-presence{font-size:0!important;display:inline-flex!important;align-items:center;flex:0 0 auto!important;padding:0!important;gap:0;border:0!important}
+#room-view .rv-chips #chip-presence b{font-size:12px!important;font-weight:900;color:#fff;line-height:1}
+#room-view .rv-chips #chip-presence b::before{content:"🎧 ";font-size:11px}
+#room-view .rv-chips .pa-stack{margin-inline-end:5px!important}
+#room-view .rv-chips .pa-av{width:18px!important;height:18px!important;margin-left:-6px!important;border-width:1.5px!important;font-size:9px!important}
+#room-view .rv-chips .pa-stack .pa-av:first-child{margin-left:0!important}
+
+/* لما حد يقعد على المقعد: اخفي شكل المقعد (الكرة) اللي وراه وسيب صورته بس */
+#room-view #room-seats .seat.occ::before{display:none!important;content:none!important}
+#room-view #room-seats .seat.occ .seat-orb{background:transparent!important}
+</style>
 <script src="./roomframes.js?v=4"></script>
 <script src="./script.js?v=109"></script>
   <script src="./teenpatti.js?v=6"></script>
