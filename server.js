@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-13-checkin-cron", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-13-push-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -1877,51 +1877,6 @@ app.post("/admin/teenpattiStats", auth, adminOnly, async (req, res) => {
   catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الإحصائيات" }); }
 });
 
-/* أي مسار غير موجود يرجّع JSON بدل صفحة HTML */
-/* ---------- 🎁 تذكير الحضور اليومي من السيرفر (FCM) — بيوصل حتى لو التطبيق مقفول ----------
-   - Vercel Cron بينده GET /cron/checkinReminder كل يوم (vercel.json) ومعاه Authorization: Bearer CRON_SECRET.
-   - لازم تضيف متغير CRON_SECRET (أي نص عشوائي طويل) في Vercel ← Settings ← Environment Variables.
-   - بيبعت بس للي لسه ماسجّلش حضور النهارده وعنده توكن إشعارات. تجربة يدوية: افتح الرابط مع ?key=CRON_SECRET */
-async function sendCheckinReminders() {
-  if (!(await checkinEnabled())) return { ok: true, skipped: "disabled" };
-  const today = dayKey(Date.now());
-  const snap = await db.ref("pushTokens").once("value");
-  const users = []; snap.forEach((c) => { const rows = []; c.forEach((t) => { const v = t.val(); if (v && v.token) rows.push({ k: t.key, t: v.token }); }); if (rows.length) users.push({ uid: c.key, rows }); });
-  const targets = [];
-  for (let i = 0; i < users.length; i += 40) {
-    await Promise.all(users.slice(i, i + 40).map(async (u) => {
-      const last = (await db.ref("users/" + u.uid + "/dailyCheckin/lastDay").once("value")).val();
-      if (String(last || "") !== today) u.rows.forEach((r) => targets.push({ uid: u.uid, k: r.k, t: r.t }));
-    }));
-  }
-  let sent = 0, failed = 0; const dead = [];
-  for (let i = 0; i < targets.length; i += 500) {
-    const part = targets.slice(i, i + 500);
-    const r = await admin.messaging().sendEachForMulticast(Object.assign({ tokens: part.map((x) => x.t) }, pushPayload("🎁 مكافأتك اليومية جاهزة", "ادخل سجّل حضورك واستلم هديتك قبل ما تفوتك!")));
-    sent += r.successCount; failed += r.failureCount;
-    r.responses.forEach((x, j) => { if (!x.success && x.error && /registration-token-not-registered|invalid-argument|invalid-registration-token/.test(x.error.code || "")) dead.push(part[j]); });
-  }
-  await Promise.all(dead.map((d) => db.ref("pushTokens/" + d.uid + "/" + d.k).remove().catch(() => {})));
-  return { ok: true, users: users.length, targets: targets.length, sent, failed };
-}
-app.get("/cron/checkinReminder", async (req, res) => {
-  try {
-    const secret = String(process.env.CRON_SECRET || "");
-    if (!secret) return res.status(503).json({ ok: false, error: "CRON_SECRET مش متضاف في متغيرات Vercel" });
-    const given = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "") || String(req.query.key || "");
-    if (given !== secret) return res.status(401).json({ ok: false, error: "غير مصرح" });
-    res.json(await sendCheckinReminders());
-  } catch (e) { console.error("[cron/checkinReminder]", e); res.status(500).json({ ok: false, error: e.message }); }
-});
-
-app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));
-
-/* Vercel: بيستورد الـ app كـ serverless function (مفيش listen). Railway/محلي: بيشتغل عادي. */
-if (!process.env.VERCEL) {
-  const PORT = process.env.PORT || 3000;
-  app.listen(PORT, "0.0.0.0", () => console.log("REAL VOICE server on :" + PORT));
-}
-
 /* ---------- 🔔 إشعارات الجوال (FCM) ---------- */
 const pushKey = (tok) => require("crypto").createHash("sha1").update(String(tok)).digest("hex");
 app.post("/registerPush", auth, async (req, res) => {
@@ -1967,5 +1922,49 @@ app.post("/admin/pushSend", auth, adminOnly, async (req, res) => {
   } catch (e) { console.error("[push]", e.message); res.status(500).json({ ok: false, error: "تعذر إرسال الإشعار: " + e.message }); }
 });
 
+/* أي مسار غير موجود يرجّع JSON بدل صفحة HTML */
+/* ---------- 🎁 تذكير الحضور اليومي من السيرفر (FCM) — بيوصل حتى لو التطبيق مقفول ----------
+   - Vercel Cron بينده GET /cron/checkinReminder كل يوم (vercel.json) ومعاه Authorization: Bearer CRON_SECRET.
+   - لازم تضيف متغير CRON_SECRET (أي نص عشوائي طويل) في Vercel ← Settings ← Environment Variables.
+   - بيبعت بس للي لسه ماسجّلش حضور النهارده وعنده توكن إشعارات. تجربة يدوية: افتح الرابط مع ?key=CRON_SECRET */
+async function sendCheckinReminders() {
+  if (!(await checkinEnabled())) return { ok: true, skipped: "disabled" };
+  const today = dayKey(Date.now());
+  const snap = await db.ref("pushTokens").once("value");
+  const users = []; snap.forEach((c) => { const rows = []; c.forEach((t) => { const v = t.val(); if (v && v.token) rows.push({ k: t.key, t: v.token }); }); if (rows.length) users.push({ uid: c.key, rows }); });
+  const targets = [];
+  for (let i = 0; i < users.length; i += 40) {
+    await Promise.all(users.slice(i, i + 40).map(async (u) => {
+      const last = (await db.ref("users/" + u.uid + "/dailyCheckin/lastDay").once("value")).val();
+      if (String(last || "") !== today) u.rows.forEach((r) => targets.push({ uid: u.uid, k: r.k, t: r.t }));
+    }));
+  }
+  let sent = 0, failed = 0; const dead = [];
+  for (let i = 0; i < targets.length; i += 500) {
+    const part = targets.slice(i, i + 500);
+    const r = await admin.messaging().sendEachForMulticast(Object.assign({ tokens: part.map((x) => x.t) }, pushPayload("🎁 مكافأتك اليومية جاهزة", "ادخل سجّل حضورك واستلم هديتك قبل ما تفوتك!")));
+    sent += r.successCount; failed += r.failureCount;
+    r.responses.forEach((x, j) => { if (!x.success && x.error && /registration-token-not-registered|invalid-argument|invalid-registration-token/.test(x.error.code || "")) dead.push(part[j]); });
+  }
+  await Promise.all(dead.map((d) => db.ref("pushTokens/" + d.uid + "/" + d.k).remove().catch(() => {})));
+  return { ok: true, users: users.length, targets: targets.length, sent, failed };
+}
+app.get("/cron/checkinReminder", async (req, res) => {
+  try {
+    const secret = String(process.env.CRON_SECRET || "");
+    if (!secret) return res.status(503).json({ ok: false, error: "CRON_SECRET مش متضاف في متغيرات Vercel" });
+    const given = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "") || String(req.query.key || "");
+    if (given !== secret) return res.status(401).json({ ok: false, error: "غير مصرح" });
+    res.json(await sendCheckinReminders());
+  } catch (e) { console.error("[cron/checkinReminder]", e); res.status(500).json({ ok: false, error: e.message }); }
+});
+
+app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));
+
+/* Vercel: بيستورد الـ app كـ serverless function (مفيش listen). Railway/محلي: بيشتغل عادي. */
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, "0.0.0.0", () => console.log("REAL VOICE server on :" + PORT));
+}
 
 module.exports = app;
