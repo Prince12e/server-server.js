@@ -1287,7 +1287,7 @@
     .rc-row{border-bottom-color:rgba(255,255,255,.1)!important}
     .rc-row.me{background:rgba(255,255,255,.14)!important}
     /* زر كاس روم: فوق تحت صورة الغرفة */
-    #room-view>.rc-pillrow{position:absolute!important;top:calc(var(--safe-top) + 56px);right:12px;left:auto;padding:0!important;z-index:6;display:block}
+    #room-view>.rc-pillrow{position:relative!important;order:1;top:auto;left:auto;right:auto;padding:2px 16px 4px!important;margin:0!important;z-index:6;display:flex!important;justify-content:flex-start;direction:rtl;flex:0 0 auto}
     .rc-pill{direction:rtl!important;height:26px;padding:0 9px 0 8px!important;gap:5px!important;background:linear-gradient(135deg,rgba(90,40,170,.85),rgba(40,18,100,.85))!important;border:1px solid rgba(255,214,102,.65)!important;box-shadow:0 2px 10px rgba(0,0,0,.4),0 0 10px rgba(255,200,80,.25);font-size:12px!important}
     .rc-pill svg{width:20px!important;height:20px!important;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
     .rc-pill .rc-pl{color:#ffe9a8;font-weight:900}
