@@ -2721,7 +2721,7 @@
     for (var i = 0; i < pages.length; i++) pages[i].classList.toggle("active", pages[i].id === "page-" + p);
     var nb = document.querySelectorAll(".navbtn");
     for (var j = 0; j < nb.length; j++) nb[j].classList.toggle("active", nb[j].getAttribute("data-page") === p);
-    var appEl = $("app"); if (appEl) appEl.classList.toggle("home-bg", p === "home");
+    var appEl = $("app"); if (appEl) { appEl.classList.toggle("home-bg", p === "home"); appEl.classList.toggle("profile-bg", p === "profile"); }
     window.scrollTo(0, 0);
     pfScrollUntil = 0;
     renderCurrentPage();
