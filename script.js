@@ -5723,7 +5723,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var el = document.createElement("div"); el.id = "rv-lp";
     el.innerHTML = '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
       (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') +
-      (res.net != null && Number(res.net) !== Number(res.payout) ? '<div class="s">الصافي بعد سعر الهدية: ' + (Number(res.net) >= 0 ? '+' : '-') + fmtCoins(Math.abs(Number(res.net))) + '</div>' : '') + '</div>';
+      (res.cost != null ? '<div class="s">سعر الهدايا: -' + fmtCoins(Number(res.cost)) + '</div>' : '') +
+      (res.net != null && Number(res.net) !== Number(res.payout) ? '<div class="s">الصافي في محفظتك: ' + (Number(res.net) >= 0 ? '+' : '-') + fmtCoins(Math.abs(Number(res.net))) + '</div>' : '') +
+      (res.bal != null ? '<div class="s">رصيدك الآن: ' + fmtCoins(Number(res.bal)) + ' 🪙</div>' : '') + '</div>';
     document.body.appendChild(el);
     /* دخول من الشمال ← وقوف في نص الشاشة ← خروج من اليمين */
     var gone = function () { if (el.parentNode) el.parentNode.removeChild(el); };
@@ -6092,7 +6094,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!job.combo) { cbPending = 0; cbJob = null; } /* اختيار هدية جديدة = إلغاء أي ضغطات كومبو متراكمة للهدية القديمة */
     giftBusy = true;
     var sentTo = [], failMsg = "", giftDiamonds = 0, pre = {};
-    var lkPay = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0;
+    var lkPay = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0, lkBal = null;
     if (lucky) {
       /* الهدايا تطير فوراً، وكل الطلبات تتبعت مع بعض (مش واحد ورا التاني) = سلاسة حتى مع "الجميع" */
       startLuckyMode();
@@ -6119,7 +6121,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           }
           if (Number(res.diamonds) > 0) { giftDiamonds += Number(res.diamonds); if (to === me) S.me.diamonds = Math.max(0, Number(S.me.diamonds || 0)) + Number(res.diamonds); }
           try { renderTop(); } catch (e) { /* */ }
-          lkOk++; lkPay += Number(res.payout) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
+          lkOk++; if (res.balance != null) lkBal = Number(res.balance); lkPay += Number(res.payout) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
           broadcastLuckyFx(r, g, to, res, qty, price, job.targets.length);
         } else {
           for (var q = 0; q < qty; q++) {
@@ -6150,7 +6152,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var tnow = Date.now();
       if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
       toast(lmsg);
-      if (lkPay > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, net: lkPay - lkCost });
+      if (lkPay > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, net: lkPay - lkCost, cost: lkCost, bal: lkBal });
     }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
