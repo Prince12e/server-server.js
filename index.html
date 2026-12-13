@@ -3361,12 +3361,21 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 <style id="rv-seat-bigger">
 /* ===== تكبير صورة المستخدم على الكرسي (عشان الإطار والإيموشن يبانوا) ===== */
 #room-view #room-seats .seat.occ .seat-orb{
-  width:calc(var(--A)*.70)!important;height:calc(var(--A)*.70)!important;min-width:0!important;
-  margin-top:calc(var(--A)*.035)!important;margin-bottom:calc(var(--A)*-.10)!important}
+  width:calc(var(--A)*.80)!important;height:calc(var(--A)*.80)!important;min-width:0!important;
+  margin-top:calc(var(--A)*-.015)!important;margin-bottom:calc(var(--A)*-.15)!important}
 #room-view #room-seats .seat.occ .seat-orb>.seatav,
 #room-view #room-seats .seat.occ .seat-orb>.avatar-photo,
 #room-view #room-seats .seat.occ .seat-orb img.avatar-photo{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:50%!important}
-#room-view #room-seats .seat.occ .seat-orb .profile-frame-overlay{left:-16%!important;top:-16%!important;width:132%!important;height:132%!important;object-fit:contain!important;z-index:5!important}
+#room-view #room-seats .seat.occ .seat-orb .profile-frame-overlay{left:-14%!important;top:-14%!important;width:128%!important;height:128%!important;object-fit:contain!important;z-index:5!important}
+
+/* ===== اسم المستخدم كامل على الكرسي (بيتكسر على سطرين لو طويل) ===== */
+#room-view #room-seats .seat.occ .seat-name{
+  width:max-content!important;min-width:calc(var(--A)*.9)!important;max-width:calc(var(--A)*1.28)!important;
+  height:auto!important;min-height:16px!important;line-height:13px!important;padding:1px 7px!important;
+  white-space:normal!important;overflow:hidden!important;overflow-wrap:anywhere;word-break:break-word;
+  text-overflow:clip!important;text-align:center;border-radius:12px!important;
+  display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+#room-view #room-seats#room-seats{grid-auto-rows:calc(var(--A)*.80 + 52px)!important}
 </style>
 <script src="./roomframes.js?v=4"></script>
 <script src="./script.js?v=107"></script>
