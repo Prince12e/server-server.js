@@ -3358,6 +3358,16 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 
 #room-view .rv-chips{transform:scale(.92);transform-origin:center top}
 </style>
+<style id="rv-seat-bigger">
+/* ===== تكبير صورة المستخدم على الكرسي (عشان الإطار والإيموشن يبانوا) ===== */
+#room-view #room-seats .seat.occ .seat-orb{
+  width:calc(var(--A)*.64)!important;height:calc(var(--A)*.64)!important;min-width:0!important;
+  margin-top:calc(var(--A)*.065)!important;margin-bottom:calc(var(--A)*-.07)!important}
+#room-view #room-seats .seat.occ .seat-orb>.seatav,
+#room-view #room-seats .seat.occ .seat-orb>.avatar-photo,
+#room-view #room-seats .seat.occ .seat-orb img.avatar-photo{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:50%!important}
+#room-view #room-seats .seat.occ .seat-orb .profile-frame-overlay{left:-16%!important;top:-16%!important;width:132%!important;height:132%!important;object-fit:contain!important;z-index:5!important}
+</style>
 <script src="./roomframes.js?v=4"></script>
 <script src="./script.js?v=107"></script>
   <script src="./teenpatti.js?v=6"></script>
