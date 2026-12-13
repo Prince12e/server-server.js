@@ -6870,7 +6870,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     ensureEmoStyle();
     var key = String(ev.uid), old = emoLive[key];
     if (old && old.parentNode) old.parentNode.removeChild(old);
-    var size = Math.round(Math.max(44, pt.w * 1.05)), sec = Math.max(2, Math.min(8, Number(ev.sec) || 4));
+    var size = Math.round(Math.max(72, pt.w * 1.7)), sec = Math.max(2, Math.min(8, Number(ev.sec) || 4));
     var el = document.createElement("img"); el.className = "rv-emo"; el.alt = ""; el.decoding = "async"; el.src = ev.img;
     el.style.cssText = "left:" + Math.round(pt.x - size / 2) + "px;top:" + Math.round(pt.y - size / 2) + "px;width:" + size + "px;height:" + size + "px";
     document.body.appendChild(el); emoLive[key] = el;
