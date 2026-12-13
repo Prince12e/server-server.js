@@ -3361,12 +3361,13 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 <style id="rv-seat-bigger">
 /* ===== تكبير صورة المستخدم على الكرسي (عشان الإطار والإيموشن يبانوا) ===== */
 #room-view #room-seats .seat.occ .seat-orb{
-  width:calc(var(--A)*.80)!important;height:calc(var(--A)*.80)!important;min-width:0!important;
-  margin-top:calc(var(--A)*-.015)!important;margin-bottom:calc(var(--A)*-.15)!important}
+  width:var(--A)!important;height:var(--A)!important;min-width:0!important;
+  margin-top:calc(var(--A)*-.115)!important;margin-bottom:calc(var(--A)*-.10)!important}
+#room-view #room-seats .seat.occ .seat-name,#room-view #room-seats .seat.occ .seat-heart{position:relative;z-index:6}
 #room-view #room-seats .seat.occ .seat-orb>.seatav,
 #room-view #room-seats .seat.occ .seat-orb>.avatar-photo,
 #room-view #room-seats .seat.occ .seat-orb img.avatar-photo{width:100%!important;height:100%!important;object-fit:cover!important;border-radius:50%!important}
-#room-view #room-seats .seat.occ .seat-orb .profile-frame-overlay{left:-14%!important;top:-14%!important;width:128%!important;height:128%!important;object-fit:contain!important;z-index:5!important}
+#room-view #room-seats .seat.occ .seat-orb .profile-frame-overlay{left:-5%!important;top:-5%!important;width:110%!important;height:110%!important;object-fit:contain!important;z-index:5!important}
 
 /* ===== اسم المستخدم كامل على الكرسي (بيتكسر على سطرين لو طويل) ===== */
 #room-view #room-seats .seat.occ .seat-name{
