@@ -129,7 +129,7 @@ function adminOnly(req, res, next) {
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-11-lucky-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-11-lucky-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -202,7 +202,28 @@ function rankBump(kind, id, amt) {
   const k = rankKeys(), inc = admin.database.ServerValue.increment(amt);
   return ["d", "w", "m"].map((per) => { try { return db.ref("rankings/" + kind + "/" + k[per] + "/" + id).set(inc); } catch (_) { return Promise.resolve(); } });
 }
-function rankBumpAll(o) { return [...rankBump("room", o.roomId, o.room), ...rankBump("wealth", o.from, o.wealth), ...rankBump("charm", o.to, o.charm)]; }
+function rankBumpRC(roomId, uid, amt) {
+  amt = Math.floor(Number(amt) || 0); if (!roomId || !uid || !(amt > 0)) return [];
+  const k = rankKeys(), inc = admin.database.ServerValue.increment(amt);
+  return ["d", "w", "m"].map((per) => { try { return db.ref("rankings/rc/" + roomId + "/" + k[per] + "/" + uid).set(inc); } catch (_) { return Promise.resolve(); } });
+}
+function rankBumpAll(o) { return [...rankBump("room", o.roomId, o.room), ...rankBump("wealth", o.from, o.wealth), ...rankBump("charm", o.to, o.charm), ...rankBumpRC(o.roomId, o.from, o.room)]; }
+/* مساهمات غرفة معينة (مين بعت هدايا فيها) + إجمالي الغرفة في الفترة */
+app.post("/roomRank", auth, async (req, res) => {
+  try {
+    const roomId = String((req.body && req.body.roomId) || "");
+    if (!roomId || /[.#$\[\]\/]/.test(roomId)) return res.status(400).json({ ok: false, error: "غرفة غير صالحة" });
+    const per = ["d", "w", "m"].includes(req.body && req.body.period) ? req.body.period : "d";
+    const key = rankKeys()[per];
+    const [snap, tot] = await Promise.all([
+      db.ref("rankings/rc/" + roomId + "/" + key).orderByValue().limitToLast(50).once("value"),
+      db.ref("rankings/room/" + key + "/" + roomId).once("value"),
+    ]);
+    const rows = []; snap.forEach((c) => { const v = Number(c.val()) || 0; if (v > 0) rows.push({ id: c.key, v }); });
+    rows.sort((a, b) => b.v - a.v);
+    res.json({ ok: true, period: per, rows, total: Number(tot.val()) || 0, resetAt: rankResetAt(per) });
+  } catch (e) { console.error("[roomRank]", e); res.status(500).json({ ok: false, error: "تعذر تحميل المساهمات" }); }
+});
 const rkCache = new Map();
 app.post("/rankings", auth, async (req, res) => {
   try {

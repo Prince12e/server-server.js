@@ -2620,6 +2620,7 @@
     });
     if ((e = isOpen("up-page"))) push(e, function () { closeUserProfile(); return true; });
     if ((e = isOpen("us-page"))) push(e, function () { closeUserSearch(); return true; });
+    if ((e = isOpen("rc-sheet"))) push(e, function () { e.classList.remove("open"); return true; });
     if ((e = isOpen("rk-page"))) push(e, function () { closeRank(); return true; });
     if ((e = isOpen("gift-cup-page"))) push(e, function () { e.classList.remove("open"); return true; });
     if ((e = isOpen("pgx"))) push(e, function () { closePgx(); return true; });
@@ -4857,6 +4858,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (seatsGrid && seatsGrid.__rvHtml !== seatsHtml) { seatsGrid.innerHTML = seatsHtml; seatsGrid.__rvHtml = seatsHtml; }
     updateSpeakingIndicators();
     var strip = $("room-cup-strip");
+    rcPillTouch(r);
     if (strip) strip.innerHTML = "<span class='rcs-title'>🏆 كاس الغرفة</span><span class='rcs-item'>" + fmtCoins(r.giftTotal || 0) + " 🪙</span>";
     var c1 = $("chip-presence-n"); if (c1) c1.textContent = count(r);
     var cupPg = $("gift-cup-page"); if (cupPg && cupPg.classList.contains("open") && cupPg.getAttribute("data-kind") === "room") renderRoomCup();
@@ -6644,6 +6646,64 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     };
   }
 
+  /* ===== كاس الغرفة اليومي + قائمة المساهمات (يومي / أسبوعي / شهري) ===== */
+  var RC = { per: "d", data: {}, pill: { roomId: "", v: 0, at: 0, gt: -1 } };
+  function rcCoin() { return "<b></b>"; }
+  function rcPillTouch(r) {
+    var el = $("rc-pill-v"), row = $("rc-pillrow"); if (!el || !r) return;
+    var P = RC.pill, gt = Number(r.giftTotal || 0);
+    if (P.roomId !== r.id) { P.roomId = r.id; P.v = 0; P.at = 0; P.gt = -1; }
+    el.textContent = rkFmt(P.v);
+    if (Date.now() - P.at > 25000 || (P.gt !== gt && Date.now() - P.at > 3000)) {
+      P.at = Date.now(); P.gt = gt;
+      callEconomyApi("roomRank", { roomId: r.id, period: "d" }).then(function (res) {
+        if (res && res.ok && P.roomId === r.id) { P.v = res.total || 0; el.textContent = rkFmt(P.v); }
+      });
+    }
+  }
+  function rcRender() {
+    var box = $("rc-scroll"), d = RC.data[RC.per], me = S.me.id; if (!box) return;
+    var tabs = box.parentNode.querySelectorAll(".rc-tb"); for (var t = 0; t < tabs.length; t++) tabs[t].classList.toggle("on", tabs[t].getAttribute("data-p") === RC.per);
+    if (!d) { box.innerHTML = '<div class="rc-empty">جارِ التحميل…</div>'; $("rc-tot").innerHTML = ""; return; }
+    if (d.err) { box.innerHTML = '<div class="rc-empty"><span>📡</span>' + esc(d.err) + "</div>"; return; }
+    $("rc-tot").innerHTML = "إجمالي الغرفة " + rkFmt(d.total) + " " + RK_STAR;
+    if (!d.rows.length) { box.innerHTML = '<div class="rc-empty"><span>🎁</span>مفيش مساهمات لسه في الفترة دي<br>ابعت هدية وخلّي اسمك أول واحد!</div>'; return; }
+    var top = d.rows.slice(0, 3), order = [2, 0, 1], h = '<div class="rc-pod">';
+    order.forEach(function (i) {
+      var x = top[i]; if (!x) { h += '<div class="rc-p"></div>'; return; }
+      var u = resolveLiveUser(x.id);
+      h += '<div class="rc-p p' + (i + 1) + '" data-user="' + esc(x.id) + '">' + '<div class="rc-pa">' + avatarHTML(u, "") + '</div><div class="rc-pn">' + esc(u.name || "مستخدم") + '</div><div class="rc-pv">' + rcCoin() + "<span>" + fmtCoins(x.v) + '</span></div><div class="rc-num">' + (i + 1) + "</div></div>";
+    });
+    h += "</div>";
+    h += d.rows.slice(3).map(function (x, k) {
+      var u = resolveLiveUser(x.id), vip = getEffectiveVip(u);
+      return '<div class="rc-row' + (x.id === me ? " me" : "") + '" data-user="' + esc(x.id) + '"><span class="n">' + (k + 4) + '</span><div class="av">' + avatarHTML(u, "") + '</div><div class="nm">' + esc(u.name || "مستخدم") + (vip > 0 ? ' <span class="rk-chip rk-vip">VIP' + vip + "</span>" : "") + '</div><span class="pv">' + rcCoin() + "<span>" + fmtCoins(x.v) + "</span></span></div>";
+    }).join("");
+    box.innerHTML = h;
+  }
+  async function rcLoad(force) {
+    var r = getRoom(UI.roomId); if (!r) return;
+    var c = RC.data[RC.per];
+    if (c && !c.err && !force && c.roomId === r.id && Date.now() - c.at < 15000) { rcRender(); return; }
+    if (!c || c.roomId !== r.id || c.err) { delete RC.data[RC.per]; rcRender(); }
+    var per = RC.per, res = await callEconomyApi("roomRank", { roomId: r.id, period: per });
+    if (res && res.ok) RC.data[per] = { roomId: r.id, rows: res.rows || [], total: res.total || 0, at: Date.now() };
+    else if (!RC.data[per]) RC.data[per] = { err: (res && res.error) || "تعذر تحميل المساهمات", rows: [], roomId: r.id };
+    if (per === RC.per) rcRender();
+  }
+  function openRcSheet() {
+    if (!getRoom(UI.roomId)) return;
+    var sh = $("rc-sheet"); sh.classList.add("open"); RC.data = {}; rcLoad(true);
+  }
+  function rcInit() {
+    var sh = $("rc-sheet"); if (!sh || sh.getAttribute("data-init")) return; sh.setAttribute("data-init", "1");
+    sh.onclick = function (e) {
+      if (e.target === sh || e.target.id === "rc-x") { sh.classList.remove("open"); return; }
+      var tb = e.target.closest && e.target.closest(".rc-tb"); if (tb) { RC.per = tb.getAttribute("data-p"); rcLoad(false); return; }
+      var u = e.target.closest && e.target.closest("[data-user]"); if (u) showUserSheet(u.getAttribute("data-user"));
+    };
+  }
+
   /* ===== معلومات الغرفة ===== */
   function openRoomInfo() {
     var r = getRoom(UI.roomId); if (!r) return;
@@ -6856,7 +6916,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { inviteFriendToRoom(this.getAttribute("data-user")); closeSheet(); toast("\u062a\u0645 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u062f\u0639\u0648\u0629 \u2705"); };
     }
     on("room-friends-btn", openInvite); on("room-mail-btn", openInvite);
-    on("room-cup-btn", openRoomCup); on("room-cup-top", function () { var b = $("room-cup-btn"); if (b) b.click(); }); rkInit(); on("rk-banner", openRank);
+    on("room-cup-btn", openRoomCup); on("room-cup-top", function () { var b = $("room-cup-btn"); if (b) b.click(); }); rkInit(); on("rk-banner", openRank); rcInit(); on("room-day-pill", openRcSheet);
     on("room-cup-strip", openRoomCup);
     on("room-id-chip", function () { var r = getRoom(UI.roomId); if (!r) return; var v = roomDisplayId(r); try { navigator.clipboard.writeText(v); } catch (e) { /* */ } toast("تم نسخ ID الغرفة: " + v + " ✅"); });
     on("gift-cup-back", function () { $("gift-cup-page").classList.remove("open"); });
