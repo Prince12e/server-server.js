@@ -2924,7 +2924,6 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
         </div>
       </div>
       <div class="rt-actions">
-        <button class="icon-btn" id="room-cup-top" type="button" title="كأس الغرفة">🏆</button>
         <button class="icon-btn" id="room-info-top" type="button" title="معلومات الغرفة">ℹ️</button>
         <button class="icon-btn" id="room-menu" type="button" title="خيارات الغرفة">⋮</button>
         <button class="btn sm red" id="room-leave-top" type="button">خروج</button>
@@ -2944,7 +2943,6 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
       <button class="room-tool-pill" id="room-speaker-btn" type="button">🔊 السماعة</button>
       <button class="room-tool-pill" id="room-presence-btn" type="button">🎧 المتواجدون</button>
       <button class="room-tool-pill" id="room-friends-btn" type="button">👥 دعوة</button>
-      <button class="room-tool-pill" id="room-cup-btn" type="button">🏆 كاس الغرفة</button>
       <button class="room-tool-pill" id="room-photo-btn" type="button">🖼️ الغلاف</button>
       <button class="room-tool-pill hidden" id="room-bg-btn" type="button">🌄 خلفية الروم</button>
       <button class="room-tool-pill" id="room-info-btn" type="button">❄️ معلومات</button>
@@ -3352,6 +3350,12 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 #room-view .room-fab .rv-game{width:100px!important;height:40px!important}
 #room-view .room-top-thumb{width:44px!important;height:44px!important;flex:0 0 44px!important}
 #room-view .rt-actions .icon-btn,#room-view .rt-actions .btn.red{width:29px!important;height:29px!important;min-width:29px!important;font-size:13px!important}
+/* أيقونة الإعدادات جوه كبسولة الهيدر (مكان الفراغ الأصفر) */
+#room-view .room-top{position:relative}
+#room-view .rt-actions #room-info-top{display:none!important;visibility:hidden!important;width:0!important;min-width:0!important;margin:0!important;border:0!important;padding:0!important}
+#room-view .rt-actions #room-menu{position:absolute!important;left:62px;top:calc(50% + var(--safe-top,0px)/2);transform:translateY(-50%);width:36px!important;height:36px!important;min-width:36px!important;z-index:5;
+ box-shadow:0 0 14px rgba(150,100,255,.75),0 3px 8px rgba(0,0,0,.45),inset 0 0 8px rgba(255,255,255,.18)!important;border:1.5px solid rgba(190,160,255,.85)!important}
+
 #room-view .rv-chips{transform:scale(.92);transform-origin:center top}
 </style>
 <script src="./roomframes.js?v=4"></script>

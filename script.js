@@ -6739,7 +6739,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           row("\ud83d\udd11 كلمة سر الدخول", r.passcode ? "\u2022\u2022\u2022\u2022" : "بدون", "ri-r-pass", true) + '<div id="ri-box-pass"></div></div>' : "") +
         '<div class="ri-sec-t">الأعضاء</div><div class="ri-card">' +
         row("\ud83d\udc65 قائمة المتواجدين", count(r) + " شخص", "ri-members", true) +
-        (isMod ? row("\ud83d\udeab قائمة الحظر", banIds.length + " محظور", "ri-bans", true) + '<div id="ri-box-bans"></div>' : "") + '</div></div>';
+        (isMod ? row("\ud83d\udeab قائمة الحظر", banIds.length + " محظور", "ri-bans", true) + '<div id="ri-box-bans"></div>' : "") + '</div>' +
+        '<div class="ri-sec-t">خيارات الغرفة</div><div class="ri-card">' +
+        row(UI.roomSpeakerMuted ? "🔊 تشغيل السماعة" : "🔇 كتم السماعة", UI.roomSpeakerMuted ? "مكتومة" : "شغّالة", "ri-spk", true) +
+        (isMod ? row("✋ طلب المايك", r.micApprovalMode ? "مفعّل" : "متوقف", "ri-appr", true) : "") +
+        (isOwner ? row("🧹 مسح الدردشة للجميع", "", "ri-clear", true) : "") + '</div></div>';
     }
     function paint() { openSheet(html()); var sh = $("sheet"); sh.classList.add("room-info-sheet"); wire(); }
     function inlineEditor(boxId, rowId, opts) {
@@ -6785,6 +6789,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         };
       }
       var m = $("ri-members"); if (m) m.onclick = function () { presenceSheet(); };
+      var sp = $("ri-spk"); if (sp) sp.onclick = function () { UI.roomSpeakerMuted = !UI.roomSpeakerMuted; applyRoomSpeakerMuteState(); paint(); };
+      var ap = $("ri-appr"); if (ap) ap.onclick = function () { var nv = !r.micApprovalMode; Promise.resolve(roomRef(r.id).child("micApprovalMode").set(nv)).then(function () { r.micApprovalMode = nv; paint(); }).catch(function () { toast("تعذر التغيير"); }); };
+      var cl = $("ri-clear"); if (cl) cl.onclick = function () {
+        if (!global.confirm("مسح كل الرسائل من الغرفة نهائياً؟ محدش هيشوفها تاني.")) return;
+        var p = (cloud.on && cloud.db && !UI.isGuest) ? roomRef(r.id).child("msgs").remove() : Promise.resolve();
+        Promise.resolve(p).then(function () { r.msgs = []; renderRoomChat(); toast("🧹 تم مسح الدردشة"); saveLocal(); }).catch(function () { toast("تعذر مسح الدردشة"); });
+      };
     }
     paint();
   }
@@ -6888,7 +6899,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       mb.addEventListener("contextmenu", function (e) { e.preventDefault(); });
       mb.addEventListener("click", function (e) { if (longFired) { longFired = false; e.preventDefault(); e.stopPropagation(); return; } toggleMic(); });
     })();
-    on("room-menu", roomMenuSheet);
+    on("room-menu", openRoomInfo);
     on("room-info-btn", openRoomInfo);
     var tabs = document.getElementById("room-tabs");
     if (tabs && !tabs.__w) {
