@@ -222,7 +222,7 @@
     .seat-orb .profile-frame-overlay { position:absolute; left:-28%; top:-28%; width:156%; height:156%; object-fit:contain; z-index:5; pointer-events:none; }
     .pf-frame-item { display:flex; align-items:center; gap:10px; padding:9px; margin:8px 0; border:1px solid var(--line); border-radius:14px; background:rgba(255,255,255,.035); }
     .pf-frame-preview { width:58px; height:58px; flex:0 0 58px; position:relative; display:grid; place-items:center; }
-    .pf-frame-preview img { width:100%; height:100%; object-fit:contain; }
+    .pf-frame-preview img, .pf-frame-preview video { width:100%; height:100%; object-fit:contain; }
     .pf-frame-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
     .pf-frame-info b { font-size:13px; } .pf-frame-info small { color:var(--muted); font-size:10px; }
     .seat-orb.has-profile-frame { overflow:visible !important; z-index:3; border-color:transparent !important; background:transparent !important; }
@@ -1869,7 +1869,7 @@ html,body{overscroll-behavior-y:auto}
 .pf-ent-btns{width:100%;display:flex;flex-direction:column;gap:6px}
 .pf-ent-item .pf-frame-preview{background:radial-gradient(ellipse at center,rgba(255,190,70,.14),rgba(0,0,0,0) 70%)}
 .pf-frame-preview{width:100%!important;height:112px!important;flex:0 0 112px!important;position:relative!important;overflow:hidden!important;display:block!important}
-.pf-frame-preview img{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important}
+.pf-frame-preview img,.pf-frame-preview video{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain!important}
 #pf-frames-list,#pf-entries-list{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important}
 #pf-frames-list>.meta{grid-column:1/-1}
 #pf-frames-list .pf-frame-item{margin:0}
@@ -3467,7 +3467,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 #room-view #room-seats .seat.occ .seat-orb{background:transparent!important}
 </style>
 <script src="./roomframes.js?v=4"></script>
-<script src="./script.js?v=109"></script>
+<script src="./script.js?v=110"></script>
   <script src="./teenpatti.js?v=6"></script>
   <script src="./games.js?v=18"></script>
 <script src="./crash.js?v=11"></script>
