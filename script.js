@@ -5916,7 +5916,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   /* تحميل الصورة قبل العرض عشان ما تظهرش صورة مكسورة وعشان الـ 5 ثواني كاملة تتحسب من أول ظهور */
   function efLoadImg(url, cb) {
-    var done = false, tm, vid = efIsVid(url), im = vid ? document.createElement("video") : new Image();
+    if (efIsVid(url)) { cb(true); return; } /* الفيديو: ما نستناش تحميل مسبق (الموبايل بيتجاهل preload) — الفشل بيتعالج وقت التشغيل */
+    var done = false, tm, vid = false, im = new Image();
     function fin(ok) { if (done) return; done = true; clearTimeout(tm); if (vid) { try { im.removeAttribute("src"); im.load(); } catch (e) { /* */ } } cb(!!ok); }
     if (vid) { im.muted = true; im.preload = "auto"; im.playsInline = true; im.oncanplay = function () { fin(true); }; im.onloadeddata = function () { fin(true); }; }
     else im.onload = function () { fin(true); };
@@ -5988,7 +5989,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         var layer = $("rv-ef-layer");
         if (!layer) { layer = document.createElement("div"); layer.id = "rv-ef-layer"; document.body.appendChild(layer); }
         var el = efBuild(uid, finalUrl, ms, fx); layer.appendChild(el);
-        var vEl = el.querySelector("video.rv-ef-car"); if (vEl) efPlayVideo(vEl, !fx.soundUrl);
+        var vEl = el.querySelector("video.rv-ef-car");
+        if (vEl) {
+          vEl.onerror = function () { /* الفيديو ما اشتغلش → العربية الأساسية بدله */
+            try { var im = document.createElement("img"); im.className = "rv-ef-car"; im.alt = ""; im.src = EF_BUILTIN.imageUrl; vEl.parentNode.replaceChild(im, vEl); vEl = null; } catch (e) { /* */ }
+          };
+          efPlayVideo(vEl, !fx.soundUrl);
+        }
         efPlaySound(fx.soundUrl);
         var done = false;
         function end() {
