@@ -407,38 +407,43 @@ app.post("/luckySend", auth, async (req, res) => {
     const dayRef = db.ref("luckyDaily/" + from + "/" + day);
     const dv = (await dayRef.once("value")).val() || {};
     const dayNet0 = (Number(dv.out) || 0) - (Number(dv.in) || 0);
+    /* ✅ رد سعر الهدية عند الفوز: الجايزة المعروضة في الشريط بتتضاف للمحفظة فوق سعر الهدية (يتقفل من app_settings/luckyStakeBackOnWin = false) */
+    const stakeBack = (await getSetting("luckyStakeBackOnWin", true)) !== false;
     const rolls = Array.from({ length: qty }, () => rollLuckMult(odds, tot)); /* السحب بيتم مرة واحدة قبل الـ transaction */
 
     let outcome = null;
     const tr = await db.ref("luckyStats/" + giftId).transaction((cur) => {
       const s = Object.assign({ in: 0, out: 0, plays: 0, wins: 0, maxWin: 0 }, cur || {});
-      let net = dayNet0, payout = 0, wins = 0, capped = false, wanted = 0, best = 0;
+      let net = dayNet0, payout = 0, back = 0, wins = 0, capped = false, wanted = 0, best = 0;
+      const sb = stakeBack ? price : 0; /* سعر الهدية بيرجع مع كل فوز — وبيتحسب من سقف الصندوق عشان المنصة ما تفلّسش */
       for (const m of rolls) {
         s.in += price; s.plays += 1; net -= price;
         let prize = Math.floor(price * m); wanted += prize;
         const room = Math.min(Math.floor(s.in * poolCap / 100 + reserve - s.out), dailyCap > 0 ? Math.floor(dailyCap - net) : Infinity);
-        if (prize > room) {
+        if (prize > 0 && prize + sb > room) {
           capped = true;
-          const alt = odds.map((o) => Math.floor(price * o.mult)).filter((x) => x <= room && x <= prize).sort((a, z) => z - a)[0];
-          prize = alt != null ? Math.max(0, alt) : 0;
+          const alt = odds.map((o) => Math.floor(price * o.mult)).filter((x) => x > 0 && x + sb <= room && x <= prize).sort((a, z) => z - a)[0];
+          prize = alt != null ? alt : 0;
         }
-        s.out += prize; net += prize; payout += prize;
+        const bk = prize > 0 ? sb : 0;
+        s.out += prize + bk; net += prize + bk; payout += prize; back += bk;
         if (prize > 0) { wins += 1; s.wins += 1; if (prize > s.maxWin) s.maxWin = prize; if (prize > best) best = prize; }
       }
-      outcome = { payout, wins, capped, wanted, best };
+      outcome = { payout, back, wins, capped, wanted, best };
       return s;
     });
     if (!tr.committed || !outcome) { await refund(from, spent); return bail(500, { ok: false, error: "تعذر حساب النتيجة — تم رد الرصيد" }); }
     statsApplied = { total, payout: outcome.payout, qty };
 
     let wallet = spent.wallet;
-    if (outcome.payout > 0) {
+    const credit = outcome.payout + outcome.back; /* الجايزة + سعر الهدية المردود عند الفوز */
+    if (credit > 0) {
       try {
-        const r = await db.ref("economy/wallets/" + from).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + outcome.payout }));
+        const r = await db.ref("economy/wallets/" + from).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + credit }));
         wallet = readWallet(r.snapshot.val());
       } catch (e) {
         await refund(from, spent);
-        await db.ref("luckyStats/" + giftId).transaction((s) => { if (!s) return s; s.in -= total; s.out -= outcome.payout; s.plays -= qty; return s; }).catch(() => {});
+        await db.ref("luckyStats/" + giftId).transaction((s) => { if (!s) return s; s.in -= total; s.out -= credit; s.plays -= qty; return s; }).catch(() => {});
         return bail(500, { ok: false, error: "تعذر إضافة الجائزة — تم رد الرصيد" });
       }
     }
@@ -452,7 +457,7 @@ app.post("/luckySend", auth, async (req, res) => {
     const mult = price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0;
     await Promise.allSettled([
       diamonds > 0 ? db.ref("economy/wallets/" + to).transaction((w) => patchWallet(w, { diamonds: readWallet(w).diamonds + diamonds })) : null,
-      dayRef.transaction((d) => { const o = Object.assign({ in: 0, out: 0 }, d || {}); o.in += total; o.out += outcome.payout; return o; }),
+      dayRef.transaction((d) => { const o = Object.assign({ in: 0, out: 0 }, d || {}); o.in += total; o.out += credit; return o; }),
       db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
       db.ref("publicProfiles/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
       db.ref("users/" + to + "/charm").transaction((x) => (Number(x) || 0) + total),
@@ -460,7 +465,7 @@ app.post("/luckySend", auth, async (req, res) => {
       db.ref("users/" + from + "/xp").transaction((x) => (Number(x) || 0) + Math.floor(total / 10)),
       db.ref("publicProfiles/" + from + "/xp").transaction((x) => (Number(x) || 0) + Math.floor(total / 10)),
       db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: String(g.n || g.name || "هدية"), e: String(g.e || g.emoji || "🍀"), count: qty, price, t: admin.database.ServerValue.TIMESTAMP }),
-      db.ref("economy/transactions").push({ type: "luckyGift", from, to, roomId, giftId, price, qty, payout: outcome.payout, wins: outcome.wins, capped: outcome.capped, diamonds, rtp, t: admin.database.ServerValue.TIMESTAMP }),
+      db.ref("economy/transactions").push({ type: "luckyGift", from, to, roomId, giftId, price, qty, payout: outcome.payout, stakeBack: outcome.back, wins: outcome.wins, capped: outcome.capped, diamonds, rtp, t: admin.database.ServerValue.TIMESTAMP }),
       ...rankBumpAll({ roomId, from, to, room: total, charm: total, wealth: Math.floor(total / 10) }),
     ].filter(Boolean));
 
@@ -480,7 +485,7 @@ app.post("/luckySend", auth, async (req, res) => {
       }
     } catch (be) { console.error("[luckySend] banner", be); }
 
-    const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
+    const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, stakeBack: outcome.back, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
     await txRef.set({ status: "done", result, t: Date.now() }).catch(() => {});
     return res.json(result);
   } catch (e) {

@@ -3151,7 +3151,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         (mine ? "<div class='up-wal'><div class='up-wc c'><span>\ud83e\ude99 \u0639\u0645\u0644\u0627\u062a\u064a</span><b>" + fmtCoins(getTotalSpendableCoins()) + "</b></div><div class='up-wc d'><span>\ud83d\udc8e \u0627\u0644\u0645\u0627\u0633\u0627\u062a</span><b>" + fmtCoins(Math.floor(Number(S.me.diamonds || 0))) + "</b></div></div>" : "") +
         "<div class='pv-h'>\u0634\u0631\u0641</div><div class='pv-hon'>" + hon + "</div>" +
         "<div class='pv-h'>\u0627\u0644\u0633\u064a\u0627\u0631\u0629</div>" +
-        (ae && (ae.imageUrl || ae.name) ? "<div class='pv-car'>" + (ae.imageUrl ? (efIsVid(ae.imageUrl) ? "<video poster='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' src='" + esc(ae.imageUrl) + "#t=0.1' muted playsinline preload='metadata'></video>" : "<img src='" + esc(ae.imageUrl) + "' alt=''>") : "") + "<b>" + esc(ae.name || "\u062f\u062e\u0648\u0644\u064a\u0629") + "</b></div>" : "<div class='pv-empty'>\u0644\u0627 \u062a\u0648\u062c\u062f \u0633\u064a\u0627\u0631\u0629 \u0645\u0641\u0639\u0651\u0644\u0629</div>") +
+        (ae && (ae.imageUrl || ae.name) ? "<div class='pv-car'>" + (ae.imageUrl ? (efIsVid(ae.imageUrl) ? (efThumbUrl(ae.imageUrl) ? "<img src='" + esc(efThumbUrl(ae.imageUrl)) + "' alt='' decoding='async'>" : "<span style='font-size:34px'>\ud83c\udfac</span>") : "<img src='" + esc(ae.imageUrl) + "' alt=''>") : "") + "<b>" + esc(ae.name || "\u062f\u062e\u0648\u0644\u064a\u0629") + "</b></div>" : "<div class='pv-empty'>\u0644\u0627 \u062a\u0648\u062c\u062f \u0633\u064a\u0627\u0631\u0629 \u0645\u0641\u0639\u0651\u0644\u0629</div>") +
         "<div class='pv-h'>\ud83c\udf81 \u062d\u0627\u0626\u0637 \u0627\u0644\u0647\u062f\u0627\u064a\u0627<span>" + total + " \u0647\u062f\u064a\u0629</span></div>" +
         "<div class='pv-wall'>" + (items.length ? items.map(function (x) {
           return "<div class='up-g'><span class='q'>x" + x.c + "</span><div class='e'>" + (x.image ? "<img src='" + esc(x.image) + "' alt=''>" : esc(x.e)) + "</div><div class='n'>" + esc(x.n) + "</div></div>";
@@ -5804,10 +5804,18 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function efOkUrl(u) { u = String(u || ""); return /^(https:\/\/|\.\/|data:image\/)/.test(u); }
   /* 🎬 دخولية فيديو: mp4 / webm / mov (أو أي رابط Cloudinary تحت /video/upload/) */
   function efIsVid(u) { u = String(u || ""); return /\.(mp4|webm|mov|m4v)(\?[^#]*)?(#.*)?$/i.test(u) || /^https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\//i.test(u); }
+  /* صورة مصغّرة خفيفة لفيديو Cloudinary (إطار أول ثانية كـ jpg صغير) — من غير ما نشغّل فيديو في القوائم عشان الموبايل ما يتقلش */
+  function efThumbUrl(url) {
+    var m = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+?)\.(mp4|webm|mov|m4v)(\?[^#]*)?(#.*)?$/i.exec(String(url || ""));
+    return m ? m[1] + "so_0,w_240,c_limit,q_auto/" + m[2] + ".jpg" : "";
+  }
   function efMediaHTML(url, cls, alt) {
-    return efIsVid(url)
-      ? '<span style="position:absolute;inset:0;display:grid;place-items:center;font-size:38px;opacity:.85">🎬</span><video class="' + cls + '" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" src="' + esc(url) + '#t=0.1" muted playsinline webkit-playsinline preload="metadata" style="background:transparent" onloadeddata="this.previousSibling.style.display=\'none\'"></video>'
-      : '<img class="' + cls + '" src="' + esc(url) + '" alt="' + esc(alt || "") + '" loading="lazy">';
+    if (efIsVid(url)) {
+      var t = efThumbUrl(url);
+      return '<span style="position:absolute;inset:0;display:grid;place-items:center;font-size:38px;opacity:.85">🎬</span>' +
+        (t ? '<img class="' + cls + '" src="' + esc(t) + '" alt="' + esc(alt || "") + '" loading="lazy" decoding="async" onerror="this.style.display=\'none\'">' : "");
+    }
+    return '<img class="' + cls + '" src="' + esc(url) + '" alt="' + esc(alt || "") + '" loading="lazy" decoding="async">';
   }
   function efNorm(e) {
     var s = Number(e && e.durationSec); if (!(s >= 3)) s = 5; if (s > 10) s = 10;
@@ -5870,7 +5878,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       "@keyframes rvEfUser{0%,11%{opacity:0;transform:translateY(16px) scale(.92)}20%{opacity:1;transform:translateY(0) scale(1)}82%{opacity:1;transform:translateY(0) scale(1)}95%,100%{opacity:0;transform:translateY(8px) scale(.96)}}" +
       "@keyframes rvEfGlow{0%,100%{opacity:.5}50%{opacity:1}}" +
       "@keyframes rvEfFade{0%{opacity:0}10%{opacity:1}88%{opacity:1}100%{opacity:0}}" +
-      ".rv-ef-car{opacity:var(--op,1)}.rv-ef-emoji{opacity:var(--op,1)}" +
+      ".rv-ef-car{opacity:var(--op,1)}.rv-ef-emoji{opacity:var(--op,1)}video.rv-ef-car{filter:none!important;background:transparent}" +
       /* ملء الشاشة (full = قص يملى الشاشة، fit = الصورة كاملة بدون قص) */
       ".rv-ef.m-full .rv-ef-stage,.rv-ef.m-fit .rv-ef-stage{position:absolute;left:0;top:0;right:0;bottom:0;width:auto;padding:0 10px calc(env(safe-area-inset-bottom,0px) + 12%);justify-content:flex-end;gap:0}" +
       ".rv-ef.m-full .rv-ef-fly,.rv-ef.m-fit .rv-ef-fly{position:absolute;left:0;top:0;right:0;bottom:0;width:auto;animation:rvEfFull var(--ms) both}" +
@@ -6013,23 +6021,39 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       else go("");
     });
   }
+  /* تسخين الكاش: تحميل مسبق لوسائط الدخولية */
+  var efWarmed = {};
+  function efWarm(uid) {
+    try {
+      var fx = efResolve(uid); if (!fx || !fx.imageUrl || efWarmed[fx.imageUrl]) return;
+      efWarmed[fx.imageUrl] = 1;
+      if (efIsVid(fx.imageUrl)) { var v = document.createElement("video"); v.preload = "auto"; v.muted = true; v.src = fx.imageUrl; }
+      else { var im = new Image(); im.src = fx.imageUrl; }
+      if (fx.soundUrl && !/^data:/.test(fx.soundUrl)) { var a = new Audio(); a.preload = "auto"; a.src = fx.soundUrl; }
+    } catch (e) { /* */ }
+  }
   function queueEntryFx(uid) {
-    if (!uid || !UI.roomId || Date.now() < luckyUntil) return;
+    if (!uid || !UI.roomId) return;
     var t = Date.now();
+    efWarm(uid); /* نبدأ تحميل صورة/فيديو الدخولية فوراً عشان تظهر من غير تأخير */
     if (efLast[uid] && t - efLast[uid] < EF_DEDUPE_MS) return; /* نفس الشخص يدخل ويطلع بسرعة = دخولية واحدة */
     efLast[uid] = t;
     if (efQueue.length >= EF_QUEUE_MAX) efQueue.shift(); /* منع التكدس لو دخل ناس كتير مرة واحدة */
     efQueue.push(uid); efNext();
   }
   function attachEntryFx(id) {
-    offDb("entryFx"); efReset(); efLast = {};
+    offDb("entryFx"); efReset(); efLast = {}; efWarmed = {};
     if (!cloud.on || !cloud.db) return;
     var me = S.me && S.me.id, q = roomRef(id).child("listeners"), ready = false;
     onDb("entryFx", q, "child_added", function (snap) {
       if (!ready || snap.key === me) return; /* اللي موجودين قبلي ما يظهروش، وأنا بيظهرلي محلياً */
       queueEntryFx(snap.key);
     });
-    q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
+    q.once("value").then(function (snap) {
+      ready = true;
+      try { efWarm(me); snap.forEach(function (c) { efWarm(c.key); }); } catch (e) { /* */ }
+    }).catch(function () { ready = true; });
+    try { var bi = new Image(); bi.src = EF_BUILTIN.imageUrl; } catch (e) { /* */ }
   }
 
   /* هدايا الحظ بتعدي على Cloud Function مش السيرفر ده، فالكلاينت بيكتب الشريط بنفسه */
@@ -6144,7 +6168,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!job.combo) { cbPending = 0; cbJob = null; } /* اختيار هدية جديدة = إلغاء أي ضغطات كومبو متراكمة للهدية القديمة */
     giftBusy = true;
     var sentTo = [], failMsg = "", giftDiamonds = 0, pre = {};
-    var lkPay = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0, lkBal = null;
+    var lkPay = 0, lkBack = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0, lkBal = null;
     if (lucky) {
       /* الهدايا تطير فوراً، وكل الطلبات تتبعت مع بعض (مش واحد ورا التاني) = سلاسة حتى مع "الجميع" */
       startLuckyMode();
@@ -6171,7 +6195,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           }
           if (Number(res.diamonds) > 0) { giftDiamonds += Number(res.diamonds); if (to === me) S.me.diamonds = Math.max(0, Number(S.me.diamonds || 0)) + Number(res.diamonds); }
           try { renderTop(); } catch (e) { /* */ }
-          lkOk++; if (res.balance != null) lkBal = Number(res.balance); lkPay += Number(res.payout) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
+          lkOk++; if (res.balance != null) lkBal = Number(res.balance); lkPay += Number(res.payout) || 0; lkBack += Number(res.stakeBack) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
           broadcastLuckyFx(r, g, to, res, qty, price, job.targets.length);
         } else {
           for (var q = 0; q < qty; q++) {
@@ -6197,12 +6221,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       refreshMyWallet(); /* الرصيد الحقيقي من المحفظة (فيه الأرباح) بدل تخمين من ردود متوازية */
       var lmsg;
       if (lkRef > 0) lmsg = luckyMessage({ refunded: lkRef, payout: lkPay });
-      else if (lkPay > lkCost) lmsg = "🍀 ربحت " + fmtCoins(lkPay) + " 🪙";
+      else if (lkPay > 0 && lkPay + lkBack > lkCost) lmsg = "🍀 ربحت " + fmtCoins(lkPay) + " 🪙";
       else lmsg = "🍀 لم تربح هذه المرة";
       var tnow = Date.now();
       if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
       toast(lmsg);
-      if (lkPay > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, net: lkPay - lkCost, cost: lkCost, bal: lkBal });
+      if (lkPay > 0 && lkPay + lkBack > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, net: lkPay + lkBack - lkCost, cost: lkCost, bal: lkBal });
     }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
