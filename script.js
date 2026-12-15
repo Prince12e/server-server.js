@@ -6125,8 +6125,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       roomRef(rid).child("seatHearts/" + to).transaction(add); roomRef(rid).child("giftTotal").transaction(add); roomRef(rid).child("giftSenders/" + me).transaction(add);
     }
   }
-  async function sendOneNormal(r, g, to) {
-    return await callEconomyApi("sendGift", { roomId: r.id, toUid: to, giftId: g.id });
+  async function sendOneNormal(r, g, to, qty) {
+    return await callEconomyApi("sendGift", { roomId: r.id, toUid: to, giftId: g.id, qty: qty || 1 });
   }
   async function sendOneLucky(r, g, to, qty) {
     var txId = newTxId(), body = { txId: txId, roomId: r.id, toUid: to, giftId: g.id, qty: qty };
@@ -6198,13 +6198,16 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           lkOk++; if (res.balance != null) lkBal = Number(res.balance); lkPay += Number(res.payout) || 0; lkBack += Number(res.stakeBack) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
           broadcastLuckyFx(r, g, to, res, qty, price, job.targets.length);
         } else {
-          for (var q = 0; q < qty; q++) {
-            res = await sendOneNormal(r, g, to);
+          /* الكمية كلها في طلب واحد (قبل كده كان طلب لكل قطعة = تعليق عند ×100). لو السيرفر قديم ومش بيدعم qty بنكمّل واحد واحد */
+          var q = 0;
+          while (q < qty) {
+            res = await sendOneNormal(r, g, to, qty - q);
             if (!(res && res.ok !== false)) { failMsg = (res && res.error) || "تعذر إرسال الهدية"; break; }
             if (res.balance != null) S.me.coins = Math.max(0, Number(res.balance));
             if (res.senderBonusBalance != null) S.me.senderBonusBalance = Math.max(0, Number(res.senderBonusBalance));
             if (res.diamonds > 0) giftDiamonds += Number(res.diamonds);
-            okCount++;
+            var did = Math.max(1, Math.min(qty - q, Number(res.qty) || 1)); q += did; okCount += did;
+            try { renderTop(); } catch (e) { /* */ }
           }
         }
         if (okCount > 0) {

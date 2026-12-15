@@ -264,6 +264,8 @@ app.post("/sendGift", auth, async (req, res) => {
     if (!Number.isFinite(price) || price <= 0) { console.error("[sendGift] سعر غير صالح للهدية " + giftId, g); return res.status(400).json({ ok: false, error: "سعر الهدية غير صالح" }); }
     const isLuckyG = g.type === "lucky" || !!(g.luck && g.luck.enabled);
     const gName = String(g.n || g.name || "هدية"), gEmoji = String(g.e || g.emoji || "🎁");
+    const qty = clamp(Math.floor(Number(req.body && req.body.qty) || 1), 1, 100); /* كمية الهدية في طلب واحد (بدل 100 طلب ورا بعض) */
+    const total = price * qty;
 
     /* لا تشترط وجود ملف عام منفصل عند الإرسال للنفس؛ قد يكون الحساب
        مسجلاً ومحفظته مهيأة بينما publicProfiles لم يكتمل إنشاؤه بعد.
@@ -273,27 +275,27 @@ app.post("/sendGift", auth, async (req, res) => {
       if (!toExists) return res.status(404).json({ ok: false, error: "المستلم غير موجود" });
     }
 
-    spent = await spend(from, price);
+    spent = await spend(from, total);
     if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ لإرسال هذه الهدية" });
 
     const pct = clamp(Number(await getSetting("diamondPct", 10)), 0, 100);
-    const diamonds = Math.floor(price * pct / 100);
+    const diamonds = Math.floor(total * pct / 100);
     if (diamonds > 0) await db.ref("economy/wallets/" + to).transaction((w) => patchWallet(w, { diamonds: readWallet(w).diamonds + diamonds }));
     done = true; /* من هنا الفلوس اتحركت بشكل سليم */
 
     const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
     await Promise.allSettled([
-      db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((c) => { const n = (c && typeof c === "object") ? Number(c.count || 0) : Number(c || 0); return n + 1; }),
-      db.ref("users/" + to + "/charm").transaction((c) => (Number(c) || 0) + price),
+      db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((c) => { const n = (c && typeof c === "object") ? Number(c.count || 0) : Number(c || 0); return n + qty; }),
+      db.ref("users/" + to + "/charm").transaction((c) => (Number(c) || 0) + total),
       /* نسخة عامة من حائط الهدايا والجاذبية: عشان باقي المستخدمين يشوفوها في ملف المستلم */
-      db.ref("publicProfiles/" + to + "/receivedGifts/" + giftId).transaction((c) => { const n = (c && typeof c === "object") ? Number(c.count || 0) : Number(c || 0); return n + 1; }),
-      db.ref("publicProfiles/" + to + "/charm").transaction((c) => (Number(c) || 0) + price),
+      db.ref("publicProfiles/" + to + "/receivedGifts/" + giftId).transaction((c) => { const n = (c && typeof c === "object") ? Number(c.count || 0) : Number(c || 0); return n + qty; }),
+      db.ref("publicProfiles/" + to + "/charm").transaction((c) => (Number(c) || 0) + total),
       /* قيمة الثروة للمرسل: 1 كوينز = 1 ثروة (هدايا الحظ كل 10 = 1) */
-      db.ref("users/" + from + "/xp").transaction((c) => (Number(c) || 0) + (isLuckyG ? Math.floor(price / 10) : price)),
-      db.ref("publicProfiles/" + from + "/xp").transaction((c) => (Number(c) || 0) + (isLuckyG ? Math.floor(price / 10) : price)),
-      db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: gName, e: gEmoji, count: 1, price, t: admin.database.ServerValue.TIMESTAMP }),
-      db.ref("economy/transactions").push({ type: "gift", from, to, roomId, giftId, price, diamonds, pct, t: admin.database.ServerValue.TIMESTAMP }),
-      ...rankBumpAll({ roomId, from, to, room: price, charm: price, wealth: isLuckyG ? Math.floor(price / 10) : price }),
+      db.ref("users/" + from + "/xp").transaction((c) => (Number(c) || 0) + (isLuckyG ? Math.floor(total / 10) : total)),
+      db.ref("publicProfiles/" + from + "/xp").transaction((c) => (Number(c) || 0) + (isLuckyG ? Math.floor(total / 10) : total)),
+      db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: gName, e: gEmoji, count: qty, price, t: admin.database.ServerValue.TIMESTAMP }),
+      db.ref("economy/transactions").push({ type: "gift", from, to, roomId, giftId, price, qty, diamonds, pct, t: admin.database.ServerValue.TIMESTAMP }),
+      ...rankBumpAll({ roomId, from, to, room: total, charm: total, wealth: isLuckyG ? Math.floor(total / 10) : total }),
     ]);
     /* شريط الهدية العام: بيظهر فوق في كل الغرف والرئيسية عند كل المستخدمين (لا يؤثر على نجاح الإرسال لو فشل) */
     try {
@@ -313,13 +315,13 @@ app.post("/sendGift", auth, async (req, res) => {
           from, to, roomId,
           fromName: String(F.name || fromName || ""), fromSid: String(F.specialId || ""), fromPhoto: String(F.photo || ""),
           toName: String(T.name || ""), toSid: String(T.specialId || ""),
-          giftId, n: gName, e: gEmoji, img: String(g.gifUrl || g.image || ""), p: price,
+          giftId, n: gName, e: gEmoji, img: String(g.gifUrl || g.image || ""), p: price, qty,
           t: admin.database.ServerValue.TIMESTAMP
         });
         setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
       }
     } catch (be) { console.error("[sendGift] banner", be); }
-    res.json({ ok: true, balance: spent.wallet.balance, senderBonusBalance: spent.wallet.senderBonusBalance, price, giftId, diamonds });
+    res.json({ ok: true, balance: spent.wallet.balance, senderBonusBalance: spent.wallet.senderBonusBalance, price, qty, giftId, diamonds });
   } catch (e) {
     console.error("[sendGift]", e);
     if (spent && spent.ok && !done) { try { await refund(from, spent); } catch (r) { console.error("[sendGift] فشل الرد!", from, spent, r); } }
