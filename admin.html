@@ -843,7 +843,7 @@ const isVid=u=>EN_VID_RE.test(String(u||"").trim());
 const entMediaOk=u=>EN_IMG_RE.test(u)||EN_VID_RE.test(u);
 const ENT_MEDIA_ERR="رابط الدخولية لازم https وينتهي بـ GIF أو PNG أو WEBP أو MP4";
 /* عنصر معاينة صغير: صورة أو فيديو (صامت) */
-function mediaThumb(url,cls){const u=esc(url);return isVid(url)?'<video class="'+(cls||"")+'" src="'+u+'#t=0.1" muted playsinline preload="metadata" style="object-fit:contain"></video>':'<img class="'+(cls||"")+'" src="'+u+'" alt="">'}
+function mediaThumb(url,cls){const u=esc(url);return isVid(url)?'<video class="'+(cls||"")+'" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" src="'+u+'#t=0.1" muted playsinline preload="metadata" style="object-fit:contain"></video>':'<img class="'+(cls||"")+'" src="'+u+'" alt="">'}
 /* يقرا طول الفيديو من الميتاداتا ويظبط خانة المدة (3–10 ثواني) */
 function entVidDur(url){return new Promise(res=>{if(!isVid(url))return res(0);const v=document.createElement("video");let done=false;const fin=d=>{if(done)return;done=true;clearTimeout(t);try{v.removeAttribute("src");v.load()}catch(e){}res(d)};
   const t=setTimeout(()=>fin(0),12000);v.preload="metadata";v.muted=true;v.onloadedmetadata=()=>fin(isFinite(v.duration)?v.duration:0);v.onerror=()=>fin(0);v.src=url})}
