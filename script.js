@@ -6067,7 +6067,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       '<img class="fr" alt="" src="' + LP_FRAME_SRC + '">' +
       '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
       (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') +
-      (res.cost != null ? '<div class="s">سعر الهدايا: -' + fmtCoins(Number(res.cost)) + '</div>' : '') +
+      (res.cost != null ? '<div class="s">سعر الهدية: ' + fmtCoins(Number(res.cost)) + '</div>' : '') +
       '</div>' +
       '<img class="tg" alt="" src="' + LP_TIGER_SRC + '">';
     if (okPhoto) el.firstChild.style.backgroundImage = "url('" + photo + "')";
@@ -6561,7 +6561,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var tnow = Date.now();
       if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
       toast(lmsg);
-      if (lkPay > 0 && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, cost: lkCost });
+      if (lkPay > 0 && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, cost: price });
     }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
