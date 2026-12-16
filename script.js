@@ -781,6 +781,97 @@
       var m2 = await callEconomyApi("agent/me", {}); if (m2.ok) fillLog(m2);
     };
   }
+  /* ===== 🛡️ لوحة السوبر أدمن: إرسال إطار / دخولية بالـ ID + تفعيل شارة BD ===== */
+  async function openSuperAdminPanel() {
+    var old = $("sa-sheet"); if (old) old.remove();
+    var o = document.createElement("div"); o.id = "sa-sheet";
+    o.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center";
+    var inp = "width:100%;padding:12px;border-radius:12px;border:1px solid #444;background:#111;color:#fff;box-sizing:border-box";
+    var tabCss = "flex:1;padding:10px 4px;border:0;border-radius:10px;font-weight:800;font-size:14px;";
+    o.innerHTML = '<div style="width:100%;max-width:480px;max-height:90vh;overflow:auto;background:#1a1a24;color:#fff;border-radius:20px 20px 0 0;padding:18px;direction:rtl;font-family:inherit">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">🛡️ سوبر أدمن</b><button id="sa-x" type="button" style="background:none;border:0;color:#fff;font-size:22px">✕</button></div>' +
+      '<input id="sa-to" inputmode="numeric" placeholder="ID المستخدم" style="' + inp + ';margin:12px 0 8px">' +
+      '<div id="sa-who" style="min-height:20px;font-size:13px;opacity:.85;margin-bottom:10px"></div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:12px"><button id="sa-t-frame" type="button" style="' + tabCss + '">🖼️ إطار</button><button id="sa-t-ent" type="button" style="' + tabCss + '">🚗 دخولية</button><button id="sa-t-bd" type="button" style="' + tabCss + '">BD</button></div>' +
+      '<div id="sa-body"><div style="opacity:.7;text-align:center;padding:14px">جاري التحميل...</div></div></div>';
+    document.body.appendChild(o);
+    var close = function () { o.remove(); };
+    o.onclick = function (e) { if (e.target === o) close(); };
+    $("sa-x").onclick = close;
+
+    var me = await callEconomyApi("superadmin/me", {});
+    if (!me.ok) { toast(me.error || "تعذر تحميل لوحة السوبر أدمن"); close(); return; }
+
+    var tab = "frame", picked = "", whoBd = null;
+    function paintTabs() {
+      [["frame", "sa-t-frame"], ["ent", "sa-t-ent"], ["bd", "sa-t-bd"]].forEach(function (t) {
+        var b = $(t[1]); b.style.background = tab === t[0] ? "#f5b700" : "#2a2a38"; b.style.color = tab === t[0] ? "#222" : "#fff";
+      });
+    }
+    function gridHtml(list, empty) {
+      if (!list.length) return '<div style="opacity:.6;text-align:center;padding:14px">' + empty + '</div>';
+      return '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + list.map(function (it) {
+        var on = picked === it.id;
+        return '<button type="button" data-pick="' + esc(it.id) + '" style="border:2px solid ' + (on ? "#f5b700" : "#333") + ';background:#111;border-radius:12px;padding:6px;color:#fff;display:flex;flex-direction:column;align-items:center;gap:4px">' +
+          '<img src="' + esc(it.imageUrl) + '" alt="" style="width:100%;height:70px;object-fit:contain"><span style="font-size:11px;line-height:1.2;word-break:break-word">' + esc(it.name) + '</span><span style="font-size:10px;opacity:.65">' + (Number(it.days) > 0 ? esc(String(it.days)) + " يوم" : "دائم") + '</span></button>';
+      }).join("") + '</div>';
+    }
+    function paint() {
+      paintTabs();
+      var box = $("sa-body");
+      if (tab === "bd") {
+        box.innerHTML = '<div style="text-align:center;margin-bottom:10px">' + RVB.bd() + '</div>' +
+          '<div style="display:flex;gap:8px"><button id="sa-bd-on" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:15px">تفعيل BD</button>' +
+          '<button id="sa-bd-off" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#3a2a2a;color:#fff;font-weight:800;font-size:15px">إلغاء BD</button></div>' +
+          '<div style="margin-top:14px;font-weight:700">فريقي (' + ((me.team || []).length) + ')</div>' +
+          '<div style="font-size:13px">' + ((me.team || []).map(function (m) { return '<div style="padding:7px 0;border-bottom:1px solid #333">' + esc(m.name || "مستخدم") + ' — ' + esc(m.specialId || "") + '</div>'; }).join("") || '<div style="opacity:.6;padding:6px 0">مفيش BD في فريقك لسه</div>') + '</div>';
+        $("sa-bd-on").onclick = function () { setBd(true); };
+        $("sa-bd-off").onclick = function () { setBd(false); };
+        return;
+      }
+      var list = tab === "frame" ? me.frames : me.entrances;
+      box.innerHTML = gridHtml(list || [], tab === "frame" ? "مفيش إطارات في رصيدك — اطلبها من الإدارة" : "مفيش دخوليات في رصيدك — اطلبها من الإدارة") +
+        '<button id="sa-send" type="button" style="width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:16px">' + (tab === "frame" ? "إرسال الإطار" : "إرسال الدخولية") + '</button>';
+      var items = box.querySelectorAll("[data-pick]");
+      for (var i = 0; i < items.length; i++) items[i].onclick = function () { picked = this.getAttribute("data-pick"); paint(); };
+      $("sa-send").onclick = send;
+    }
+    $("sa-t-frame").onclick = function () { tab = "frame"; picked = ""; paint(); };
+    $("sa-t-ent").onclick = function () { tab = "ent"; picked = ""; paint(); };
+    $("sa-t-bd").onclick = function () { tab = "bd"; picked = ""; paint(); };
+
+    var tmr = null;
+    $("sa-to").oninput = function () {
+      clearTimeout(tmr); $("sa-who").textContent = ""; whoBd = null;
+      var v = this.value.trim(); if (v.length < 5) return;
+      tmr = setTimeout(async function () {
+        var r = await callEconomyApi("superadmin/lookup", { to: v });
+        if (r.ok) { whoBd = !!r.user.bd; $("sa-who").textContent = "✅ " + (r.user.name || "مستخدم") + " — " + r.user.specialId + (whoBd ? " • BD مفعّل" : ""); }
+        else $("sa-who").textContent = "❌ " + (r.error || "مش لاقيه");
+      }, 400);
+    };
+    async function send() {
+      var to = $("sa-to").value.trim();
+      if (!to) { toast("اكتب ID المستخدم"); return; }
+      if (!picked) { toast(tab === "frame" ? "اختار إطار" : "اختار دخولية"); return; }
+      if (!global.confirm((tab === "frame" ? "إرسال الإطار إلى " : "إرسال الدخولية إلى ") + ($("sa-who").textContent || to) + " ؟")) return;
+      var btn = $("sa-send"); btn.disabled = true;
+      var r = await callEconomyApi(tab === "frame" ? "superadmin/sendFrame" : "superadmin/sendEntrance", tab === "frame" ? { to: to, frameId: picked } : { to: to, entranceId: picked });
+      btn.disabled = false;
+      if (!r.ok) { toast(r.error || "تعذر الإرسال"); return; }
+      toast("تم الإرسال ✅");
+    }
+    async function setBd(active) {
+      var to = $("sa-to").value.trim();
+      if (!to) { toast("اكتب ID المستخدم"); return; }
+      var r = await callEconomyApi("superadmin/setBD", { to: to, active: active });
+      if (!r.ok) { toast(r.error || "تعذر التنفيذ"); return; }
+      toast(active ? "تم تفعيل BD ✅" : "تم إلغاء BD");
+      $("sa-to").oninput && $("sa-to").oninput.call($("sa-to"));
+      var m2 = await callEconomyApi("superadmin/me", {}); if (m2.ok) { me = m2; paint(); }
+    }
+    paint();
+  }
   async function stopLocalMic() {
     stopLocalVoiceMeter();
     if (voice.localTrack) {
@@ -1682,6 +1773,7 @@
     setTimeout(function () { if (S && !(S.customGifts && S.customGifts.length)) pullGiftsFromServer(); }, 3500);
     try { attachGiftBanner(); } catch (e) { /* */ }
 
+    onDb("app", cloud.db.ref("bdBadges"), "value", function (bs) { cloud.bdBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("agentBadges"), "value", function (bs) { cloud.agentBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("publicProfiles"), "value", function (ps) {
       var val = ps.val() || {};
@@ -1703,6 +1795,7 @@
       if (typeof priv.xp === "number") S.me.xp = Math.max(Number(S.me.xp || 0), priv.xp);
       if (typeof priv.isAdmin === "boolean") S.me.isAdmin = priv.isAdmin;
       S.me.isAgent = priv.isAgent === true;
+      S.me.isSuperAdmin = priv.isSuperAdmin === true;
       if (typeof priv.verified === "boolean") S.me.verified = priv.verified;
       if (typeof priv.specialId === "string" && /^\d{7}$/.test(priv.specialId.trim()) && Number(priv.specialId.trim()) >= CONFIG.initialSpecialIdNumber) {
         S.me.specialId = priv.specialId.trim();
@@ -2631,6 +2724,7 @@
     if ((e = $("rv-exit-dlg"))) push(e, function () { rvExitClose(); return true; });
     if ((e = $("cr")) && shown(e)) push(e, function () { return !!(global.RVCrash && global.RVCrash.close()); });
     if ((e = $("agent-sheet"))) push(e, function () { return clickIn(e, "#ag-x"); });
+    if ((e = $("sa-sheet"))) push(e, function () { return clickIn(e, "#sa-x"); });
     if ((e = $("rc-page"))) push(e, function () { closeRoomCreatePage(); return true; });
     if ((e = $("rbg-prev"))) push(e, function () { return clickIn(e, ".rbgp-x"); });
     if ((e = $("rbg-page"))) push(e, function () { return clickIn(e, ".rbgg-back"); });
@@ -2941,6 +3035,7 @@ var RVB = (function () {
       default: return pill("ag", { a: "#2563eb", b: "#0b1f5c", c: "#7dd3fc", t: "#fff" }, icoCoin(), "Coins Seller");
     }
   }
+  function bd() { ensure(); return pill("ag", { a: "#f97316", b: "#7c2d12", c: "#fed7aa", t: "#fff" }, icoShield("#fdba74", "#c2410c", "#fff7ed"), "BD"); }
   function admin() { ensure(); return pill("ag", { a: "#3b82f6", b: "#1e3a8a", c: "#bfdbfe", t: "#fff" }, icoShield("#60a5fa", "#1d4ed8", "#e0f2fe"), "Admin"); }
   /* مستوى الثروة: درع بجوهرة، اللون يتغير حسب المدى */
   var LV = [[95, "#fff1a8", "#f59e0b", "#e11d48", "#ffd7e0"], [80, "#fb7185", "#9f1239", "#ef4444", "#ffe4e6"], [60, "#c084fc", "#581c87", "#a855f7", "#f3e8ff"],
@@ -2957,8 +3052,9 @@ var RVB = (function () {
     ensure(); n = Math.max(0, Math.floor(Number(n) || 0)); var t = tier(CH, n);
     return pill("ch", { a: t[3], b: t[2], c: t[1], t: "#fff" }, icoHeart(t[1], t[2]), n);
   }
-  return { agent: agent, admin: admin, level: level, charm: charm, AGENTS: AGENTS, ensure: ensure };
+  return { agent: agent, bd: bd, admin: admin, level: level, charm: charm, AGENTS: AGENTS, ensure: ensure };
 })();
+function bdBadgeOf(id) { try { return ((cloud && cloud.bdBadges) || {})[id] === true; } catch (e) { return false; } }
 function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id] || ""; } catch (e) { return ""; } }
 
   function ensureUserPageStyle() {
@@ -3124,6 +3220,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var agb = agentBadgeOf(id), fem = u.gender === "\u0623\u0646\u062b\u0649";
     var hon = "";
     if (agb) hon += "<span class='pv-hb'>" + RVB.agent(agb) + "</span>";
+    if (bdBadgeOf(id)) hon += "<span class='pv-hb'>" + RVB.bd() + "</span>";
     if (u.isAdmin) hon += "<span class='pv-hb'>" + RVB.admin() + "</span>";
     if (u.verified) hon += "<span class='pv-hb'>\u2705 \u0645\u0648\u062b\u0642</span>";
     if (vip) hon += "<span class='pv-hb'>\ud83d\udc51 VIP" + vip + "</span>";
@@ -3236,7 +3333,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (blockedByMe) sec += chip("us-unblk", "🔓", "إلغاء الحظر");
       else if (!blockedByThem) sec += chip("us-blk", "🚫", "حظر", "danger");
     }
-    var roleChips = (isOwnerU ? "<span class='rpf-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpf-role m'>🛡️ مشرف</span>" : "") + (seat ? "<span class='rpf-role s'>🎙️ على المقعد " + (si + 1) + "</span>" : "") + (agentBadgeOf(id) ? RVB.agent(agentBadgeOf(id)) : "") + RVB.level(lvl) + RVB.charm(ch);
+    var roleChips = (isOwnerU ? "<span class='rpf-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpf-role m'>🛡️ مشرف</span>" : "") + (seat ? "<span class='rpf-role s'>🎙️ على المقعد " + (si + 1) + "</span>" : "") + (agentBadgeOf(id) ? RVB.agent(agentBadgeOf(id)) : "") + (bdBadgeOf(id) ? RVB.bd() : "") + RVB.level(lvl) + RVB.charm(ch);
     openSheet("<div class='rpf'>" +
       "<div class='rpf-hero'>" +
         (!mine ? "<button id='us-report' type='button' class='rpf-report'>🚩 إبلاغ</button>" : "") +
@@ -3721,7 +3818,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("pf-user-level").innerHTML = RVB.level(computeLevelFromXp(u.xp || 0));
     $("pf-charm-level").innerHTML = RVB.charm(getCharmLevel(u.charm || 0));
     var agHost = $("pf-agent-badge");
-    if (agHost) { var agk = agentBadgeOf(S.me.id); agHost.innerHTML = (agk ? RVB.agent(agk) : "") + (u.isAdmin ? RVB.admin() : ""); }
+    if (agHost) { var agk = agentBadgeOf(S.me.id); agHost.innerHTML = (agk ? RVB.agent(agk) : "") + (bdBadgeOf(S.me.id) ? RVB.bd() : "") + (u.isAdmin ? RVB.admin() : ""); }
     $("pf-vip-badge").textContent = "VIP " + (getEffectiveVip(u) || 0);
     renderProfileFramesBag();
     renderFrameStore();
@@ -3734,6 +3831,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("pf-blocked-count").textContent = (S.blocked || []).length;
     $("pf-admin-btn").classList.toggle("hidden", !u.isAdmin);
     $("pf-agent-btn").classList.toggle("hidden", !(u.isAgent || (u.id === S.me.id && S.me.isAgent)));
+    if ($("pf-superadmin-btn")) $("pf-superadmin-btn").classList.toggle("hidden", !(u.id === S.me.id && S.me.isSuperAdmin));
     $("pf-verified-badge").classList.toggle("hidden", !u.verified);
     var stt = S.settings || {};
     if ($("ps-notif")) { $("ps-notif").checked = stt.notif !== false; $("ps-sound").checked = stt.sound !== false; $("ps-hide").checked = !!stt.hideFromSearch; }
@@ -4637,6 +4735,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("floating-orb-leave", function (e) { e.stopPropagation(); leaveRoom(true); });
     on("pf-admin-btn", function () { location.href = "admin.html"; });
     on("pf-agent-btn", function () { openAgentPanel(); });
+    on("pf-superadmin-btn", function () { openSuperAdminPanel(); });
     on("fab-create", function () { createRoomSheet(); });
     on("home-create-btn", function () { createRoomSheet(); });
     wireRoomExtras(); wireExtras();

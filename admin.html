@@ -311,6 +311,54 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <div class="scroll"><table><thead><tr><th>الوكيل</th><th>ID</th><th>الرصيد 🪙</th><th>استلم</th><th>أرسل</th><th>الشارة</th><th>الحالة</th></tr></thead><tbody id="ag-body"></tbody></table></div>
       </div>
     </section>
+    <section data-sec="grant" class="hidden">
+      <div class="card"><h2>🎁 منح إطار / دخولية</h2>
+        <p class="mut">اكتب ID المستخدم، اختار إطار أو دخولية من المكتبة، وحدد المدة. بيتفعّل على حسابه فورًا.</p>
+        <label>ID المستخدم (الـ ID الخاص)<input id="gr-user" type="text" inputmode="numeric" placeholder="مثال: 1000001" autocomplete="off" /></label>
+        <div class="row" style="margin-top:8px">
+          <label>النوع<select id="gr-type"><option value="frame">🖼️ إطار</option><option value="entrance">🚗 دخولية</option></select></label>
+          <label class="grow">العنصر<select id="gr-item"></select></label>
+          <label>المدة (أيام، 0 = دائم)<input id="gr-days" type="number" min="0" step="any" value="7" style="width:110px" /></label>
+        </div>
+        <div class="row" style="margin-top:10px"><button class="btn ok" id="gr-send" type="button">🎁 منح</button></div>
+        <div id="gr-status" class="mut" style="margin-top:8px"></div>
+      </div>
+    </section>
+    <section data-sec="superadmins" class="hidden">
+      <div class="card"><h2>🛡️ لوحة السوبر أدمن</h2>
+        <p class="mut">تعيّن سوبر أدمن، وتبعتله إطارات ودخوليات في رصيده وتحدد مدة صلاحيتها. هو يبعتها للمستخدمين من رصيده بس، وتقدر تسحبها من أي مستخدم.</p>
+        <div class="row"><label class="grow">ID المستخدم (الـ ID الخاص)<input id="sa-user" type="text" inputmode="numeric" /></label></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ok" id="sa-on" type="button">➕ تعيين كسوبر أدمن</button>
+          <button class="btn bad" id="sa-off" type="button">🚫 إلغاء السوبر أدمن</button>
+        </div>
+      </div>
+      <div class="card"><h3>السوبر أدمن</h3>
+        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>إطارات</th><th>دخوليات</th><th>فريق BD</th><th></th></tr></thead><tbody id="sa-body"></tbody></table></div>
+      </div>
+      <div class="card hidden" id="sa-detail">
+        <h3 id="sa-dt">—</h3>
+        <h4 style="margin:10px 0 6px">➕ إرسال لرصيده</h4>
+        <div class="row">
+          <label>النوع<select id="sa-type"><option value="frame">🖼️ إطار</option><option value="entrance">🚗 دخولية</option></select></label>
+          <label class="grow">العنصر<select id="sa-item"></select></label>
+          <label>مدة الصلاحية (أيام، 0 = دائم)<input id="sa-days" type="number" min="0" step="any" value="7" style="width:110px" /></label>
+          <button class="btn ok" id="sa-stock-add" type="button">إرسال للرصيد</button>
+        </div>
+        <h4 style="margin:14px 0 6px">📦 رصيده</h4>
+        <div class="scroll"><table><thead><tr><th>النوع</th><th>الاسم</th><th>المدة</th><th></th></tr></thead><tbody id="sa-stock"></tbody></table></div>
+        <h4 style="margin:14px 0 6px">📜 اللي أرسله للمستخدمين</h4>
+        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>العنصر</th><th>ينتهي</th><th>التاريخ</th><th></th></tr></thead><tbody id="sa-grants"></tbody></table></div>
+        <h4 style="margin:14px 0 6px">👥 فريق BD</h4>
+        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th></th></tr></thead><tbody id="sa-team"></tbody></table></div>
+      </div>
+    </section>
+    <section data-sec="bd" class="hidden">
+      <div class="card"><h2>👥 لوحة فريق BD</h2>
+        <p class="mut">كل الـ BD وتابعين لأنهي سوبر أدمن. السوبر أدمن هو اللي بيفعّل الـ BD في فريقه، وتقدر تشيله من هنا.</p>
+        <div class="scroll"><table><thead><tr><th>BD</th><th>ID</th><th>تابع لسوبر أدمن</th><th>من</th><th></th></tr></thead><tbody id="bd-body"></tbody></table></div>
+      </div>
+    </section>
     <section data-sec="games" class="hidden">
       <div class="card">
         <h2>🎮 الألعاب (قسم الألعاب جوه الغرفة)</h2>
@@ -587,9 +635,9 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
-function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad()}
+function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="superadmins"&&typeof saLoad==="function"&&auth.currentUser)saLoad();if(k==="grant"&&typeof grFill==="function")grFill();if(k==="bd"&&typeof bdLoad==="function"&&auth.currentUser)bdLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
 
 $("login-btn").onclick=async()=>{
@@ -1303,6 +1351,91 @@ async function agLoad(){
   $("ag-off").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");if(confirm("إلغاء وكالة هذا المستخدم؟ رصيده هيفضل محفوظ."))act("/admin/agentSet",{user:u(),active:false},()=>"تم إلغاء الوكالة")};
   $("ag-fund").onclick=()=>{if(!u()||n()<1)return toast("اكتب ID وكمية");if(confirm("إرسال "+num(n())+" عملة لرصيد الوكيل؟"))act("/admin/agentFund",{user:u(),amount:n()},d=>"تم ✅ رصيد الوكيل: "+num(d.balance))};
   $("ag-take").onclick=()=>{if(!u()||n()<1)return toast("اكتب ID وكمية");if(confirm("سحب "+num(n())+" عملة من رصيد الوكيل؟"))act("/admin/agentFund",{user:u(),amount:-n()},d=>"تم ✅ رصيد الوكيل: "+num(d.balance))};
+})();
+
+/* ===== 🎁 منح إطار / دخولية بالـ ID ===== */
+function grFill(){
+  const t=$("gr-type").value,src=(t==="frame"?FR:entCat())||{};
+  $("gr-item").innerHTML=Object.keys(src).filter(k=>src[k]&&src[k].imageUrl&&src[k].active!==false).map(k=>`<option value="${esc(k)}">${esc(src[k].name||k)}</option>`).join("")||`<option value="">— مفيش عناصر في المكتبة —</option>`;
+}
+$("gr-type").onchange=grFill;
+$("gr-send").onclick=()=>run(async()=>{
+  const typed=$("gr-user").value.trim(),type=$("gr-type").value,id=$("gr-item").value,st=$("gr-status");
+  if(!typed)return toast("اكتب ID المستخدم");
+  if(!id)return toast("اختار العنصر");
+  const uid=Object.keys(P||{}).find(k=>String((P[k]||{}).specialId||"").trim()===typed||k===typed);
+  if(!uid)return toast("لم يتم العثور على مستخدم بهذا ID");
+  const days=Math.max(0,Number($("gr-days").value)||0),expiresAt=days?Date.now()+Math.round(days*86400000):0,now=Date.now();
+  let name;
+  if(type==="frame"){
+    const f=FR[id];if(!f||!f.imageUrl)return toast("الإطار غير موجود في المكتبة");
+    name=f.name||"إطار";
+    await db.ref("users/"+uid+"/profileFrames/"+id).set({id,name,imageUrl:f.imageUrl,grantedAt:now,expiresAt,source:"admin"});
+    const act={id,name,imageUrl:f.imageUrl,expiresAt};
+    await db.ref("publicProfiles/"+uid+"/activeProfileFrame").set(act);
+    await db.ref("users/"+uid+"/activeProfileFrame").set(act);
+    await audit({action:"grantProfileFrame",targetUid:uid,note:name+" — "+(expiresAt?new Date(expiresAt).toLocaleString("ar-EG"):"بدون انتهاء")});
+  }else{
+    const e=entCat()[id];if(!e||!e.imageUrl)return toast("الدخولية غير موجودة في المكتبة");
+    name=e.name||"دخولية";
+    const item={id,name,imageUrl:e.imageUrl,soundUrl:e.soundUrl||"",durationSec:e.durationSec||5};
+    await db.ref("users/"+uid+"/entrances/"+id).set(Object.assign({grantedAt:now,expiresAt,source:"admin"},item));
+    const act=Object.assign({expiresAt},item);
+    await db.ref("publicProfiles/"+uid+"/activeEntrance").set(act);
+    await db.ref("users/"+uid+"/activeEntrance").set(act);
+    await audit({action:"grantEntrance",targetUid:uid,note:name});
+  }
+  const who=(P[uid]||{}).name||uid;
+  st.textContent="✅ تم منح «"+name+"» إلى "+who+" — "+(expiresAt?new Date(expiresAt).toLocaleString("ar-EG"):"بدون انتهاء");
+  $("gr-user").value="";toast("تم المنح 🎁");
+});
+
+/* ===== 🛡️ السوبر أدمن + 👥 فريق BD ===== */
+let SA_SEL="";
+const saWhen=t=>t?new Date(Number(t)).toLocaleString("ar-EG"):"دائم";
+const saDur=d=>Number(d)>0?(Number(d)+" يوم"):"دائم";
+async function saLoad(){
+  try{
+    const d=await callApi("/admin/superAdminList");
+    $("sa-body").innerHTML=(d.superAdmins||[]).map(a=>`<tr><td>${esc(a.name||"—")}</td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.frames)}</td><td>${num(a.entrances)}</td><td>${num(a.bd)}</td><td><button class="btn sm" data-sa-open="${esc(a.specialId||a.uid)}">إدارة</button></td></tr>`).join("")||`<tr><td colspan="6" class="mut">مفيش سوبر أدمن لسه</td></tr>`;
+    if(SA_SEL)saDetail();
+  }catch(e){toast(e.message||"تعذر تحميل القائمة")}
+}
+function saFillItems(){
+  const t=$("sa-type").value;let src=t==="frame"?(typeof FR!=="undefined"?FR:{}):entCat();src=src||{};
+  $("sa-item").innerHTML=Object.keys(src).filter(k=>src[k]&&src[k].imageUrl&&src[k].active!==false).map(k=>`<option value="${esc(k)}">${esc(src[k].name||k)}</option>`).join("")||`<option value="">— مفيش عناصر في المكتبة —</option>`;
+}
+async function saDetail(){
+  if(!SA_SEL)return;
+  try{
+    const d=await callApi("/admin/superAdminDetail",{user:SA_SEL});
+    $("sa-detail").classList.remove("hidden");
+    $("sa-dt").textContent="🛡️ "+(d.sa.name||"—")+" — "+(d.sa.specialId||d.sa.uid);
+    saFillItems();
+    const row=(k,x)=>`<tr><td>${k==="frame"?"🖼️ إطار":"🚗 دخولية"}</td><td>${esc(x.name)}</td><td>${saDur(x.days)}</td><td><button class="btn bad sm" data-sa-rm="${esc(x.id)}" data-sa-k="${k}">سحب من الرصيد</button></td></tr>`;
+    $("sa-stock").innerHTML=(d.frames||[]).map(x=>row("frame",x)).join("")+(d.entrances||[]).map(x=>row("entrance",x)).join("")||`<tr><td colspan="4" class="mut">الرصيد فاضي</td></tr>`;
+    $("sa-grants").innerHTML=(d.grants||[]).map(g=>`<tr><td class="mut">${esc(g.to)}</td><td>${g.type==="frame"?"🖼️":"🚗"} ${esc(g.name)}</td><td>${esc(saWhen(g.expiresAt))}</td><td>${esc(new Date(Number(g.t)).toLocaleString("ar-EG"))}</td><td>${g.revoked?'<span class="mut">اتسحب</span>':`<button class="btn bad sm" data-sa-rev="${esc(g.id)}">سحب من المستخدم</button>`}</td></tr>`).join("")||`<tr><td colspan="5" class="mut">لسه ما أرسلش حاجة</td></tr>`;
+    $("sa-team").innerHTML=(d.team||[]).map(b=>`<tr><td>${esc(b.name||"—")}</td><td>${esc(b.specialId||b.uid)}</td><td><button class="btn bad sm" data-bd-rm="${esc(b.specialId||b.uid)}">إزالة BD</button></td></tr>`).join("")||`<tr><td colspan="3" class="mut">مفيش BD في فريقه</td></tr>`;
+  }catch(e){toast(e.message||"تعذر تحميل التفاصيل")}
+}
+async function bdLoad(){
+  try{
+    const d=await callApi("/admin/bdList");
+    $("bd-body").innerHTML=(d.bds||[]).map(b=>`<tr><td>${esc(b.name||"—")}</td><td>${esc(b.specialId||b.uid)}</td><td>${esc((b.sa&&b.sa.name)||"—")} <span class="mut">${esc((b.sa&&b.sa.specialId)||"")}</span></td><td>${esc(b.t?new Date(Number(b.t)).toLocaleString("ar-EG"):"—")}</td><td><button class="btn bad sm" data-bd-rm="${esc(b.specialId||b.uid)}">إزالة BD</button></td></tr>`).join("")||`<tr><td colspan="5" class="mut">مفيش BD لسه</td></tr>`;
+  }catch(e){toast(e.message||"تعذر تحميل الفريق")}
+}
+(function(){
+  const act=async(path,body,msg,after)=>{try{await callApi(path,body);toast(msg);(after||saLoad)()}catch(e){toast(e.message||"تعذر التنفيذ")}};
+  const u=()=>$("sa-user").value.trim();
+  $("sa-on").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");act("/admin/superAdminSet",{user:u(),active:true},"تم تعيينه سوبر أدمن ✅")};
+  $("sa-off").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");if(confirm("إلغاء السوبر أدمن لهذا المستخدم؟ رصيده وفريقه هيفضلوا محفوظين."))act("/admin/superAdminSet",{user:u(),active:false},"تم إلغاء السوبر أدمن")};
+  $("sa-type").onchange=saFillItems;
+  $("sa-body").onclick=e=>{const b=e.target.closest("[data-sa-open]");if(!b)return;SA_SEL=b.dataset.saOpen;saDetail();$("sa-detail").scrollIntoView({behavior:"smooth"})};
+  $("sa-stock-add").onclick=()=>{const itemId=$("sa-item").value;if(!SA_SEL||!itemId)return toast("اختار عنصر");const days=Number($("sa-days").value)||0;act("/admin/superAdminStockSet",{user:SA_SEL,type:$("sa-type").value,itemId,days},"تم الإرسال للرصيد ✅")};
+  $("sa-stock").onclick=e=>{const b=e.target.closest("[data-sa-rm]");if(!b)return;if(confirm("سحب العنصر من رصيد السوبر أدمن؟ (اللي اتبعت قبل كده يفضل مع المستخدمين لحد ما تسحبه)"))act("/admin/superAdminStockRemove",{user:SA_SEL,type:b.dataset.saK,itemId:b.dataset.saRm},"تم السحب من الرصيد")};
+  $("sa-grants").onclick=e=>{const b=e.target.closest("[data-sa-rev]");if(!b)return;if(confirm("سحب العنصر ده من حساب المستخدم؟"))act("/admin/superAdminRevoke",{grantId:b.dataset.saRev},"تم السحب من المستخدم ✅")};
+  $("sa-team").onclick=e=>{const b=e.target.closest("[data-bd-rm]");if(!b)return;if(confirm("إزالة شارة BD من المستخدم؟"))act("/admin/bdRemove",{user:b.dataset.bdRm},"تم إزالة BD")};
+  $("bd-body").onclick=e=>{const b=e.target.closest("[data-bd-rm]");if(!b)return;if(confirm("إزالة شارة BD من المستخدم؟"))act("/admin/bdRemove",{user:b.dataset.bdRm},"تم إزالة BD",bdLoad)};
 })();
 
 /* ===== 🌄 خلفيات الغرف: مراجعة + تغيير بالـ ID + معرض (مباشرة على Firebase) ===== */

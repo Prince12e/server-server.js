@@ -126,10 +126,16 @@ function adminOnly(req, res, next) {
     res.status(403).json({ ok: false, error: "للأدمن فقط" });
   }).catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
 }
+function superAdminOnly(req, res, next) {
+  db.ref("superAdmins/" + req.uid).once("value").then((s) => {
+    if (s.val() === true) return next();
+    res.status(403).json({ ok: false, error: "للسوبر أدمن فقط" });
+  }).catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
+}
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
-app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-13-push-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send"] }));
+app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-13-push-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send", "/admin/superAdmin*", "/admin/bd*", "/superadmin/*"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
@@ -1151,6 +1157,181 @@ app.post("/agent/send", auth, async (req, res) => {
     audit({ action: "agentSend", adminUid: req.uid, targetUid: u.uid, delta: n, note: "agent transfer" });
     res.json({ ok: true, balance: Number(r.snapshot.val().balance) || 0, to });
   } catch (e) { console.error("[agentSend]", e, deducted ? "(اترد الرصيد)" : ""); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
+});
+
+/* ===================== 🛡️ السوبر أدمن + فريق BD =====================
+   superAdmins/{uid}=true + users/{uid}/isSuperAdmin      (الأدمن بيعيّنه)
+   superAdminStock/{sa}/frames|entrances/{id} = عنصر + days  (الأدمن بيبعته لرصيد السوبر أدمن ويحدد مدة الصلاحية بالأيام، 0 = دائم)
+   superAdminGrants/{id} = سجل كل إرسال من سوبر أدمن لمستخدم (عشان الأدمن يسحبه)
+   bdBadges/{uid}=true + users/{uid}/isBD + bdOwners/{uid}={sa,t}   (BD تابع لسوبر أدمن واحد)
+   كله بيكتبه السيرفر فقط. */
+const saDays = (v) => Math.max(0, Math.min(36500, Number(v) || 0));
+const saExpiry = (days) => (Number(days) > 0 ? Date.now() + Math.round(Number(days) * 86400000) : 0);
+const SA_KIND = { frame: { stock: "frames", catalog: "profileFrames/catalog/", own: "/profileFrames/", active: "activeProfileFrame", label: "إطار" },
+                  entrance: { stock: "entrances", catalog: "app_settings/entrances/", own: "/entrances/", active: "activeEntrance", label: "دخولية" } };
+const stockList = (o) => Object.keys(o || {}).map((k) => o[k]).filter(Boolean).sort((x, y) => (y.addedAt || 0) - (x.addedAt || 0));
+async function isSuperAdminUid(uid) { return (await db.ref("superAdmins/" + uid).once("value")).val() === true; }
+/* يسحب عنصر منحه سوبر أدمن من حساب المستخدم (فقط لو لسه مصدره السوبر أدمن) */
+async function revokeGrantFromUser(g) {
+  const k = SA_KIND[g.type]; if (!k) return false;
+  const ref = db.ref("users/" + g.to + k.own + g.itemId);
+  const cur = (await ref.once("value")).val();
+  if (!cur || cur.source !== "superadmin") return false;
+  await ref.remove();
+  const a = (await db.ref("publicProfiles/" + g.to + "/" + k.active).once("value")).val();
+  if (a && a.id === g.itemId) { await db.ref("publicProfiles/" + g.to + "/" + k.active).remove(); await db.ref("users/" + g.to + "/" + k.active).remove(); }
+  return true;
+}
+
+app.post("/admin/superAdminSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const active = !(req.body && req.body.active === false);
+    await db.ref("superAdmins/" + u.uid).set(active ? true : null);
+    await db.ref("users/" + u.uid + "/isSuperAdmin").set(active);
+    audit({ action: active ? "superAdminOn" : "superAdminOff", adminUid: req.uid, targetUid: u.uid });
+    res.json({ ok: true, uid: u.uid, active });
+  } catch (e) { console.error("[superAdminSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+/* لوحة المدير: كل السوبر أدمن + أعداد الرصيد والفريق */
+app.post("/admin/superAdminList", auth, adminOnly, async (_req, res) => {
+  try {
+    const all = (await db.ref("superAdmins").once("value")).val() || {};
+    const owners = (await db.ref("bdOwners").once("value")).val() || {};
+    const list = await Promise.all(Object.keys(all).filter((k) => all[k] === true).map(async (uid) => {
+      const st = (await db.ref("superAdminStock/" + uid).once("value")).val() || {};
+      return Object.assign(await userBrief(uid), {
+        frames: Object.keys(st.frames || {}).length, entrances: Object.keys(st.entrances || {}).length,
+        bd: Object.keys(owners).filter((b) => owners[b] && owners[b].sa === uid).length });
+    }));
+    res.json({ ok: true, superAdmins: list });
+  } catch (e) { console.error("[superAdminList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+/* تفاصيل سوبر أدمن واحد: الرصيد + فريق BD + سجل الإرسال */
+app.post("/admin/superAdminDetail", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u || !(await isSuperAdminUid(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن" });
+    const st = (await db.ref("superAdminStock/" + u.uid).once("value")).val() || {};
+    const own = (await db.ref("bdOwners").orderByChild("sa").equalTo(u.uid).once("value")).val() || {};
+    const team = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0 })));
+    const gs = (await db.ref("superAdminGrants").orderByChild("sa").equalTo(u.uid).limitToLast(150).once("value")).val() || {};
+    const grants = Object.keys(gs).map((id) => Object.assign({ id }, gs[id])).sort((x, y) => (y.t || 0) - (x.t || 0));
+    res.json({ ok: true, sa: await userBrief(u.uid), frames: stockList(st.frames), entrances: stockList(st.entrances), team, grants });
+  } catch (e) { console.error("[superAdminDetail]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+/* الأدمن يبعت إطار/دخولية لرصيد السوبر أدمن ويحدد مدة الصلاحية (أيام، 0 = دائم) */
+app.post("/admin/superAdminStockSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u || !(await isSuperAdminUid(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن" });
+    const k = SA_KIND[String(req.body && req.body.type)]; if (!k) return res.status(400).json({ ok: false, error: "النوع غير صحيح" });
+    const itemId = cleanKey(String((req.body && req.body.itemId) || ""));
+    const c = itemId ? (await db.ref(k.catalog + itemId).once("value")).val() : null;
+    if (!c || !c.imageUrl) return res.status(404).json({ ok: false, error: "العنصر مش موجود في المكتبة" });
+    const item = { id: itemId, name: String(c.name || k.label), imageUrl: String(c.imageUrl), days: saDays(req.body && req.body.days), addedAt: Date.now() };
+    if (k.stock === "entrances") { item.soundUrl = String(c.soundUrl || ""); item.durationSec = Math.min(10, Math.max(3, Math.round(Number(c.durationSec) || 5))); }
+    await db.ref("superAdminStock/" + u.uid + "/" + k.stock + "/" + itemId).set(item);
+    audit({ action: "superAdminStockSet", adminUid: req.uid, targetUid: u.uid, note: k.label + " " + item.name + " — " + (item.days ? item.days + " يوم" : "دائم") });
+    res.json({ ok: true });
+  } catch (e) { console.error("[saStockSet]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
+});
+app.post("/admin/superAdminStockRemove", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const k = SA_KIND[String(req.body && req.body.type)]; if (!k) return res.status(400).json({ ok: false, error: "النوع غير صحيح" });
+    const itemId = cleanKey(String((req.body && req.body.itemId) || ""));
+    await db.ref("superAdminStock/" + u.uid + "/" + k.stock + "/" + itemId).remove();
+    audit({ action: "superAdminStockRemove", adminUid: req.uid, targetUid: u.uid, note: k.label + " " + itemId });
+    res.json({ ok: true });
+  } catch (e) { console.error("[saStockRemove]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
+});
+/* سحب إطار/دخولية أرسلها سوبر أدمن من حساب المستخدم */
+app.post("/admin/superAdminRevoke", auth, adminOnly, async (req, res) => {
+  try {
+    const id = cleanKey(String((req.body && req.body.grantId) || ""));
+    const ref = db.ref("superAdminGrants/" + id), g = id ? (await ref.once("value")).val() : null;
+    if (!g) return res.status(404).json({ ok: false, error: "السجل مش موجود" });
+    if (g.revoked) return res.status(409).json({ ok: false, error: "اتسحب قبل كده" });
+    const removed = await revokeGrantFromUser(g);
+    await ref.update({ revoked: true, revokedAt: Date.now() });
+    audit({ action: "superAdminRevoke", adminUid: req.uid, targetUid: g.to, note: g.name });
+    res.json({ ok: true, removed });
+  } catch (e) { console.error("[saRevoke]", e); res.status(500).json({ ok: false, error: "تعذر السحب" }); }
+});
+/* لوحة BD: كل الـ BD وتبع أنهي سوبر أدمن */
+app.post("/admin/bdList", auth, adminOnly, async (_req, res) => {
+  try {
+    const own = (await db.ref("bdOwners").once("value")).val() || {};
+    const list = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0, sa: await userBrief(own[b].sa) })));
+    res.json({ ok: true, bds: list });
+  } catch (e) { console.error("[bdList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/admin/bdRemove", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    await db.ref("bdBadges/" + u.uid).set(null); await db.ref("bdOwners/" + u.uid).set(null); await db.ref("users/" + u.uid + "/isBD").set(false);
+    audit({ action: "bdRemove", adminUid: req.uid, targetUid: u.uid });
+    res.json({ ok: true });
+  } catch (e) { console.error("[bdRemove]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
+});
+
+/* ---- جانب السوبر أدمن: يبعت من رصيده بس ---- */
+app.post("/superadmin/me", auth, superAdminOnly, async (req, res) => {
+  try {
+    const st = (await db.ref("superAdminStock/" + req.uid).once("value")).val() || {};
+    const own = (await db.ref("bdOwners").orderByChild("sa").equalTo(req.uid).once("value")).val() || {};
+    const team = await Promise.all(Object.keys(own).map((b) => userBrief(b)));
+    res.json({ ok: true, frames: stockList(st.frames), entrances: stockList(st.entrances), team });
+  } catch (e) { console.error("[superadminMe]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/superadmin/lookup", auth, superAdminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.to);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const bd = (await db.ref("bdBadges/" + u.uid).once("value")).val() === true;
+    res.json({ ok: true, user: Object.assign(await userBrief(u.uid), { bd }) });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر البحث" }); }
+});
+async function superSend(req, res, type) {
+  try {
+    const k = SA_KIND[type];
+    const u = await findUserByAny(req.body && req.body.to);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const itemId = cleanKey(String((req.body && (req.body.itemId || req.body.frameId || req.body.entranceId)) || ""));
+    const it = itemId ? (await db.ref("superAdminStock/" + req.uid + "/" + k.stock + "/" + itemId).once("value")).val() : null;
+    if (!it || !it.imageUrl) return res.status(404).json({ ok: false, error: "العنصر ده مش في رصيدك" });
+    const expiresAt = saExpiry(it.days), now = Date.now();
+    const item = { id: itemId, name: String(it.name || k.label), imageUrl: String(it.imageUrl) };
+    if (type === "entrance") { item.soundUrl = String(it.soundUrl || ""); item.durationSec = Number(it.durationSec) || 5; }
+    await db.ref("users/" + u.uid + k.own + itemId).set(Object.assign({ grantedAt: now, expiresAt, source: "superadmin", by: req.uid }, item));
+    const act = Object.assign({ expiresAt }, item);
+    await db.ref("publicProfiles/" + u.uid + "/" + k.active).set(act);
+    await db.ref("users/" + u.uid + "/" + k.active).set(act);
+    await db.ref("superAdminGrants").push({ sa: req.uid, to: u.uid, type, itemId, name: item.name, expiresAt, t: now });
+    audit({ action: type === "frame" ? "superAdminSendFrame" : "superAdminSendEntrance", adminUid: req.uid, targetUid: u.uid, note: item.name });
+    res.json({ ok: true, to: await userBrief(u.uid), name: item.name });
+  } catch (e) { console.error("[superSend]", type, e); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
+}
+app.post("/superadmin/sendFrame", auth, superAdminOnly, (req, res) => superSend(req, res, "frame"));
+app.post("/superadmin/sendEntrance", auth, superAdminOnly, (req, res) => superSend(req, res, "entrance"));
+/* تفعيل / إلغاء BD — الـ BD بيتبع السوبر أدمن اللي فعّله (فريقه) */
+app.post("/superadmin/setBD", auth, superAdminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.to);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const active = !(req.body && req.body.active === false);
+    const owner = (await db.ref("bdOwners/" + u.uid).once("value")).val();
+    if (owner && owner.sa !== req.uid) return res.status(403).json({ ok: false, error: "ده BD تابع لسوبر أدمن تاني" });
+    if (active) { await db.ref("bdOwners/" + u.uid).set({ sa: req.uid, t: Date.now() }); await db.ref("bdBadges/" + u.uid).set(true); }
+    else { await db.ref("bdOwners/" + u.uid).set(null); await db.ref("bdBadges/" + u.uid).set(null); }
+    await db.ref("users/" + u.uid + "/isBD").set(active);
+    audit({ action: active ? "superAdminBdOn" : "superAdminBdOff", adminUid: req.uid, targetUid: u.uid });
+    res.json({ ok: true, to: await userBrief(u.uid), active });
+  } catch (e) { console.error("[superSetBD]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
 });
 
 /* ---------- 🐱 GREEDYLION — رهان من محفظة المستخدم وتسوية سيرفرية ---------- */
