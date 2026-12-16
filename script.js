@@ -785,24 +785,24 @@
   async function openSuperAdminPanel() {
     var old = $("sa-sheet"); if (old) old.remove();
     var o = document.createElement("div"); o.id = "sa-sheet";
-    o.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;justify-content:center";
+    o.style.cssText = "position:fixed;inset:0;z-index:9998;background:#1a1a24;display:flex;justify-content:center";
     var inp = "width:100%;padding:12px;border-radius:12px;border:1px solid #444;background:#111;color:#fff;box-sizing:border-box";
     var tabCss = "flex:1;padding:10px 4px;border:0;border-radius:10px;font-weight:800;font-size:14px;";
-    o.innerHTML = '<div style="width:100%;max-width:480px;max-height:90vh;overflow:auto;background:#1a1a24;color:#fff;border-radius:20px 20px 0 0;padding:18px;direction:rtl;font-family:inherit">' +
-      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">🛡️ سوبر أدمن</b><button id="sa-x" type="button" style="background:none;border:0;color:#fff;font-size:22px">✕</button></div>' +
+    o.innerHTML = '<div style="width:100%;max-width:480px;height:100%;overflow:auto;box-sizing:border-box;color:#fff;padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-inset-bottom,0px) + 16px);direction:rtl;font-family:inherit">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">' + (S.me.isSuperAdmin ? "🛡️ سوبر أدمن" : "🏪 متجر BD") + '</b><button id="sa-x" type="button" style="background:none;border:0;color:#fff;font-size:22px">✕</button></div>' +
       '<input id="sa-to" inputmode="numeric" placeholder="ID المستخدم" style="' + inp + ';margin:12px 0 8px">' +
       '<div id="sa-who" style="min-height:20px;font-size:13px;opacity:.85;margin-bottom:10px"></div>' +
-      '<div style="display:flex;gap:6px;margin-bottom:12px"><button id="sa-t-frame" type="button" style="' + tabCss + '">🖼️ إطار</button><button id="sa-t-ent" type="button" style="' + tabCss + '">🚗 دخولية</button><button id="sa-t-bd" type="button" style="' + tabCss + '">BD</button></div>' +
+      '<div style="display:flex;gap:6px;margin-bottom:12px"><button id="sa-t-frame" type="button" style="' + tabCss + '">🖼️ متجر الإطارات</button><button id="sa-t-ent" type="button" style="' + tabCss + '">🚗 متجر الدخوليات</button><button id="sa-t-bd" type="button" style="' + tabCss + '">متجر BD</button></div>' +
       '<div id="sa-body"><div style="opacity:.7;text-align:center;padding:14px">جاري التحميل...</div></div></div>';
     document.body.appendChild(o);
     var close = function () { o.remove(); };
-    o.onclick = function (e) { if (e.target === o) close(); };
     $("sa-x").onclick = close;
 
     var me = await callEconomyApi("superadmin/me", {});
     if (!me.ok) { toast(me.error || "تعذر تحميل لوحة السوبر أدمن"); close(); return; }
 
     var tab = "frame", picked = "", whoBd = null;
+    if (!S.me.isSuperAdmin) $("sa-t-bd").style.display = "none";
     function paintTabs() {
       [["frame", "sa-t-frame"], ["ent", "sa-t-ent"], ["bd", "sa-t-bd"]].forEach(function (t) {
         var b = $(t[1]); b.style.background = tab === t[0] ? "#f5b700" : "#2a2a38"; b.style.color = tab === t[0] ? "#222" : "#fff";
@@ -810,17 +810,17 @@
     }
     function gridHtml(list, empty) {
       if (!list.length) return '<div style="opacity:.6;text-align:center;padding:14px">' + empty + '</div>';
-      return '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">' + list.map(function (it) {
+      return '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">' + list.map(function (it) {
         var on = picked === it.id;
         return '<button type="button" data-pick="' + esc(it.id) + '" style="border:2px solid ' + (on ? "#f5b700" : "#333") + ';background:#111;border-radius:12px;padding:6px;color:#fff;display:flex;flex-direction:column;align-items:center;gap:4px">' +
-          '<img src="' + esc(it.imageUrl) + '" alt="" style="width:100%;height:70px;object-fit:contain"><span style="font-size:11px;line-height:1.2;word-break:break-word">' + esc(it.name) + '</span><span style="font-size:10px;opacity:.65">' + (Number(it.days) > 0 ? esc(String(it.days)) + " يوم" : "دائم") + '</span></button>';
+          '<img src="' + esc(it.imageUrl) + '" alt="" style="width:100%;height:95px;object-fit:contain"><span style="font-size:11px;line-height:1.2;word-break:break-word">' + esc(it.name) + '</span><span style="font-size:10px;opacity:.65">' + (Number(it.days) > 0 ? esc(String(it.days)) + " يوم" : "دائم") + '</span></button>';
       }).join("") + '</div>';
     }
     function paint() {
       paintTabs();
       var box = $("sa-body");
       if (tab === "bd") {
-        box.innerHTML = '<div style="text-align:center;margin-bottom:10px">' + RVB.bd() + '</div>' +
+        box.innerHTML = '<div style="text-align:center;margin-bottom:10px;background:#111;border:2px solid #333;border-radius:12px;padding:10px">' + (me.bdFrame ? '<img src="' + esc(me.bdFrame.imageUrl) + '" alt="" style="width:100%;height:130px;object-fit:contain">' : '') + '<div>' + RVB.bd() + '</div><div style="font-size:11px;opacity:.65;margin-top:4px">شارة + إطار BD — ' + esc(String(me.bdDays || 15)) + ' يوم</div></div>' +
           '<div style="display:flex;gap:8px"><button id="sa-bd-on" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:15px">تفعيل BD</button>' +
           '<button id="sa-bd-off" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#3a2a2a;color:#fff;font-weight:800;font-size:15px">إلغاء BD</button></div>' +
           '<div style="margin-top:14px;font-weight:700">فريقي (' + ((me.team || []).length) + ')</div>' +
@@ -830,8 +830,8 @@
         return;
       }
       var list = tab === "frame" ? me.frames : me.entrances;
-      box.innerHTML = gridHtml(list || [], tab === "frame" ? "مفيش إطارات في رصيدك — اطلبها من الإدارة" : "مفيش دخوليات في رصيدك — اطلبها من الإدارة") +
-        '<button id="sa-send" type="button" style="width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:16px">' + (tab === "frame" ? "إرسال الإطار" : "إرسال الدخولية") + '</button>';
+      box.innerHTML = gridHtml(list || [], tab === "frame" ? "متجر الإطارات فاضي — اطلبها من الإدارة" : "متجر الدخوليات فاضي — اطلبها من الإدارة") +
+        '<button id="sa-send" type="button" style="position:sticky;bottom:0;width:100%;margin-top:12px;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:16px">' + (tab === "frame" ? "إرسال الإطار" : "إرسال الدخولية") + '</button>';
       var items = box.querySelectorAll("[data-pick]");
       for (var i = 0; i < items.length; i++) items[i].onclick = function () { picked = this.getAttribute("data-pick"); paint(); };
       $("sa-send").onclick = send;
@@ -3833,7 +3833,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("pf-blocked-count").textContent = (S.blocked || []).length;
     $("pf-admin-btn").classList.toggle("hidden", !u.isAdmin);
     $("pf-agent-btn").classList.toggle("hidden", !(u.isAgent || (u.id === S.me.id && S.me.isAgent)));
-    if ($("pf-superadmin-btn")) $("pf-superadmin-btn").classList.toggle("hidden", !(u.id === S.me.id && S.me.isSuperAdmin));
+    if ($("pf-superadmin-btn")) $("pf-superadmin-btn").classList.toggle("hidden", !(u.id === S.me.id && (S.me.isSuperAdmin || bdBadgeOf(S.me.id))));
+    if ($("pf-superadmin-btn")) { var sal = $("pf-superadmin-btn").querySelector("span"); if (sal) sal.textContent = S.me.isSuperAdmin ? "سوبر أدمن" : "متجر BD"; }
     $("pf-verified-badge").classList.toggle("hidden", !u.verified);
     var stt = S.settings || {};
     if ($("ps-notif")) { $("ps-notif").checked = stt.notif !== false; $("ps-sound").checked = stt.sound !== false; $("ps-hide").checked = !!stt.hideFromSearch; }

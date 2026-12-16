@@ -1165,6 +1165,12 @@ app.post("/agent/send", auth, async (req, res) => {
    superAdminGrants/{id} = سجل كل إرسال من سوبر أدمن لمستخدم (عشان الأدمن يسحبه)
    bdBadges/{uid}=true + users/{uid}/isBD + bdOwners/{uid}={sa,t}   (BD تابع لسوبر أدمن واحد)
    كله بيكتبه السيرفر فقط. */
+/* صاحب المتجر: سوبر أدمن أو BD شارته لسه شغالة */
+async function canStore(uid) { return (await isSuperAdminUid(uid)) || bdActive((await db.ref("bdBadges/" + uid).once("value")).val()); }
+function storeOnly(req, res, next) {
+  canStore(req.uid).then((ok) => ok ? next() : res.status(403).json({ ok: false, error: "للسوبر أدمن و BD فقط" }))
+    .catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
+}
 const saDays = (v) => Math.max(0, Math.min(36500, Number(v) || 0));
 const saExpiry = (days) => (Number(days) > 0 ? Date.now() + Math.round(Number(days) * 86400000) : 0);
 const SA_KIND = { frame: { stock: "frames", catalog: "profileFrames/catalog/", own: "/profileFrames/", active: "activeProfileFrame", label: "إطار" },
@@ -1225,7 +1231,7 @@ app.post("/admin/superAdminList", auth, adminOnly, async (_req, res) => {
 app.post("/admin/superAdminDetail", auth, adminOnly, async (req, res) => {
   try {
     const u = await findUserByAny(req.body && req.body.user);
-    if (!u || !(await isSuperAdminUid(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن" });
+    if (!u || !(await canStore(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن ولا BD" });
     const st = (await db.ref("superAdminStock/" + u.uid).once("value")).val() || {};
     const own = await activeBdOwners((await db.ref("bdOwners").orderByChild("sa").equalTo(u.uid).once("value")).val());
     const team = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0 })));
@@ -1238,10 +1244,14 @@ app.post("/admin/superAdminDetail", auth, adminOnly, async (req, res) => {
 app.post("/admin/superAdminStockSet", auth, adminOnly, async (req, res) => {
   try {
     const u = await findUserByAny(req.body && req.body.user);
-    if (!u || !(await isSuperAdminUid(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن" });
+    if (!u || !(await canStore(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن ولا BD" });
     const k = SA_KIND[String(req.body && req.body.type)]; if (!k) return res.status(400).json({ ok: false, error: "النوع غير صحيح" });
-    const itemId = cleanKey(String((req.body && req.body.itemId) || ""));
-    const c = itemId ? (await db.ref(k.catalog + itemId).once("value")).val() : null;
+    const b = req.body || {}, link = String(b.imageUrl || "").trim(), soundUrl = String(b.soundUrl || "").trim();
+    const badUrl = (x) => !/^https:\/\/\S+$/i.test(x) || x.length > 600;
+    if (link && (badUrl(link) || (soundUrl && badUrl(soundUrl)))) return res.status(400).json({ ok: false, error: "الرابط لازم يبدأ بـ https" });
+    /* من رابط مباشر: نفس الرابط = نفس العنصر */
+    const itemId = link ? "lk_" + crypto.createHash("sha1").update(link).digest("hex").slice(0, 16) : cleanKey(String(b.itemId || ""));
+    const c = link ? { name: String(b.name || "").trim().slice(0, 40), imageUrl: link, soundUrl } : (itemId ? (await db.ref(k.catalog + itemId).once("value")).val() : null);
     if (!c || !c.imageUrl) return res.status(404).json({ ok: false, error: "العنصر مش موجود في المكتبة" });
     const item = { id: itemId, name: String(c.name || k.label), imageUrl: String(c.imageUrl), days: saDays(req.body && req.body.days), addedAt: Date.now() };
     if (k.stock === "entrances") { item.soundUrl = String(c.soundUrl || ""); item.durationSec = Math.min(10, Math.max(3, Math.round(Number(c.durationSec) || 5))); }
@@ -1294,15 +1304,15 @@ app.post("/admin/bdRemove", auth, adminOnly, async (req, res) => {
 });
 
 /* ---- جانب السوبر أدمن: يبعت من رصيده بس ---- */
-app.post("/superadmin/me", auth, superAdminOnly, async (req, res) => {
+app.post("/superadmin/me", auth, storeOnly, async (req, res) => {
   try {
     const st = (await db.ref("superAdminStock/" + req.uid).once("value")).val() || {};
     const own = await activeBdOwners((await db.ref("bdOwners").orderByChild("sa").equalTo(req.uid).once("value")).val());
     const team = await Promise.all(Object.keys(own).map((b) => userBrief(b)));
-    res.json({ ok: true, frames: stockList(st.frames), entrances: stockList(st.entrances), team });
+    res.json({ ok: true, frames: stockList(st.frames), entrances: stockList(st.entrances), team, bdFrame: BD_FRAME, bdDays: BD_DAYS });
   } catch (e) { console.error("[superadminMe]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
-app.post("/superadmin/lookup", auth, superAdminOnly, async (req, res) => {
+app.post("/superadmin/lookup", auth, storeOnly, async (req, res) => {
   try {
     const u = await findUserByAny(req.body && req.body.to);
     if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
@@ -1330,8 +1340,8 @@ async function superSend(req, res, type) {
     res.json({ ok: true, to: await userBrief(u.uid), name: item.name });
   } catch (e) { console.error("[superSend]", type, e); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
 }
-app.post("/superadmin/sendFrame", auth, superAdminOnly, (req, res) => superSend(req, res, "frame"));
-app.post("/superadmin/sendEntrance", auth, superAdminOnly, (req, res) => superSend(req, res, "entrance"));
+app.post("/superadmin/sendFrame", auth, storeOnly, (req, res) => superSend(req, res, "frame"));
+app.post("/superadmin/sendEntrance", auth, storeOnly, (req, res) => superSend(req, res, "entrance"));
 /* تفعيل / إلغاء BD — الـ BD بيتبع السوبر أدمن اللي فعّله (فريقه) */
 app.post("/superadmin/setBD", auth, superAdminOnly, async (req, res) => {
   try {

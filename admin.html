@@ -336,16 +336,27 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
       <div class="card"><h3>السوبر أدمن</h3>
         <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>إطارات</th><th>دخوليات</th><th>فريق BD</th><th></th></tr></thead><tbody id="sa-body"></tbody></table></div>
       </div>
+      <div class="card"><h3>🔗 إرسال بالرابط لمتجر سوبر أدمن أو BD</h3>
+        <div class="row">
+          <label>ID صاحب المتجر<input id="sal-user" type="text" inputmode="numeric" /></label>
+          <label>النوع<select id="sal-type"><option value="frame">🖼️ إطار</option><option value="entrance">🚗 دخولية</option></select></label>
+          <label>الاسم<input id="sal-name" type="text" /></label>
+          <label>مدة الصلاحية (أيام، 0 = دائم)<input id="sal-days" type="number" min="0" step="any" value="7" style="width:110px" /></label>
+        </div>
+        <label>رابط الإطار / الدخولية (https)<input id="sal-img" type="url" style="direction:ltr" /></label>
+        <label>رابط صوت الدخولية mp3 (اختياري)<input id="sal-snd" type="url" style="direction:ltr" /></label>
+        <button class="btn ok" id="sal-send" type="button">إرسال للمتجر</button>
+      </div>
       <div class="card hidden" id="sa-detail">
         <h3 id="sa-dt">—</h3>
-        <h4 style="margin:10px 0 6px">➕ إرسال لرصيده</h4>
+        <h4 style="margin:10px 0 6px">🏪 إرسال لمتجره (إطارات ودخوليات)</h4>
         <div class="row">
           <label>النوع<select id="sa-type"><option value="frame">🖼️ إطار</option><option value="entrance">🚗 دخولية</option></select></label>
           <label class="grow">العنصر<select id="sa-item"></select></label>
           <label>مدة الصلاحية (أيام، 0 = دائم)<input id="sa-days" type="number" min="0" step="any" value="7" style="width:110px" /></label>
-          <button class="btn ok" id="sa-stock-add" type="button">إرسال للرصيد</button>
+          <button class="btn ok" id="sa-stock-add" type="button">إرسال للمتجر</button>
         </div>
-        <h4 style="margin:14px 0 6px">📦 رصيده</h4>
+        <h4 style="margin:14px 0 6px">📦 اللي في متجره</h4>
         <div class="scroll"><table><thead><tr><th>النوع</th><th>الاسم</th><th>المدة</th><th></th></tr></thead><tbody id="sa-stock"></tbody></table></div>
         <h4 style="margin:14px 0 6px">📜 اللي أرسله للمستخدمين</h4>
         <div class="scroll"><table><thead><tr><th>المستخدم</th><th>العنصر</th><th>ينتهي</th><th>التاريخ</th><th></th></tr></thead><tbody id="sa-grants"></tbody></table></div>
@@ -1397,7 +1408,8 @@ const saDur=d=>Number(d)>0?(Number(d)+" يوم"):"دائم";
 async function saLoad(){
   try{
     const d=await callApi("/admin/superAdminList");
-    $("sa-body").innerHTML=(d.superAdmins||[]).map(a=>`<tr><td>${esc(a.name||"—")}</td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.frames)}</td><td>${num(a.entrances)}</td><td>${num(a.bd)}</td><td><button class="btn sm" data-sa-open="${esc(a.specialId||a.uid)}">إدارة</button></td></tr>`).join("")||`<tr><td colspan="6" class="mut">مفيش سوبر أدمن لسه</td></tr>`;
+    $("sa-body").innerHTML=(d.superAdmins||[]).map(a=>`<tr><td>${esc(a.name||"—")}</td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.frames)}</td><td>${num(a.entrances)}</td><td>${num(a.bd)}</td><td><button class="btn sm" data-sa-open="${esc(a.specialId||a.uid)}">🏪 متجره</button></td></tr>`).join("")||`<tr><td colspan="6" class="mut">مفيش سوبر أدمن لسه</td></tr>`;
+    if(!SA_SEL&&(d.superAdmins||[]).length===1)SA_SEL=d.superAdmins[0].specialId||d.superAdmins[0].uid;
     if(SA_SEL)saDetail();
   }catch(e){toast(e.message||"تعذر تحميل القائمة")}
 }
@@ -1431,7 +1443,8 @@ async function bdLoad(){
   $("sa-off").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");if(confirm("إلغاء السوبر أدمن لهذا المستخدم؟ رصيده وفريقه هيفضلوا محفوظين."))act("/admin/superAdminSet",{user:u(),active:false},"تم إلغاء السوبر أدمن")};
   $("sa-type").onchange=saFillItems;
   $("sa-body").onclick=e=>{const b=e.target.closest("[data-sa-open]");if(!b)return;SA_SEL=b.dataset.saOpen;saDetail();$("sa-detail").scrollIntoView({behavior:"smooth"})};
-  $("sa-stock-add").onclick=()=>{const itemId=$("sa-item").value;if(!SA_SEL||!itemId)return toast("اختار عنصر");const days=Number($("sa-days").value)||0;act("/admin/superAdminStockSet",{user:SA_SEL,type:$("sa-type").value,itemId,days},"تم الإرسال للرصيد ✅")};
+  $("sal-send").onclick=()=>{const v=id=>$(id).value.trim(),user=v("sal-user"),imageUrl=v("sal-img"),type=v("sal-type");if(!user||!imageUrl)return toast("اكتب الـ ID والرابط");act("/admin/superAdminStockSet",{user,type,imageUrl,name:v("sal-name"),soundUrl:type==="entrance"?v("sal-snd"):"",days:Number(v("sal-days"))||0},"تم الإرسال للمتجر ✅",()=>{SA_SEL=user;saLoad()})};
+  $("sa-stock-add").onclick=()=>{const itemId=$("sa-item").value;if(!SA_SEL||!itemId)return toast("اختار عنصر");const days=Number($("sa-days").value)||0;act("/admin/superAdminStockSet",{user:SA_SEL,type:$("sa-type").value,itemId,days},"تم الإرسال للمتجر ✅")};
   $("sa-stock").onclick=e=>{const b=e.target.closest("[data-sa-rm]");if(!b)return;if(confirm("سحب العنصر من رصيد السوبر أدمن؟ (اللي اتبعت قبل كده يفضل مع المستخدمين لحد ما تسحبه)"))act("/admin/superAdminStockRemove",{user:SA_SEL,type:b.dataset.saK,itemId:b.dataset.saRm},"تم السحب من الرصيد")};
   $("sa-grants").onclick=e=>{const b=e.target.closest("[data-sa-rev]");if(!b)return;if(confirm("سحب العنصر ده من حساب المستخدم؟"))act("/admin/superAdminRevoke",{grantId:b.dataset.saRev},"تم السحب من المستخدم ✅")};
   $("sa-team").onclick=e=>{const b=e.target.closest("[data-bd-rm]");if(!b)return;if(confirm("إزالة شارة BD من المستخدم؟"))act("/admin/bdRemove",{user:b.dataset.bdRm},"تم إزالة BD")};
