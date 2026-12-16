@@ -2241,6 +2241,23 @@ app.get("/cron/checkinReminder", async (req, res) => {
   } catch (e) { console.error("[cron/checkinReminder]", e); res.status(500).json({ ok: false, error: e.message }); }
 });
 
+/* ---------- 🏅 شارات مخصصة (5 أنواع بصور من لوحة التحكم) ----------
+   - الأنواع بتتخزن في app_settings/badgeTypes/{1..5} = {name, url, size}  (الأدمن بيكتبها من اللوحة مباشرة)
+   - تعيين الشارة لمستخدم: userBadges/{uid} = رقم النوع (1..5)، و0 = إزالة */
+app.post("/admin/badgeSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const t = Math.floor(Number(req.body && req.body.type));
+    if (!(t >= 0 && t <= 5)) return res.status(400).json({ ok: false, error: "نوع الشارة لازم يكون 0 لـ 5" });
+    /* الأدمن بيدّي الشارة: بتتضاف للحقيبة وتتركّب فوراً. 0 = بيشيل الشارة المركّبة ويمسح الحقيبة */
+    if (t === 0) { await db.ref("userBadges/" + u.uid).set(null); await db.ref("userBadgeOwn/" + u.uid).set(null); }
+    else { await db.ref("userBadgeOwn/" + u.uid + "/" + t).set(true); await db.ref("userBadges/" + u.uid).set(t); }
+    audit({ action: t ? "badgeSet" : "badgeRemove", adminUid: req.uid, targetUid: u.uid, note: String(t) });
+    res.json({ ok: true, uid: u.uid, type: t });
+  } catch (e) { console.error("[badgeSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+
 app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));
 
 /* Vercel: بيستورد الـ app كـ serverless function (مفيش listen). Railway/محلي: بيشتغل عادي. */

@@ -493,6 +493,23 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
       <div class="card"><h3>📚 مكتبة الموشن</h3><div class="scroll"><table><thead><tr><th>الصورة</th><th>الاسم</th><th>المدة</th><th>الحالة</th><th></th></tr></thead><tbody id="em-body"></tbody></table></div></div>
     </section>
 
+    <section data-sec="badges" class="hidden">
+      <div class="card">
+        <h2>🏅 الشارات المخصصة</h2>
+        <p class="mut">عرّف 5 أنواع شارات بصورة (لينك مباشر: PNG / WEBP / GIF / SVG) واختار حجمها بالبيكسل. بعدين عيّن أي شارة لأي مستخدم بالـ ID.</p>
+        <div id="bd-types"></div>
+        <div class="row" style="margin-top:10px"><button class="btn ok" id="bd-save-types" type="button">💾 حفظ الأنواع</button></div>
+      </div>
+      <div class="card">
+        <h2>🎯 تعيين شارة لمستخدم</h2>
+        <div class="row">
+          <label class="grow">ID المستخدم (الـ ID أو الـ UID)<input id="bd-user" type="text" dir="ltr" /></label>
+          <label class="grow">نوع الشارة<select id="bd-type"><option value="0">— بدون شارة (إزالة)</option><option value="1">1 · وكيل شحن</option><option value="2">2 · وكيل مضيفين</option><option value="3">3 · مضيف</option><option value="4">4 · أدمن</option><option value="5">5 · BD</option></select></label>
+        </div>
+        <button class="btn ok" id="bd-assign" type="button">✅ تطبيق</button>
+      </div>
+    </section>
+
     <section data-sec="store" class="hidden">
       <div class="card"><h2 style="margin:0">🛍️ إدارة المتجر</h2>
         <p class="mut" style="margin:6px 0 0">كل قسم له لوحة تحكم مستقلة — اللي بتضيفه هنا بيظهر للمستخدمين في «البروفايل ← المتجر»، وبعد الشراء بيروح على «🎒 حقيبتي» والمستخدم هو اللي يفعّله أو يوقّفه.</p>
@@ -650,9 +667,9 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["badges","🏅 الشارات"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
-function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="superadmins"&&typeof saLoad==="function"&&auth.currentUser)saLoad();if(k==="grant"&&typeof grFill==="function")grFill();if(k==="bd"&&typeof bdLoad==="function"&&auth.currentUser)bdLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad()}
+function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="superadmins"&&typeof saLoad==="function"&&auth.currentUser)saLoad();if(k==="grant"&&typeof grFill==="function")grFill();if(k==="bd"&&typeof bdLoad==="function"&&auth.currentUser)bdLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad();if(k==="badges"&&auth.currentUser)bdLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
 
 $("login-btn").onclick=async()=>{
@@ -2038,6 +2055,35 @@ firebase.auth().onAuthStateChanged(function(u){if(!u)return;
   firebase.database().ref("bans").on("value",function(s){window.BANS=s.val()||{};draw();try{users()}catch(e){}},function(){toast("تعذر قراءة المحظورين — انشر قواعد Firebase الجديدة")});
 });
 })();
+</script>
+<script>
+/* ===== 🏅 الشارات المخصصة ===== */
+const BD_DEF=[{name:"وكيل شحن",url:"",size:22},{name:"وكيل مضيفين",url:"",size:22},{name:"مضيف",url:"",size:22},{name:"أدمن",url:"",size:22},{name:"BD",url:"",size:22}];
+let BD_TYPES=BD_DEF.map(x=>({...x}));
+async function bdLoad(){
+  try{
+    const snap=await db.ref("app_settings/badgeTypes").once("value");const v=snap.val()||{};
+    BD_TYPES=BD_DEF.map((d,i)=>({...d,...(v[i+1]||{})}));
+    $("bd-types").innerHTML=BD_TYPES.map((t,i)=>`<div class="row" style="align-items:flex-end;margin-bottom:8px"><b style="min-width:26px">${i+1}</b><label class="grow">الاسم<input data-bd="name" data-i="${i}" type="text" value="${esc(t.name)}"></label><label class="grow">رابط الصورة<input data-bd="url" data-i="${i}" type="text" dir="ltr" placeholder="https://…" value="${esc(t.url||"")}"></label><label style="width:90px">الحجم px<input data-bd="size" data-i="${i}" type="number" min="12" max="64" value="${Number(t.size)||22}"></label></div>`).join("");
+  }catch(e){toast("تعذر تحميل الشارات")}
+}
+$("bd-save-types").onclick=()=>run(async()=>{
+  const out={};
+  for(let i=0;i<5;i++){
+    const get=k=>document.querySelector(`[data-bd="${k}"][data-i="${i}"]`).value.trim();
+    const url=get("url");
+    if(url&&!/^https:\/\//.test(url))return toast(`رابط شارة ${i+1} لازم يبدأ بـ https://`);
+    out[i+1]={name:get("name").slice(0,30)||BD_DEF[i].name,url,size:Math.min(64,Math.max(12,Number(get("size"))||22))};
+  }
+  await db.ref("app_settings/badgeTypes").set(out);
+  audit({action:"badgeTypesSave",note:JSON.stringify(out)});toast("تم حفظ الأنواع ✅");bdLoad();
+});
+$("bd-assign").onclick=()=>run(async()=>{
+  const user=$("bd-user").value.trim();if(!user)return toast("اكتب ID المستخدم");
+  const type=Number($("bd-type").value);
+  const d=await callApi("/admin/badgeSet",{user,type});
+  toast(type?`تم تعيين الشارة للمستخدم ✅`:"تم إزالة الشارة ✅");
+});
 </script>
 </body>
 </html>

@@ -1775,6 +1775,8 @@
 
     onDb("app", cloud.db.ref("bdBadges"), "value", function (bs) { cloud.bdBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("agentBadges"), "value", function (bs) { cloud.agentBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
+    onDb("app", cloud.db.ref("app_settings/badgeTypes"), "value", function (bs) { cloud.badgeTypes = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
+    onDb("app", cloud.db.ref("userBadges"), "value", function (bs) { cloud.userBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("publicProfiles"), "value", function (ps) {
       var val = ps.val() || {};
       cloud.usersMap = val;
@@ -1806,6 +1808,7 @@
       scheduleRenderAll();
     });
 
+    onDb("my_badge_own", cloud.db.ref("userBadgeOwn/" + myId), "value", function (bs) { S.me.badgeOwn = bs.val() || {}; try { if (UI.page === "profile") { renderBadgeBag(); renderBadgeStore(); } } catch (e) { /* */ } });
     onDb("my_profile_frames", myUserBase.child("profileFrames"), "value", function (snap) {
       S.me.profileFrames = snap.val() || {};
       saveLocal();
@@ -3058,6 +3061,15 @@ var RVB = (function () {
 })();
 function bdBadgeOf(id) { try { var v = ((cloud && cloud.bdBadges) || {})[id]; return v === true || Number(v) > Date.now(); } catch (e) { return false; } }
 function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id] || ""; } catch (e) { return ""; } }
+  /* 🏅 الشارة المخصصة (من لوحة التحكم): صورة صغيرة بالحجم اللي اتحدد للنوع */
+  function ubBadgeHTML(id) {
+    try {
+      var ty = ((cloud && cloud.userBadges) || {})[id]; if (!ty) return "";
+      var b = (cloud.badgeTypes || {})[ty]; if (!b || !b.url) return "";
+      var sz = Math.max(12, Math.min(64, Number(b.size) || 22));
+      return "<img class='rv-ub' src='" + esc(b.url) + "' alt='" + esc(b.name || "") + "' style='height:" + sz + "px;width:auto' onerror=\"this.style.display='none'\">";
+    } catch (e) { return ""; }
+  }
 
   function ensureUserPageStyle() {
     if ($("up-style")) return;
@@ -3221,6 +3233,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var lvl = computeLevelFromXp(u.xp || 0), ch = getCharmLevel(u.charm || 0), vip = getEffectiveVip(u);
     var agb = agentBadgeOf(id), fem = u.gender === "\u0623\u0646\u062b\u0649";
     var hon = "";
+    var ubh = ubBadgeHTML(id); if (ubh) hon += "<span class='pv-hb rv-ub-w'>" + ubh + "</span>";
     if (agb) hon += "<span class='pv-hb'>" + RVB.agent(agb) + "</span>";
     if (bdBadgeOf(id)) hon += "<span class='pv-hb'>" + RVB.bd() + "</span>";
     if (u.isAdmin) hon += "<span class='pv-hb'>" + RVB.admin() + "</span>";
@@ -3747,6 +3760,41 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     return Object.keys(byImg).map(function (k) { return byImg[k]; })
       .sort(function (a, b) { return Number(b.grantedAt || 0) - Number(a.grantedAt || 0); });
   }
+  /* 🏅 الشارات: المتجر (عرض الأنواع — بتتمنح من الإدارة) + الحقيبة (تركيب / خلع) */
+  function badgeTypeList() {
+    var types = cloud.badgeTypes || {}, out = [];
+    for (var k = 1; k <= 5; k++) { var b = types[k] || {}; out.push({ id: k, name: b.name || ("شارة " + k), url: b.url || "", size: Math.max(12, Math.min(64, Number(b.size) || 22)) }); }
+    return out;
+  }
+  function badgeImg(b, px) { return b.url ? "<img src='" + esc(b.url) + "' alt='" + esc(b.name) + "' style='height:" + (px || 40) + "px;width:auto' loading='lazy'>" : "<span>🏅</span>"; }
+  function renderBadgeStore() {
+    var box = $("pf-badge-store-list"); if (!box) return;
+    box.innerHTML = badgeTypeList().map(function (b) {
+      return '<div class="pf-frame-item"><div class="pf-frame-preview">' + badgeImg(b, 44) + '</div><div class="pf-frame-info"><b>' + esc(b.name) + '</b><small>🎁 تُمنح من الإدارة</small></div></div>';
+    }).join("");
+  }
+  function renderBadgeBag() {
+    var box = $("pf-badges-list"); if (!box || !S || !S.me) return;
+    var own = S.me.badgeOwn || {}, active = Number((cloud.userBadges || {})[S.me.id]) || 0;
+    var list = badgeTypeList().filter(function (b) { return !!own[b.id]; });
+    if (!list.length) { box.innerHTML = '<div class="meta">ما عندكش شارات حالياً — الإدارة بتمنحها</div>'; return; }
+    box.innerHTML = list.map(function (b) {
+      var on = active === b.id;
+      return '<div class="pf-frame-item"><div class="pf-frame-preview">' + badgeImg(b, 40) + '</div><div class="pf-frame-info"><b>' + esc(b.name) + '</b><small>' + (on ? '✅ مركّبة على بروفايلك' : 'مش مركّبة') + '</small></div>' +
+        '<button class="btn sm ' + (on ? 'ghost' : 'ok') + '" type="button" data-badge-action="' + (on ? 'remove' : 'equip') + '" data-badge-id="' + b.id + '">' + (on ? 'اخلع ✖' : 'ركّب ✔') + '</button></div>';
+    }).join("");
+  }
+  async function setUserBadge(typeId) {
+    if (!S || !S.me || !cloud.on || !cloud.db || UI.isGuest) { toast('سجّل الدخول لاستخدام الحقيبة'); return; }
+    var own = S.me.badgeOwn || {};
+    if (typeId && !own[typeId]) { toast('الشارة دي مش في حقيبتك'); return; }
+    try {
+      await cloud.db.ref("userBadges/" + S.me.id).set(typeId || null);
+      cloud.userBadges = Object.assign({}, cloud.userBadges || {}); if (typeId) cloud.userBadges[S.me.id] = typeId; else delete cloud.userBadges[S.me.id];
+      renderBadgeBag(); renderProfile();
+      toast(typeId ? 'تم تركيب الشارة 🏅' : 'تم خلع الشارة');
+    } catch (e) { toast('تعذر تحديث الشارة، تحقق من قواعد Firebase'); }
+  }
   function renderProfileFramesBag() {
     var box = $("pf-frames-list"); if (!box || !S || !S.me) return;
     var frames = getOwnedProfileFrames();
@@ -3820,11 +3868,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("pf-user-level").innerHTML = RVB.level(computeLevelFromXp(u.xp || 0));
     $("pf-charm-level").innerHTML = RVB.charm(getCharmLevel(u.charm || 0));
     var agHost = $("pf-agent-badge");
-    if (agHost) { var agk = agentBadgeOf(S.me.id); agHost.innerHTML = (agk ? RVB.agent(agk) : "") + (bdBadgeOf(S.me.id) ? RVB.bd() : "") + (u.isAdmin ? RVB.admin() : ""); }
+    if (agHost) { var agk = agentBadgeOf(S.me.id); agHost.innerHTML = (agk ? RVB.agent(agk) : "") + (bdBadgeOf(S.me.id) ? RVB.bd() : "") + (u.isAdmin ? RVB.admin() : "") + (ubBadgeHTML(S.me.id) ? "<span class='rv-ub-w'>" + ubBadgeHTML(S.me.id) + "</span>" : ""); }
     $("pf-vip-badge").textContent = "VIP " + (getEffectiveVip(u) || 0);
     renderProfileFramesBag();
     renderFrameStore();
     renderEntranceBag();
+    try { renderBadgeBag(); renderBadgeStore(); } catch (e) { /* */ }
     renderEntranceStore();
     renderProfileExtras();
     ckUpdateBadge();
@@ -4684,6 +4733,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("find-input", function () { UI.findQ = this.value; renderFriends(); }, "input");
     on("pf-social-search", function () { UI.pfSocialQ = this.value; renderProfile(); }, "input");
     on("pf-social-load-more", function () { UI.pfSocialLimit += CONFIG.socialPageSize; renderProfile(); });
+    on("pf-badges-list", function (e) {
+      var b = e.target.closest('[data-badge-action]'); if (!b) return;
+      setUserBadge(b.getAttribute('data-badge-action') === 'remove' ? 0 : Number(b.getAttribute('data-badge-id')));
+    });
     on("pf-frames-list", function (e) {
       var b = e.target.closest('[data-frame-action]'); if (!b) return;
       var id = b.getAttribute('data-frame-id');
