@@ -332,12 +332,16 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
           <button class="btn ok" id="sa-on" type="button">➕ تعيين كسوبر أدمن</button>
           <button class="btn bad" id="sa-off" type="button">🚫 إلغاء السوبر أدمن</button>
         </div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="sa-auto" type="checkbox" checked style="width:auto" /> 📢 أي إطار / دخولية جديدة أضيفها تنزل في المتجر الموحد لكل السوبر أدمن</label>
+        <label>مدة صلاحيتها (أيام، 0 = دائم)<input id="sa-auto-days" type="number" min="0" step="any" value="7" style="width:110px" /></label>
+        <button class="btn ghost" id="sa-merge" type="button">📥 ضم اللي في متاجرهم للمتجر الموحد</button>
       </div>
       <div class="card"><h3>السوبر أدمن</h3>
         <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>إطارات</th><th>دخوليات</th><th>فريق BD</th><th></th></tr></thead><tbody id="sa-body"></tbody></table></div>
       </div>
       <div class="card"><h3>🔗 إرسال بالرابط لمتجر سوبر أدمن أو BD</h3>
         <div class="row">
+          <label style="display:flex;gap:6px;align-items:center"><input id="sal-all" type="checkbox" style="width:auto" /> المتجر الموحد (الكل)</label>
           <label>ID صاحب المتجر<input id="sal-user" type="text" inputmode="numeric" /></label>
           <label>النوع<select id="sal-type"><option value="frame">🖼️ إطار</option><option value="entrance">🚗 دخولية</option></select></label>
           <label>الاسم<input id="sal-name" type="text" /></label>
@@ -875,6 +879,7 @@ $("fr-send").onclick=()=>run(async()=>{
   const id=db.ref("profileFrames/catalog").push().key;
   const expiresAt=ms?Date.now()+ms:0, data={id,name,imageUrl,createdAt:Date.now(),active:true};
   await db.ref("profileFrames/catalog/"+id).set(data);
+  await saAutoSend("frame",id);
   const grant={id,name,imageUrl,grantedAt:Date.now(),expiresAt};
   await db.ref("users/"+uid+"/profileFrames/"+id).set(grant);
   const activeFrame={id,name,imageUrl,expiresAt};
@@ -1037,6 +1042,7 @@ $("en-add").onclick=()=>run(async()=>{
   const id=db.ref("app_settings/entrances").push().key;
   await db.ref("app_settings/entrances/"+id).set(Object.assign({id,active:true,createdAt:Date.now()},f));
   await audit({action:"addEntrance",note:f.name});
+  await saAutoSend("entrance",id);
   ["en-name","en-img","en-snd"].forEach(i=>$(i).value="");$("en-snd-pick").value="";dspWrite("en",{});$("en-status").textContent="✅ تم الحفظ في المكتبة";toast("تمت إضافة الدخولية");
 });
 /* ===== 🎭 الموشن ===== */
@@ -1157,6 +1163,7 @@ $("se-add").onclick=()=>run(async()=>{
   const f=seForm();if(!f)return;
   const id=db.ref("app_settings/entrances").push().key;
   await db.ref("app_settings/entrances/"+id).set(Object.assign({id,forSale:true,active:true,createdAt:Date.now()},f));
+  await saAutoSend("entrance",id);
   await audit({action:"addStoreEntrance",note:f.name+" — "+f.price});
   ["se-name","se-img","se-snd"].forEach(i=>$(i).value="");$("se-snd-pick").value="";dspWrite("se",{});$("se-status").textContent="✅ اتضافت للمتجر";toast("تمت إضافة الدخولية للمتجر 🛍️");
 });
@@ -1271,6 +1278,17 @@ $("rp-body").onclick=e=>{const s=e.target.closest("[data-rs]"),d=e.target.closes
 /* ===== الشحن + الماسات + متجر الإطارات ===== */
 const ECON="https://rv-api-prince12yua.vercel.app";
 let TP={};
+/* إرسال العنصر الجديد من المكتبة لكل السوبر أدمن (الاختيار بيتحفظ على الجهاز) */
+function saAutoInit(){
+  try{const on=localStorage.getItem("rvSaAuto"),d=localStorage.getItem("rvSaAutoDays");if(on!==null)$("sa-auto").checked=on==="1";if(d!==null)$("sa-auto-days").value=d}catch(e){}
+  $("sa-auto").onchange=$("sa-auto-days").onchange=()=>{try{localStorage.setItem("rvSaAuto",$("sa-auto").checked?"1":"0");localStorage.setItem("rvSaAutoDays",$("sa-auto-days").value)}catch(e){}};
+}
+async function saAutoSend(type,itemId){
+  if(!$("sa-auto").checked)return;
+  try{const r=await callApi("/admin/superAdminStockSet",{all:true,type,itemId,days:Number($("sa-auto-days").value)||0});toast("نزل في المتجر الموحد 📢")}
+  catch(e){toast("اتحفظ، بس ما نزلش للسوبر أدمن: "+(e.message||""))}
+}
+saAutoInit();
 async function callApi(path,body){
   const t=await auth.currentUser.getIdToken();
   const r=await fetch(ECON+path,{method:"POST",headers:{"Content-Type":"application/json","Authorization":"Bearer "+t},body:JSON.stringify(body||{})});
@@ -1443,9 +1461,10 @@ async function bdLoad(){
   $("sa-off").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");if(confirm("إلغاء السوبر أدمن لهذا المستخدم؟ رصيده وفريقه هيفضلوا محفوظين."))act("/admin/superAdminSet",{user:u(),active:false},"تم إلغاء السوبر أدمن")};
   $("sa-type").onchange=saFillItems;
   $("sa-body").onclick=e=>{const b=e.target.closest("[data-sa-open]");if(!b)return;SA_SEL=b.dataset.saOpen;saDetail();$("sa-detail").scrollIntoView({behavior:"smooth"})};
-  $("sal-send").onclick=()=>{const v=id=>$(id).value.trim(),user=v("sal-user"),imageUrl=v("sal-img"),type=v("sal-type");if(!user||!imageUrl)return toast("اكتب الـ ID والرابط");act("/admin/superAdminStockSet",{user,type,imageUrl,name:v("sal-name"),soundUrl:type==="entrance"?v("sal-snd"):"",days:Number(v("sal-days"))||0},"تم الإرسال للمتجر ✅",()=>{SA_SEL=user;saLoad()})};
+  $("sa-merge").onclick=()=>{if(confirm("ضم كل العناصر اللي في متاجر السوبر أدمن للمتجر الموحد؟"))act("/admin/superAdminStockMerge",{},"تم الضم للمتجر الموحد ✅")};
+  $("sal-send").onclick=()=>{const v=id=>$(id).value.trim(),user=v("sal-user"),imageUrl=v("sal-img"),type=v("sal-type");const all=$("sal-all").checked;if((!all&&!user)||!imageUrl)return toast("اكتب الـ ID والرابط");act("/admin/superAdminStockSet",{user,all,type,imageUrl,name:v("sal-name"),soundUrl:type==="entrance"?v("sal-snd"):"",days:Number(v("sal-days"))||0},"تم الإرسال للمتجر ✅",()=>{if(!all)SA_SEL=user;saLoad()})};
   $("sa-stock-add").onclick=()=>{const itemId=$("sa-item").value;if(!SA_SEL||!itemId)return toast("اختار عنصر");const days=Number($("sa-days").value)||0;act("/admin/superAdminStockSet",{user:SA_SEL,type:$("sa-type").value,itemId,days},"تم الإرسال للمتجر ✅")};
-  $("sa-stock").onclick=e=>{const b=e.target.closest("[data-sa-rm]");if(!b)return;if(confirm("سحب العنصر من رصيد السوبر أدمن؟ (اللي اتبعت قبل كده يفضل مع المستخدمين لحد ما تسحبه)"))act("/admin/superAdminStockRemove",{user:SA_SEL,type:b.dataset.saK,itemId:b.dataset.saRm},"تم السحب من الرصيد")};
+  $("sa-stock").onclick=e=>{const b=e.target.closest("[data-sa-rm]");if(!b)return;if(confirm("سحب العنصر؟ لو عليه 🌐 هيتسحب من كل السوبر أدمن. (اللي اتبعت قبل كده يفضل مع المستخدمين لحد ما تسحبه)"))act("/admin/superAdminStockRemove",{user:SA_SEL,type:b.dataset.saK,itemId:b.dataset.saRm},"تم السحب من الرصيد")};
   $("sa-grants").onclick=e=>{const b=e.target.closest("[data-sa-rev]");if(!b)return;if(confirm("سحب العنصر ده من حساب المستخدم؟"))act("/admin/superAdminRevoke",{grantId:b.dataset.saRev},"تم السحب من المستخدم ✅")};
   $("sa-team").onclick=e=>{const b=e.target.closest("[data-bd-rm]");if(!b)return;if(confirm("إزالة شارة BD من المستخدم؟"))act("/admin/bdRemove",{user:b.dataset.bdRm},"تم إزالة BD")};
   $("bd-body").onclick=e=>{const b=e.target.closest("[data-bd-rm]");if(!b)return;if(confirm("إزالة شارة BD من المستخدم؟"))act("/admin/bdRemove",{user:b.dataset.bdRm},"تم إزالة BD",bdLoad)};
@@ -1683,6 +1702,7 @@ $("st-add").onclick=()=>run(async()=>{
   if(!(price>=0))return toast("السعر غير صحيح");
   const id=db.ref("profileFrames/catalog").push().key;
   await db.ref("profileFrames/catalog/"+id).set({id,name,imageUrl,price,days:Math.max(0,days),forSale:true,active:true,createdAt:Date.now()});
+  await saAutoSend("frame",id);
   await audit({action:"addStoreFrame",note:name+" — "+price});
   $("st-url").value="";$("st-name").value="";toast("تمت إضافة الإطار للمتجر 🛍️");
 });
