@@ -3361,7 +3361,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (blockedByMe) sec += chip("us-unblk", "🔓", "إلغاء الحظر");
       else if (!blockedByThem) sec += chip("us-blk", "🚫", "حظر", "danger");
     }
-    var roleChips = (isOwnerU ? "<span class='rpf-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpf-role m'>🛡️ مشرف</span>" : "") + (seat ? "<span class='rpf-role s'>🎙️ على المقعد " + (si + 1) + "</span>" : "") + (agentBadgeOf(id) ? RVB.agent(agentBadgeOf(id)) : "") + (bdBadgeOf(id) ? RVB.bd() : "") + RVB.level(lvl) + RVB.charm(ch);
+    var roleChips = (isOwnerU ? "<span class='rpf-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpf-role m'>🛡️ مشرف</span>" : "") + (seat ? "<span class='rpf-role s'>🎙️ على المقعد " + (si + 1) + "</span>" : "") + (agentBadgeOf(id) && !badgeHidden(id, "agent") ? RVB.agent(agentBadgeOf(id)) : "") + (bdBadgeOf(id) && !badgeHidden(id, "bd") ? RVB.bd() : "") + (u.isAdmin && !badgeHidden(id, "admin") ? RVB.admin() : "") + (badgeHidden(id, "custom") ? "" : ubBadgeHTML(id)) + RVB.charm(ch);
     openSheet("<div class='rpf'>" +
       "<div class='rpf-hero'>" +
         (!mine ? "<button id='us-report' type='button' class='rpf-report'>🚩 إبلاغ</button>" : "") +
