@@ -3412,6 +3412,13 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
   text-overflow:clip!important;text-align:center;border-radius:12px!important;
   display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 #room-view #room-seats#room-seats{grid-auto-rows:calc(var(--A)*.80 + 52px)!important}
+/* ===== المقعد والصورة نفس مقاس المايك الفاضي، والإطار حوالين الصورة بالظبط ===== */
+#room-view #room-seats .seat.occ .seat-orb{
+  width:calc(var(--A)*.8)!important;height:calc(var(--A)*.8)!important;min-width:0!important;min-height:0!important;
+  margin-top:calc(var(--A)*.1)!important;margin-bottom:calc(var(--A)*.115)!important}
+/* فتحة الإطار = قطر المقعد (--fh بيتقاس تلقائياً من صورة الإطار) */
+#room-view #room-seats .seat.occ .seat-orb.has-profile-frame:not(#_){--fo:min(1.9, calc(1 / var(--fh)))}
+#room-view #room-seats .seat.occ:not(.speak) .seat-orb.has-profile-frame:not(#_){box-shadow:none!important}
 </style>
 <style id="rm-compact">
 /* ===== تصغير هيدر الغرفة + شريط المتواجدين صغير على الشمال + إخفاء شكل المقعد لما حد يقعد ===== */
