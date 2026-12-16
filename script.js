@@ -1267,6 +1267,7 @@
       receivedGifts: S.me.receivedGifts, receivedGiftLog: S.me.receivedGiftLog || {}, gifts: Number(S.me.gifts || 0),
       activeProfileFrame: (cloud.usersMap[S.me.id] || {}).activeProfileFrame || S.me.activeProfileFrame || null,
       activeEntrance: (cloud.usersMap[S.me.id] || {}).activeEntrance || S.me.activeEntrance || null,
+      badgeHide: (cloud.usersMap[S.me.id] || {}).badgeHide || null,
       hideFromSearch: !!(S.settings && S.settings.hideFromSearch),
       online: true, updatedAt: serverTs()
     };
@@ -3062,6 +3063,18 @@ var RVB = (function () {
 function bdBadgeOf(id) { try { var v = ((cloud && cloud.bdBadges) || {})[id]; return v === true || Number(v) > Date.now(); } catch (e) { return false; } }
 function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id] || ""; } catch (e) { return ""; } }
   /* 🏅 الشارة المخصصة (من لوحة التحكم): صورة صغيرة بالحجم اللي اتحدد للنوع */
+  /* إخفاء الشارات من البروفايل (الشارة نفسها تفضل عند الإدارة) */
+  function badgeHidden(id, key) { var h = ((cloud && cloud.usersMap || {})[id] || {}).badgeHide || {}; return !!h[key]; }
+  async function setBadgeHide(key, hide) {
+    if (!S || !S.me || !cloud.on || !cloud.db || UI.isGuest) { toast('سجّل الدخول لتعديل الشارات'); return; }
+    try {
+      await cloud.db.ref("publicProfiles/" + S.me.id + "/badgeHide/" + key).set(hide ? true : null);
+      cloud.usersMap[S.me.id] = Object.assign({}, cloud.usersMap[S.me.id] || {}, { badgeHide: Object.assign({}, (cloud.usersMap[S.me.id] || {}).badgeHide || {}, (function () { var o = {}; o[key] = hide ? true : null; return o; })()) });
+      if (!hide) delete cloud.usersMap[S.me.id].badgeHide[key];
+      renderBadgeBag(); renderProfile();
+      toast(hide ? 'اتخفت الشارة من البروفايل' : 'الشارة ظهرت في البروفايل تاني');
+    } catch (e) { toast('تعذر تحديث الشارة'); }
+  }
   function ubBadgeHTML(id) {
     try {
       var ty = ((cloud && cloud.userBadges) || {})[id]; if (!ty) return "";
@@ -3233,13 +3246,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var lvl = computeLevelFromXp(u.xp || 0), ch = getCharmLevel(u.charm || 0), vip = getEffectiveVip(u);
     var agb = agentBadgeOf(id), fem = u.gender === "\u0623\u0646\u062b\u0649";
     var hon = "";
-    var ubh = ubBadgeHTML(id); if (ubh) hon += "<span class='pv-hb rv-ub-w'>" + ubh + "</span>";
-    if (agb) hon += "<span class='pv-hb'>" + RVB.agent(agb) + "</span>";
-    if (bdBadgeOf(id)) hon += "<span class='pv-hb'>" + RVB.bd() + "</span>";
-    if (u.isAdmin) hon += "<span class='pv-hb'>" + RVB.admin() + "</span>";
+    var ubh = badgeHidden(id, "custom") ? "" : ubBadgeHTML(id); if (ubh) hon += "<span class='pv-hb rv-ub-w'>" + ubh + "</span>";
+    if (agb && !badgeHidden(id, "agent")) hon += "<span class='pv-hb'>" + RVB.agent(agb) + "</span>";
+    if (bdBadgeOf(id) && !badgeHidden(id, "bd")) hon += "<span class='pv-hb'>" + RVB.bd() + "</span>";
+    if (u.isAdmin && !badgeHidden(id, "admin")) hon += "<span class='pv-hb'>" + RVB.admin() + "</span>";
     if (u.verified) hon += "<span class='pv-hb'>\u2705 \u0645\u0648\u062b\u0642</span>";
     if (vip) hon += "<span class='pv-hb'>\ud83d\udc51 VIP" + vip + "</span>";
-    hon += "<span class='pv-hb'>" + RVB.level(lvl) + "</span><span class='pv-hb'>" + RVB.charm(ch) + "</span>";
+    hon += "<span class='pv-hb'>" + RVB.charm(ch) + "</span>"; /* المستوى موجود تحت في الإحصائيات — مش بنكرره */
     var items = getGiftWallItems(u), total = 0; items.forEach(function (x) { total += x.c; });
     var canGift = !!(r && inRoom(r, id) && (mine || !isBlockedEitherWay(id)));
     var ae = u.activeEntrance && typeof u.activeEntrance === "object" ? u.activeEntrance : null;
@@ -3775,14 +3788,23 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   function renderBadgeBag() {
     var box = $("pf-badges-list"); if (!box || !S || !S.me) return;
-    var own = S.me.badgeOwn || {}, active = Number((cloud.userBadges || {})[S.me.id]) || 0;
-    var list = badgeTypeList().filter(function (b) { return !!own[b.id]; });
-    if (!list.length) { box.innerHTML = '<div class="meta">ما عندكش شارات حالياً — الإدارة بتمنحها</div>'; return; }
-    box.innerHTML = list.map(function (b) {
+    var own = S.me.badgeOwn || {}, active = Number((cloud.userBadges || {})[S.me.id]) || 0, me = S.me.id, rows = [];
+    badgeTypeList().forEach(function (b) {
+      if (!own[b.id]) return;
       var on = active === b.id;
-      return '<div class="pf-frame-item"><div class="pf-frame-preview">' + badgeImg(b, 40) + '</div><div class="pf-frame-info"><b>' + esc(b.name) + '</b><small>' + (on ? '✅ مركّبة على بروفايلك' : 'مش مركّبة') + '</small></div>' +
-        '<button class="btn sm ' + (on ? 'ghost' : 'ok') + '" type="button" data-badge-action="' + (on ? 'remove' : 'equip') + '" data-badge-id="' + b.id + '">' + (on ? 'اخلع ✖' : 'ركّب ✔') + '</button></div>';
-    }).join("");
+      rows.push('<div class="pf-frame-item"><div class="pf-frame-preview">' + badgeImg(b, 40) + '</div><div class="pf-frame-info"><b>' + esc(b.name) + '</b><small>' + (on ? '✅ مركّبة على بروفايلك' : 'مش مركّبة') + '</small></div>' +
+        '<button class="btn sm ' + (on ? 'ghost' : 'ok') + '" type="button" data-badge-action="' + (on ? 'remove' : 'equip') + '" data-badge-id="' + b.id + '">' + (on ? 'اخلع ✖' : 'ركّب ✔') + '</button></div>');
+    });
+    var builtin = [];
+    if (agentBadgeOf(me)) builtin.push({ key: "agent", html: RVB.agent(agentBadgeOf(me)), name: "شارة الوكيل" });
+    if (bdBadgeOf(me)) builtin.push({ key: "bd", html: RVB.bd(), name: "شارة BD" });
+    if (S.me.isAdmin) builtin.push({ key: "admin", html: RVB.admin(), name: "شارة الأدمن" });
+    builtin.forEach(function (x) {
+      var hid = badgeHidden(me, x.key);
+      rows.push('<div class="pf-frame-item"><div class="pf-frame-preview">' + x.html + '</div><div class="pf-frame-info"><b>' + esc(x.name) + '</b><small>' + (hid ? '🚫 مخفية من البروفايل' : '✅ ظاهرة على البروفايل') + '</small></div>' +
+        '<button class="btn sm ' + (hid ? 'ok' : 'ghost') + '" type="button" data-badge-hide="' + x.key + '" data-hide="' + (hid ? '0' : '1') + '">' + (hid ? 'اظهرها ✔' : 'اخفيها ✖') + '</button></div>');
+    });
+    box.innerHTML = rows.length ? rows.join("") : '<div class="meta">ما عندكش شارات حالياً — الإدارة بتمنحها</div>';
   }
   async function setUserBadge(typeId) {
     if (!S || !S.me || !cloud.on || !cloud.db || UI.isGuest) { toast('سجّل الدخول لاستخدام الحقيبة'); return; }
@@ -3868,7 +3890,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("pf-user-level").innerHTML = RVB.level(computeLevelFromXp(u.xp || 0));
     $("pf-charm-level").innerHTML = RVB.charm(getCharmLevel(u.charm || 0));
     var agHost = $("pf-agent-badge");
-    if (agHost) { var agk = agentBadgeOf(S.me.id); agHost.innerHTML = (agk ? RVB.agent(agk) : "") + (bdBadgeOf(S.me.id) ? RVB.bd() : "") + (u.isAdmin ? RVB.admin() : "") + (ubBadgeHTML(S.me.id) ? "<span class='rv-ub-w'>" + ubBadgeHTML(S.me.id) + "</span>" : ""); }
+    if (agHost) { var agk = agentBadgeOf(S.me.id); var ubx = badgeHidden(S.me.id, "custom") ? "" : ubBadgeHTML(S.me.id); agHost.innerHTML = (agk && !badgeHidden(S.me.id, "agent") ? RVB.agent(agk) : "") + (bdBadgeOf(S.me.id) && !badgeHidden(S.me.id, "bd") ? RVB.bd() : "") + (u.isAdmin && !badgeHidden(S.me.id, "admin") ? RVB.admin() : "") + (ubx ? "<span class='rv-ub-w'>" + ubx + "</span>" : ""); }
     $("pf-vip-badge").textContent = "VIP " + (getEffectiveVip(u) || 0);
     renderProfileFramesBag();
     renderFrameStore();
@@ -4734,6 +4756,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("pf-social-search", function () { UI.pfSocialQ = this.value; renderProfile(); }, "input");
     on("pf-social-load-more", function () { UI.pfSocialLimit += CONFIG.socialPageSize; renderProfile(); });
     on("pf-badges-list", function (e) {
+      var h = e.target.closest('[data-badge-hide]');
+      if (h) { setBadgeHide(h.getAttribute('data-badge-hide'), h.getAttribute('data-hide') === '1'); return; }
       var b = e.target.closest('[data-badge-action]'); if (!b) return;
       setUserBadge(b.getAttribute('data-badge-action') === 'remove' ? 0 : Number(b.getAttribute('data-badge-id')));
     });
