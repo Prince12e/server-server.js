@@ -1778,6 +1778,7 @@
     onDb("app", cloud.db.ref("app_settings/badgeTypes"), "value", function (bs) { cloud.badgeTypes = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("userBadges"), "value", function (bs) { cloud.userBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("userBadgeHide"), "value", function (bs) { cloud.badgeHideMap = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
+    onDb("app", cloud.db.ref("userRoomIndex"), "value", function (bs) { cloud.roomIdxMap = bs.val() || {}; try { if (UI.page === "friends" || UI.page === "search") renderFriends(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("publicProfiles"), "value", function (ps) {
       var val = ps.val() || {};
       cloud.usersMap = val;
@@ -2966,6 +2967,42 @@
   }
   function relId(x) { return x && typeof x === "object" ? x.id || x.uid : x; }
 
+  /* 📍 الغرفة اللي اليوزر قاعد فيها (لو موجود فعلاً جوه الغرفة) */
+  function userRoomOf(id) {
+    try {
+      var rid = (cloud.roomIdxMap || {})[id]; if (!rid) return "";
+      var r = getRoom(rid); return (r && inRoom(r, id)) ? rid : "";
+    } catch (e) { return ""; }
+  }
+  /* أزرار سريعة جنب كل شخص: قبول/رفض/إضافة/محادثة + انضم لغرفته */
+  function qaBtn(act, id, label, cls) { return '<button type="button" class="btn sm ' + (cls || "ok") + '" data-qa="' + act + '" data-qid="' + esc(id) + '">' + label + '</button>'; }
+  function quickActs(id, kind) {
+    if (!S || !S.me || id === S.me.id) return "";
+    var h = "";
+    if (kind === "req") h += qaBtn("acc", id, "✅ قبول") + qaBtn("rej", id, "✖ رفض", "ghost");
+    else if (kind === "sent") h += qaBtn("cancel", id, "⏳ إلغاء الطلب", "ghost");
+    else if (isFriendWith(id)) h += qaBtn("dm", id, "💬 محادثة");
+    else if (hasSentFriendReq(id)) h += qaBtn("cancel", id, "⏳ إلغاء الطلب", "ghost");
+    else if (hasReceivedFriendReq(id)) h += qaBtn("acc", id, "✅ قبول");
+    else h += qaBtn("add", id, "➕ إضافة صديق");
+    var rid = userRoomOf(id);
+    if (rid) h += qaBtn("room", rid, "📍 انضم لغرفته");
+    return h ? '<div class="qa-row" style="display:flex;gap:6px;flex-wrap:wrap;padding:0 8px 10px">' + h + '</div>' : "";
+  }
+  function bindQuickActs(box) {
+    if (!box || box.__qaBound) return; box.__qaBound = true;
+    box.addEventListener("click", function (e) {
+      var b = e.target.closest ? e.target.closest("[data-qa]") : null; if (!b) return;
+      e.stopPropagation();
+      var act = b.getAttribute("data-qa"), id = b.getAttribute("data-qid");
+      if (act === "acc") acceptFriendRequest(id);
+      else if (act === "rej") rejectFriendRequest(id);
+      else if (act === "cancel") cancelFriendRequest(id);
+      else if (act === "add") sendFriendRequest(id);
+      else if (act === "dm") openDM(id);
+      else if (act === "room") openRoom(id);
+    });
+  }
   function renderFriends() {
     if (!S) return;
     var box = $("friends-list"); if (!box) return;
@@ -2981,12 +3018,14 @@
     }
     $("req-count").textContent = (S.requests || []).length ? "(" + S.requests.length + ")" : "";
     $("sent-count").textContent = (S.sentReq || []).length ? "(" + S.sentReq.length + ")" : "";
-    box.innerHTML = ids.length ? ids.map(function (id) { return personRow(id, ""); }).join("") : '<div class="gift-showcase-empty">\u0644\u0627 \u064a\u0648\u062c\u062f \u0634\u064a\u0621 \u0647\u0646\u0627 \u0628\u0639\u062f</div>';
+    box.innerHTML = ids.length ? ids.map(function (id) { return personRow(id, "") + quickActs(id, (UI.ftab === "requests" ? "req" : UI.ftab === "sent" ? "sent" : UI.ftab === "find" ? "find" : "friend")); }).join("") : '<div class="gift-showcase-empty">\u0644\u0627 \u064a\u0648\u062c\u062f \u0634\u064a\u0621 \u0647\u0646\u0627 \u0628\u0639\u062f</div>';
     var rows = box.querySelectorAll("[data-user]");
     for (var i = 0; i < rows.length; i++) rows[i].onclick = function () {
       var id = this.getAttribute("data-user");
       if (isFriendWith(id)) openDM(id); else showUserSheet(id);
     };
+
+    bindQuickActs(box);
   }
 
 
@@ -3340,6 +3379,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     function chip(bid, ico, label, cls) { return "<button id='" + bid + "' type='button' class='rpf-chip " + (cls || "") + "'>" + ico + " " + label + "</button>"; }
     var canInteract = !mine && !blockedByMe && !blockedByThem;
     /* الصف الأساسي (من اليمين لليسار): @ ، محادثة/صديق ، هدية ، متابعة */
+    var goRoomId = mine ? "" : userRoomOf(id);
     var actions = "";
     if (r && !mine && inRoom(r, id)) actions += circ("us-mention", "@", "@Ta", "c-at");
     if (canInteract) {
@@ -3349,6 +3389,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       else actions += circ("us-addfriend", "➕", "إضافة", "c-chat");
     }
     if (r && (mine || (!blockedByMe && !blockedByThem)) && (mine || inRoom(r, id))) actions += circ("us-gift", "🎁", "هدية", "c-gift");
+    if (goRoomId) actions += circ("us-goroom", "📍", "انضم للغرفة", "c-chat");
     if (canInteract) actions += "<button id='us-follow' type='button' class='rpf-follow" + (rel.following ? " on" : "") + "'>" + (rel.following ? "✓ تتابعه" : "+ متابعة") + "</button>";
     else if (mine && seat) actions += "<button id='us-leave' type='button' class='rpf-follow'>⬇️ نزول من المايك</button>";
     /* الإجراءات الثانوية */
@@ -3393,6 +3434,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     h("us-accept", function () { closeSheet(); acceptFriendRequest(id); });
     h("us-reject", function () { closeSheet(); rejectFriendRequest(id); });
     h("us-addfriend", function () { closeSheet(); sendFriendRequest(id); });
+    h("us-goroom", function () { closeSheet(); openRoom(goRoomId); });
     h("us-follow", function () { closeSheet(); toggleFollowUser(id); });
     h("us-leave", function () { closeSheet(); leaveSeat(); });
     h("us-mute", function () { closeSheet(); roomRef(r.id).child("seats/" + si + "/muted").set(!seat.muted); });
@@ -7596,10 +7638,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var sid = String(u.specialId || "");
       return String(u.name || "").toLowerCase().indexOf(q) >= 0 || sid === q || (q.length >= 3 && /^\d+$/.test(q) && sid.indexOf(q) === 0);
     }).slice(0, 30);
-    box.innerHTML = ids.length ? ids.map(function (id) { return personRow(id, "ID: " + esc(resolveLiveUser(id).specialId || "\u2014")); }).join("") :
+    box.innerHTML = ids.length ? ids.map(function (id) { return personRow(id, "ID: " + esc(resolveLiveUser(id).specialId || "\u2014")) + quickActs(id, "find"); }).join("") :
       '<div class="us-hint">\u0644\u0627 \u062a\u0648\u062c\u062f \u0646\u062a\u0627\u0626\u062c</div>';
     var rows = box.querySelectorAll("[data-user]");
     for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { showUserSheet(this.getAttribute("data-user")); };
+
+    bindQuickActs(box);
   }
 
   function dmPush(msg) {
@@ -8116,4 +8160,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     setCoins: function (n) { if (typeof n === "number" && S && S.me) { S.me.coins = n; try { saveLocal(); renderTop(); } catch (e) { /* */ } } },
     setWallet: function (balance, bonus) { if (S && S.me) { if (typeof balance === "number") S.me.coins = balance; if (typeof bonus === "number") S.me.senderBonusBalance = bonus; try { saveLocal(); renderTop(); } catch (e) { /* */ } } }
   };
+  /* 👤 الضغط على صورة الحساب في "حسابي" يفتح البروفايل الكامل */
+  document.addEventListener("click", function (e) {
+    var av = e.target && e.target.closest ? e.target.closest("#pf-avatar") : null;
+    if (av && S && S.me && !UI.isGuest) { e.preventDefault(); openUserProfile(S.me.id); }
+  });
 })(typeof window !== "undefined" ? window : globalThis);
