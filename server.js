@@ -415,8 +415,8 @@ app.post("/luckySend", auth, async (req, res) => {
     const dayRef = db.ref("luckyDaily/" + from + "/" + day);
     const dv = (await dayRef.once("value")).val() || {};
     const dayNet0 = (Number(dv.out) || 0) - (Number(dv.in) || 0);
-    /* ✅ رد سعر الهدية عند الفوز: الجايزة المعروضة في الشريط بتتضاف للمحفظة فوق سعر الهدية (يتقفل من app_settings/luckyStakeBackOnWin = false) */
-    const stakeBack = (await getSetting("luckyStakeBackOnWin", true)) !== false;
+    /* ✅ سعر الهدية ثابت: بيتخصم كامل مع كل رمية (فاز أو خسر) ومبيترجعش أبداً. المحفظة بتاخد الجايزة بس كما هي. */
+    const stakeBack = false;
     const rolls = Array.from({ length: qty }, () => rollLuckMult(odds, tot)); /* السحب بيتم مرة واحدة قبل الـ transaction */
 
     let outcome = null;

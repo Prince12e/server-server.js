@@ -6068,8 +6068,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
       (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') +
       (res.cost != null ? '<div class="s">سعر الهدايا: -' + fmtCoins(Number(res.cost)) + '</div>' : '') +
-      (res.net != null && Number(res.net) !== Number(res.payout) ? '<div class="s">الصافي في محفظتك: ' + (Number(res.net) >= 0 ? '+' : '-') + fmtCoins(Math.abs(Number(res.net))) + '</div>' : '') +
-      (res.bal != null ? '<div class="s">رصيدك الآن: ' + fmtCoins(Number(res.bal)) + ' 🪙</div>' : '') + '</div>' +
+      '</div>' +
       '<img class="tg" alt="" src="' + LP_TIGER_SRC + '">';
     if (okPhoto) el.firstChild.style.backgroundImage = "url('" + photo + "')";
     document.body.appendChild(el);
@@ -6207,6 +6206,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       "@keyframes rvEfGlow{0%,100%{opacity:.5}50%{opacity:1}}" +
       "@keyframes rvEfFade{0%{opacity:0}10%{opacity:1}88%{opacity:1}100%{opacity:0}}" +
       ".rv-ef-car{opacity:var(--op,1)}.rv-ef-emoji{opacity:var(--op,1)}video.rv-ef-car{filter:none!important;background:transparent}" +
+      "video.rv-ef-car::-webkit-media-controls,video.rv-ef-car::-webkit-media-controls-start-playback-button,video.rv-ef-car::-webkit-media-controls-overlay-play-button,video.rv-ef-car::-webkit-media-controls-panel{display:none!important;-webkit-appearance:none;opacity:0!important}" +
       /* ملء الشاشة (full = قص يملى الشاشة، fit = الصورة كاملة بدون قص) */
       ".rv-ef.m-full .rv-ef-stage,.rv-ef.m-fit .rv-ef-stage{position:absolute;left:0;top:0;right:0;bottom:0;width:auto;padding:0 10px calc(env(safe-area-inset-bottom,0px) + 12%);justify-content:flex-end;gap:0}" +
       ".rv-ef.m-full .rv-ef-fly,.rv-ef.m-fit .rv-ef-fly{position:absolute;left:0;top:0;right:0;bottom:0;width:auto;animation:rvEfFull var(--ms) both}" +
@@ -6241,7 +6241,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       '<div class="rv-ef-bg"></div>' +
       '<div class="rv-ef-stage">' +
         '<div class="rv-ef-fly"><div class="rv-ef-glow"></div>' +
-          (imgUrl ? (efIsVid(imgUrl) ? '<video class="rv-ef-car" draggable="false" playsinline webkit-playsinline preload="auto" disablepictureinpicture src="' + esc(imgUrl) + '"></video>' : '<img class="rv-ef-car" alt="" draggable="false" src="' + esc(imgUrl) + '" />') : '<div class="rv-ef-emoji">🏎️</div>') +
+          (imgUrl ? (efIsVid(imgUrl) ? '<video class="rv-ef-car" draggable="false" playsinline webkit-playsinline preload="auto" disablepictureinpicture controlslist="nodownload nofullscreen noremoteplayback" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="visibility:hidden" src="' + esc(imgUrl) + '"></video>' : '<img class="rv-ef-car" alt="" draggable="false" src="' + esc(imgUrl) + '" />') : '<div class="rv-ef-emoji">🏎️</div>') +
         '</div>' +
         '<div class="rv-ef-user"><div class="rv-ef-av"' + (hasPhoto ? ' style="background-image:url(\'' + esc(photo) + '\')"' : "") + '>' + (hasPhoto ? "" : esc(initials(nm))) + '</div>' +
         '<div class="rv-ef-copy"><b>' + esc(nm) + '</b><span>دخل الغرفة الآن ✨</span></div></div>' +
@@ -6330,6 +6330,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           vEl.onerror = function () { /* الفيديو ما اشتغلش → العربية الأساسية بدله */
             try { var im = document.createElement("img"); im.className = "rv-ef-car"; im.alt = ""; im.src = EF_BUILTIN.imageUrl; vEl.parentNode.replaceChild(im, vEl); vEl = null; } catch (e) { /* */ }
           };
+          /* الفيديو مخفي لحد ما أول فريم يشتغل فعلاً — عشان أيقونة التشغيل الافتراضية بتاعة الـ WebView ما تظهرش */
+          var vShow = function () { try { if (vEl) vEl.style.visibility = "visible"; } catch (e) { /* */ } };
+          vEl.addEventListener("playing", vShow, { once: true });
+          vEl.addEventListener("timeupdate", function () { if (vEl && vEl.currentTime > 0) vShow(); }, { once: true });
           efPlayVideo(vEl, !fx.soundUrl);
         }
         efPlaySound(fx.soundUrl);
@@ -6552,12 +6556,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       refreshMyWallet(); /* الرصيد الحقيقي من المحفظة (فيه الأرباح) بدل تخمين من ردود متوازية */
       var lmsg;
       if (lkRef > 0) lmsg = luckyMessage({ refunded: lkRef, payout: lkPay });
-      else if (lkPay > 0 && lkPay + lkBack > lkCost) lmsg = "🍀 ربحت " + fmtCoins(lkPay) + " 🪙";
+      else if (lkPay > 0) lmsg = "🍀 ربحت " + fmtCoins(lkPay) + " 🪙";
       else lmsg = "🍀 لم تربح هذه المرة";
       var tnow = Date.now();
       if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
       toast(lmsg);
-      if (lkPay > 0 && lkPay + lkBack > lkCost && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, net: lkPay + lkBack - lkCost, cost: lkCost, bal: lkBal });
+      if (lkPay > 0 && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, cost: lkCost });
     }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
