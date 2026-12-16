@@ -1,6 +1,6 @@
 // Service worker: الصفحات network-first، والملفات الثابتة (js/css/صور/خطوط) من الكاش فوراً + تحديث في الخلفية.
 // ملفات التطبيق عليها ?v=رقم، فأي تحديث برقم جديد بيتحمّل لوحده.
-const CACHE = "rv-static-v2";
+const CACHE = "rv-static-v3";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("rv-static-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
