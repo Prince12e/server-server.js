@@ -1267,7 +1267,6 @@
       receivedGifts: S.me.receivedGifts, receivedGiftLog: S.me.receivedGiftLog || {}, gifts: Number(S.me.gifts || 0),
       activeProfileFrame: (cloud.usersMap[S.me.id] || {}).activeProfileFrame || S.me.activeProfileFrame || null,
       activeEntrance: (cloud.usersMap[S.me.id] || {}).activeEntrance || S.me.activeEntrance || null,
-      badgeHide: (cloud.usersMap[S.me.id] || {}).badgeHide || null,
       hideFromSearch: !!(S.settings && S.settings.hideFromSearch),
       online: true, updatedAt: serverTs()
     };
@@ -1778,6 +1777,7 @@
     onDb("app", cloud.db.ref("agentBadges"), "value", function (bs) { cloud.agentBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("app_settings/badgeTypes"), "value", function (bs) { cloud.badgeTypes = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("userBadges"), "value", function (bs) { cloud.userBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
+    onDb("app", cloud.db.ref("userBadgeHide"), "value", function (bs) { cloud.badgeHideMap = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("publicProfiles"), "value", function (ps) {
       var val = ps.val() || {};
       cloud.usersMap = val;
@@ -3064,13 +3064,15 @@ function bdBadgeOf(id) { try { var v = ((cloud && cloud.bdBadges) || {})[id]; re
 function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id] || ""; } catch (e) { return ""; } }
   /* 🏅 الشارة المخصصة (من لوحة التحكم): صورة صغيرة بالحجم اللي اتحدد للنوع */
   /* إخفاء الشارات من البروفايل (الشارة نفسها تفضل عند الإدارة) */
-  function badgeHidden(id, key) { var h = ((cloud && cloud.usersMap || {})[id] || {}).badgeHide || {}; return !!h[key]; }
+  function badgeHidden(id, key) { var h = ((cloud && cloud.badgeHideMap) || {})[id] || {}; return !!h[key]; }
   async function setBadgeHide(key, hide) {
     if (!S || !S.me || !cloud.on || !cloud.db || UI.isGuest) { toast('سجّل الدخول لتعديل الشارات'); return; }
     try {
-      await cloud.db.ref("publicProfiles/" + S.me.id + "/badgeHide/" + key).set(hide ? true : null);
-      cloud.usersMap[S.me.id] = Object.assign({}, cloud.usersMap[S.me.id] || {}, { badgeHide: Object.assign({}, (cloud.usersMap[S.me.id] || {}).badgeHide || {}, (function () { var o = {}; o[key] = hide ? true : null; return o; })()) });
-      if (!hide) delete cloud.usersMap[S.me.id].badgeHide[key];
+      await cloud.db.ref("userBadgeHide/" + S.me.id + "/" + key).set(hide ? true : null);
+      cloud.badgeHideMap = Object.assign({}, cloud.badgeHideMap || {});
+      var mine = Object.assign({}, cloud.badgeHideMap[S.me.id] || {});
+      if (hide) mine[key] = true; else delete mine[key];
+      cloud.badgeHideMap[S.me.id] = mine;
       renderBadgeBag(); renderProfile();
       toast(hide ? 'اتخفت الشارة من البروفايل' : 'الشارة ظهرت في البروفايل تاني');
     } catch (e) { toast('تعذر تحديث الشارة'); }
@@ -3361,7 +3363,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (blockedByMe) sec += chip("us-unblk", "🔓", "إلغاء الحظر");
       else if (!blockedByThem) sec += chip("us-blk", "🚫", "حظر", "danger");
     }
-    var roleChips = (isOwnerU ? "<span class='rpf-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpf-role m'>🛡️ مشرف</span>" : "") + (seat ? "<span class='rpf-role s'>🎙️ على المقعد " + (si + 1) + "</span>" : "") + (agentBadgeOf(id) && !badgeHidden(id, "agent") ? RVB.agent(agentBadgeOf(id)) : "") + (bdBadgeOf(id) && !badgeHidden(id, "bd") ? RVB.bd() : "") + (u.isAdmin && !badgeHidden(id, "admin") ? RVB.admin() : "") + (badgeHidden(id, "custom") ? "" : ubBadgeHTML(id)) + RVB.charm(ch);
+    var roleChips = (isOwnerU ? "<span class='rpf-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpf-role m'>🛡️ مشرف</span>" : "") + (agentBadgeOf(id) && !badgeHidden(id, "agent") ? RVB.agent(agentBadgeOf(id)) : "") + (bdBadgeOf(id) && !badgeHidden(id, "bd") ? RVB.bd() : "") + (u.isAdmin && !badgeHidden(id, "admin") ? RVB.admin() : "") + (badgeHidden(id, "custom") ? "" : ubBadgeHTML(id)) + RVB.charm(ch);
     openSheet("<div class='rpf'>" +
       "<div class='rpf-hero'>" +
         (!mine ? "<button id='us-report' type='button' class='rpf-report'>🚩 إبلاغ</button>" : "") +
@@ -3371,8 +3373,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         (roleChips ? "<div class='rpf-roles'>" + roleChips + "</div>" : "") +
       "</div>" +
       "<div class='rpf-stats'>" +
-        "<div class='rpf-stat s1'><b>" + lvl + "</b><span>⭐ المستوى</span></div>" +
-        "<div class='rpf-stat s2'><b>" + ch + "</b><span>💎 الجاذبية</span></div>" +
+        
+        "<div class='rpf-stat s2'><div style='font-size:22px;line-height:1'>💎</div><b>" + ch + "</b><span>الجاذبية</span></div>" +
         "<div class='rpf-stat s3'><b>" + (vip ? vip : "—") + "</b><span>👑 VIP</span></div>" +
       "</div>" +
       (u.bio ? "<div class='rpf-bio'>" + esc(u.bio) + "</div>" : "") +
