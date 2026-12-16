@@ -1779,14 +1779,24 @@
     onDb("app", cloud.db.ref("userBadges"), "value", function (bs) { cloud.userBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("userBadgeHide"), "value", function (bs) { cloud.badgeHideMap = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("userRoomIndex"), "value", function (bs) { cloud.roomIdxMap = bs.val() || {}; try { if (UI.page === "friends" || UI.page === "search") renderFriends(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("publicProfiles"), "value", function (ps) {
+    /* كل هدية بتغير xp/charm، فبنجمّع تحديثات البروفايلات بدل معالجة القائمة كلها مع كل كتابة */
+    var profSnap = null, profTimer = null, profLast = 0;
+    function applyProfiles(ps) {
       var val = ps.val() || {};
       cloud.usersMap = val;
       S.users = Object.keys(val).filter(function (k) { return k !== S.me.id; }).map(function (k) {
         return Object.assign({ id: k }, val[k]);
       });
       saveLocal();
-      scheduleRenderAll();
+      if (UI.roomId) renderTop(); /* الصفحة اللي ورا الغرفة هتترسم عند الخروج */
+      else scheduleRenderAll();
+    }
+    onDb("app", cloud.db.ref("publicProfiles"), "value", function (ps) {
+      profSnap = ps;
+      if (profTimer) return;
+      var wait = 1500 - (Date.now() - profLast);
+      var run = function () { profTimer = null; profLast = Date.now(); if (cloud.on && S && S.me) applyProfiles(profSnap); };
+      if (wait <= 0) run(); else profTimer = setTimeout(run, wait);
     });
 
     var myUserBase = cloud.db.ref("users/" + myId);
@@ -2852,6 +2862,8 @@
   function renderTop() {
     if (!S) return;
     /* رصيد صندوق الهدايا يتحدث فوراً مع كل ربح أو خصم */
+    var cbBal = document.querySelector("#rv-combo .bal");
+    if (cbBal) cbBal.textContent = "رصيدك: " + fmtCoins(getTotalSpendableCoins()) + " 🪙";
     var gxBal = $("gx-bal");
     if (gxBal) gxBal.innerHTML = "<span>" + fmtCoins(getTotalSpendableCoins()) + "</span> <i class='cn'></i>";
     setAvatarEl($("avatar-top"), S.me);
@@ -2909,6 +2921,7 @@
       if (b && /^https?:\/\//i.test(b.link)) global.open(b.link, "_blank", "noopener");
     };
     if (list.length > 1) bannerTimer = setInterval(function () {
+      if (UI.roomId || document.hidden) return;
       var n = (cur() + 1) % list.length;
       try { track.scrollTo({ left: sign() * n * (track.clientWidth + 10), behavior: "smooth" }); } catch (e) { /* */ }
     }, 4500);
@@ -5409,10 +5422,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var box = $("pa-stack"); if (!box || !r) return;
     var ids = getRoomParticipantIds(r), total = ids.length;
     var show = ids.slice(-3).reverse();
-    box.innerHTML = show.map(function (id) {
+    var paHtml = show.map(function (id) {
       var u = resolveLiveUser(id), n = esc((u.name || "?").charAt(0));
       return u.photo ? '<i class="pa-av" style="background-image:url(' + "'" + esc(u.photo) + "'" + ')"></i>' : '<i class="pa-av pa-ini">' + n + '</i>';
     }).join("") + (total > 3 ? '<i class="pa-av pa-more">+' + (total - 3) + '</i>' : "");
+    if (box.__rvHtml !== paHtml || !box.firstChild) { box.innerHTML = paHtml; box.__rvHtml = paHtml; }
   }
   function presenceSheet() {
     var r = getRoom(UI.roomId); if (!r) return;
@@ -6526,7 +6540,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
-    if (giftDiamonds > 0 && sentTo.indexOf(me) >= 0 && sentTo.length === 1) toast("💎 رجع لمحفظتك " + fmtCoins(giftDiamonds) + " ماسة");
+    if (!job.combo && giftDiamonds > 0 && sentTo.indexOf(me) >= 0 && sentTo.length === 1) toast("💎 رجع لمحفظتك " + fmtCoins(giftDiamonds) + " ماسة");
     try { if (!job.combo) closeSheet(); renderTop(); } catch (e) { /* */ }
     try { if (lucky && !job.combo) comboShow(job, g); } catch (e) { /* */ }
     try { var dk = $("room-dock-input"); if (dk && dk.style.display !== "none") dk.style.display = "none"; } catch (e) { /* */ }
@@ -6562,6 +6576,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       "#rv-combo .pr{position:relative;font-size:11px;font-weight:900;color:#ffe9a8;text-shadow:0 1px 2px rgba(0,0,0,.8)}" +
       "#rv-combo .cnt{position:absolute;top:-8px;right:-4px;min-width:36px;padding:2px 7px;border-radius:14px;text-align:center;font-size:19px;font-weight:900;font-style:italic;color:#fff;background:linear-gradient(180deg,#ffd24a,#f08a00);-webkit-text-stroke:1px #8a3f00;text-shadow:0 2px 3px rgba(0,0,0,.5);box-shadow:0 3px 8px rgba(0,0,0,.5);display:none}" +
       "#rv-combo.busy{opacity:.75}" +
+      "#rv-combo .bal{position:absolute;left:0;bottom:100%;margin-bottom:14px;white-space:nowrap;padding:3px 10px;border-radius:14px;background:rgba(10,6,30,.85);border:1px solid #ffd24a;color:#ffe9a8;font-size:13px;font-weight:900;pointer-events:none}" +
       "@keyframes rvCbIn{0%{transform:scale(.2);opacity:0}60%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}" +
       "@keyframes rvCbBeat{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}" +
       "#rv-combo.in{animation:rvCbIn .45s cubic-bezier(.2,1.4,.4,1)}" +
@@ -6592,12 +6607,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!el) {
       el = document.createElement("div"); el.id = "rv-combo"; el.setAttribute("role", "button"); el.setAttribute("aria-label", "إرسال نفس الهدية");
       el.innerHTML = '<svg class="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle class="pg" cx="50" cy="50" r="46"/></svg>' +
-        '<div class="orb"><span class="tt">Combo</span><span class="pr"></span></div><span class="cnt"></span>';
+        '<div class="orb"><span class="tt">Combo</span><span class="pr"></span></div><span class="cnt"></span><span class="bal"></span>';
       document.body.appendChild(el);
       el.addEventListener("click", comboPress);
     }
     var pr = el.querySelector(".pr"); if (pr) pr.textContent = "🪙 " + fmtCoins(price);
-    comboDraw(el); comboRing(el);
+    comboDraw(el); comboRing(el); renderTop();
     if (fresh) { el.classList.add("in"); setTimeout(function () { el.classList.remove("in"); }, 520); }
     if (!CB.iv) CB.iv = setInterval(function () { if (!CB.job || UI.roomId !== CB.job.roomId) comboHide(); }, 400);
   }
