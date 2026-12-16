@@ -1170,6 +1170,19 @@ const saExpiry = (days) => (Number(days) > 0 ? Date.now() + Math.round(Number(da
 const SA_KIND = { frame: { stock: "frames", catalog: "profileFrames/catalog/", own: "/profileFrames/", active: "activeProfileFrame", label: "إطار" },
                   entrance: { stock: "entrances", catalog: "app_settings/entrances/", own: "/entrances/", active: "activeEntrance", label: "دخولية" } };
 const stockList = (o) => Object.keys(o || {}).map((k) => o[k]).filter(Boolean).sort((x, y) => (y.addedAt || 0) - (x.addedAt || 0));
+/* شارة + إطار BD: مدتهم 15 يوم من وقت التفعيل. القيمة true = شارة قديمة من غير مدة */
+const BD_DAYS = 15;
+const BD_FRAME = { id: "bdframe", name: "إطار BD", imageUrl: "https://res.cloudinary.com/plxoihz0/image/upload/v1797395709/file_000000000c988210878a8b1401d53ec0.gif" };
+const bdActive = (v) => v === true || Number(v) > Date.now();
+async function activeBdOwners(own) {
+  const b = (await db.ref("bdBadges").once("value")).val() || {};
+  return Object.fromEntries(Object.entries(own || {}).filter(([uid]) => bdActive(b[uid])));
+}
+async function revokeBdFrame(uid) {
+  await revokeGrantFromUser({ to: uid, type: "frame", itemId: BD_FRAME.id });
+  const ref = db.ref("superAdminGrants/bd_" + uid);
+  if ((await ref.once("value")).exists()) await ref.update({ revoked: true, revokedAt: Date.now() });
+}
 async function isSuperAdminUid(uid) { return (await db.ref("superAdmins/" + uid).once("value")).val() === true; }
 /* يسحب عنصر منحه سوبر أدمن من حساب المستخدم (فقط لو لسه مصدره السوبر أدمن) */
 async function revokeGrantFromUser(g) {
@@ -1198,7 +1211,7 @@ app.post("/admin/superAdminSet", auth, adminOnly, async (req, res) => {
 app.post("/admin/superAdminList", auth, adminOnly, async (_req, res) => {
   try {
     const all = (await db.ref("superAdmins").once("value")).val() || {};
-    const owners = (await db.ref("bdOwners").once("value")).val() || {};
+    const owners = await activeBdOwners((await db.ref("bdOwners").once("value")).val());
     const list = await Promise.all(Object.keys(all).filter((k) => all[k] === true).map(async (uid) => {
       const st = (await db.ref("superAdminStock/" + uid).once("value")).val() || {};
       return Object.assign(await userBrief(uid), {
@@ -1214,7 +1227,7 @@ app.post("/admin/superAdminDetail", auth, adminOnly, async (req, res) => {
     const u = await findUserByAny(req.body && req.body.user);
     if (!u || !(await isSuperAdminUid(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن" });
     const st = (await db.ref("superAdminStock/" + u.uid).once("value")).val() || {};
-    const own = (await db.ref("bdOwners").orderByChild("sa").equalTo(u.uid).once("value")).val() || {};
+    const own = await activeBdOwners((await db.ref("bdOwners").orderByChild("sa").equalTo(u.uid).once("value")).val());
     const team = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0 })));
     const gs = (await db.ref("superAdminGrants").orderByChild("sa").equalTo(u.uid).limitToLast(150).once("value")).val() || {};
     const grants = Object.keys(gs).map((id) => Object.assign({ id }, gs[id])).sort((x, y) => (y.t || 0) - (x.t || 0));
@@ -1264,7 +1277,7 @@ app.post("/admin/superAdminRevoke", auth, adminOnly, async (req, res) => {
 /* لوحة BD: كل الـ BD وتبع أنهي سوبر أدمن */
 app.post("/admin/bdList", auth, adminOnly, async (_req, res) => {
   try {
-    const own = (await db.ref("bdOwners").once("value")).val() || {};
+    const own = await activeBdOwners((await db.ref("bdOwners").once("value")).val());
     const list = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0, sa: await userBrief(own[b].sa) })));
     res.json({ ok: true, bds: list });
   } catch (e) { console.error("[bdList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
@@ -1274,6 +1287,7 @@ app.post("/admin/bdRemove", auth, adminOnly, async (req, res) => {
     const u = await findUserByAny(req.body && req.body.user);
     if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
     await db.ref("bdBadges/" + u.uid).set(null); await db.ref("bdOwners/" + u.uid).set(null); await db.ref("users/" + u.uid + "/isBD").set(false);
+    await revokeBdFrame(u.uid);
     audit({ action: "bdRemove", adminUid: req.uid, targetUid: u.uid });
     res.json({ ok: true });
   } catch (e) { console.error("[bdRemove]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
@@ -1283,7 +1297,7 @@ app.post("/admin/bdRemove", auth, adminOnly, async (req, res) => {
 app.post("/superadmin/me", auth, superAdminOnly, async (req, res) => {
   try {
     const st = (await db.ref("superAdminStock/" + req.uid).once("value")).val() || {};
-    const own = (await db.ref("bdOwners").orderByChild("sa").equalTo(req.uid).once("value")).val() || {};
+    const own = await activeBdOwners((await db.ref("bdOwners").orderByChild("sa").equalTo(req.uid).once("value")).val());
     const team = await Promise.all(Object.keys(own).map((b) => userBrief(b)));
     res.json({ ok: true, frames: stockList(st.frames), entrances: stockList(st.entrances), team });
   } catch (e) { console.error("[superadminMe]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
@@ -1292,7 +1306,7 @@ app.post("/superadmin/lookup", auth, superAdminOnly, async (req, res) => {
   try {
     const u = await findUserByAny(req.body && req.body.to);
     if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
-    const bd = (await db.ref("bdBadges/" + u.uid).once("value")).val() === true;
+    const bd = bdActive((await db.ref("bdBadges/" + u.uid).once("value")).val());
     res.json({ ok: true, user: Object.assign(await userBrief(u.uid), { bd }) });
   } catch (e) { res.status(500).json({ ok: false, error: "تعذر البحث" }); }
 });
@@ -1325,9 +1339,20 @@ app.post("/superadmin/setBD", auth, superAdminOnly, async (req, res) => {
     if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
     const active = !(req.body && req.body.active === false);
     const owner = (await db.ref("bdOwners/" + u.uid).once("value")).val();
-    if (owner && owner.sa !== req.uid) return res.status(403).json({ ok: false, error: "ده BD تابع لسوبر أدمن تاني" });
-    if (active) { await db.ref("bdOwners/" + u.uid).set({ sa: req.uid, t: Date.now() }); await db.ref("bdBadges/" + u.uid).set(true); }
-    else { await db.ref("bdOwners/" + u.uid).set(null); await db.ref("bdBadges/" + u.uid).set(null); }
+    if (owner && owner.sa !== req.uid && bdActive((await db.ref("bdBadges/" + u.uid).once("value")).val())) return res.status(403).json({ ok: false, error: "ده BD تابع لسوبر أدمن تاني" });
+    if (active) {
+      const now = Date.now(), expiresAt = saExpiry(BD_DAYS), k = SA_KIND.frame;
+      await db.ref("bdOwners/" + u.uid).set({ sa: req.uid, t: now });
+      await db.ref("bdBadges/" + u.uid).set(expiresAt);
+      await db.ref("users/" + u.uid + k.own + BD_FRAME.id).set(Object.assign({ grantedAt: now, expiresAt, source: "superadmin", by: req.uid }, BD_FRAME));
+      const act = Object.assign({ expiresAt }, BD_FRAME);
+      await db.ref("publicProfiles/" + u.uid + "/" + k.active).set(act);
+      await db.ref("users/" + u.uid + "/" + k.active).set(act);
+      await db.ref("superAdminGrants/bd_" + u.uid).set({ sa: req.uid, to: u.uid, type: "frame", itemId: BD_FRAME.id, name: BD_FRAME.name, expiresAt, t: now });
+    } else {
+      await db.ref("bdOwners/" + u.uid).set(null); await db.ref("bdBadges/" + u.uid).set(null);
+      await revokeBdFrame(u.uid);
+    }
     await db.ref("users/" + u.uid + "/isBD").set(active);
     audit({ action: active ? "superAdminBdOn" : "superAdminBdOff", adminUid: req.uid, targetUid: u.uid });
     res.json({ ok: true, to: await userBrief(u.uid), active });

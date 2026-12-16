@@ -2997,6 +2997,7 @@ var RVB = (function () {
     ".rvb.ag{height:27px;padding:0 13px 0 5px;font-size:12.5px}.rvb.ag svg{width:22px;height:22px}" +
     ".rvb.lv,.rvb.ch{height:23px;padding:0 10px 0 3px;font-size:12.5px}" +
     ".pf2 .pf2-b.rvh,.up-badges .rvh{background:none!important;box-shadow:none!important;padding:0!important;border:0!important}" +
+    ".rvb-bd{height:30px;width:auto;flex:none;vertical-align:middle}.pv-hb:has(>.rvb-bd){background:none!important;border:0!important;box-shadow:none!important;padding:0!important}" +
     ".rvb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}";
   function ensure() {
     try {
@@ -3035,7 +3036,8 @@ var RVB = (function () {
       default: return pill("ag", { a: "#2563eb", b: "#0b1f5c", c: "#7dd3fc", t: "#fff" }, icoCoin(), "Coins Seller");
     }
   }
-  function bd() { ensure(); return pill("ag", { a: "#f97316", b: "#7c2d12", c: "#fed7aa", t: "#fff" }, icoShield("#fdba74", "#c2410c", "#fff7ed"), "BD"); }
+  var BD_IMG = "https://res.cloudinary.com/plxoihz0/image/upload/v1797394506/file_00000000b25c8210abe87022a46cfbaa.png";
+  function bd() { ensure(); return "<img class='rvb-bd' src='" + BD_IMG + "' alt='BD'>"; }
   function admin() { ensure(); return pill("ag", { a: "#3b82f6", b: "#1e3a8a", c: "#bfdbfe", t: "#fff" }, icoShield("#60a5fa", "#1d4ed8", "#e0f2fe"), "Admin"); }
   /* مستوى الثروة: درع بجوهرة، اللون يتغير حسب المدى */
   var LV = [[95, "#fff1a8", "#f59e0b", "#e11d48", "#ffd7e0"], [80, "#fb7185", "#9f1239", "#ef4444", "#ffe4e6"], [60, "#c084fc", "#581c87", "#a855f7", "#f3e8ff"],
@@ -3054,7 +3056,7 @@ var RVB = (function () {
   }
   return { agent: agent, bd: bd, admin: admin, level: level, charm: charm, AGENTS: AGENTS, ensure: ensure };
 })();
-function bdBadgeOf(id) { try { return ((cloud && cloud.bdBadges) || {})[id] === true; } catch (e) { return false; } }
+function bdBadgeOf(id) { try { var v = ((cloud && cloud.bdBadges) || {})[id]; return v === true || Number(v) > Date.now(); } catch (e) { return false; } }
 function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id] || ""; } catch (e) { return ""; } }
 
   function ensureUserPageStyle() {
