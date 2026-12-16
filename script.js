@@ -1898,7 +1898,9 @@
       updateProfileRelationshipCounts(); saveLocal(); scheduleRenderAll();
     });
 
-    onDb("app", cloud.db.ref("rooms"), "value", function (rs) {
+    /* تجميع تحديثات الغرف: رسم واحد كل 300ms بدل رسم مع كل كتابة (سبب التهنيج مع الكومبو) */
+    var roomsSnap = null, roomsTimer = null, roomsLast = 0, pagesLast = 0;
+    function applyRooms(rs) {
       UI.loadingRooms = false; UI.roomsSynced = true;
       var val = rs.val() || {};
       var list = Object.keys(val).map(function (rid) { return normalizeRoom(rid, val[rid]); });
@@ -1926,9 +1928,19 @@
         else { syncMicHardwareState(); reconcileRemoteAudio(); syncRoomMusicPlayer(fRoom); }
       }
       renderFloatingOrb();
+      /* الصفحة اللي ورا الغرفة مش ظاهرة، فمش محتاجة تترسم مع كل هدية */
+      if (UI.roomId && Date.now() - pagesLast < 5000) return;
+      pagesLast = Date.now();
       if (UI.page === "home") renderHome();
       else if (UI.page === "rooms") renderRooms();
       else if (UI.page === "friends") renderFriends();
+    }
+    onDb("app", cloud.db.ref("rooms"), "value", function (rs) {
+      roomsSnap = rs;
+      if (roomsTimer) return;
+      var wait = 300 - (Date.now() - roomsLast);
+      var run = function () { roomsTimer = null; roomsLast = Date.now(); if (cloud.on && S && S.me) applyRooms(roomsSnap); };
+      if (wait <= 0) run(); else roomsTimer = setTimeout(run, wait);
     });
 
     onDb("app", cloud.db.ref("userDms/" + myId), "value", function (ds) {
@@ -2839,6 +2851,9 @@
 
   function renderTop() {
     if (!S) return;
+    /* رصيد صندوق الهدايا يتحدث فوراً مع كل ربح أو خصم */
+    var gxBal = $("gx-bal");
+    if (gxBal) gxBal.innerHTML = "<span>" + fmtCoins(getTotalSpendableCoins()) + "</span> <i class='cn'></i>";
     setAvatarEl($("avatar-top"), S.me);
     var pill = $("session-mode-pill");
     if (pill) { var isG = !!(UI.isGuest || (UI.googleUser && UI.googleUser.isAnonymous)); pill.textContent = isG ? "زائر" : "عضو"; pill.classList.toggle("guest", isG); }
@@ -4010,7 +4025,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         '<div class="rv-card rv-row">\u270f\ufe0f \u0645\u0648\u0627\u0636\u064a\u0639 \u0644\u0645\u0634\u0627\u0631\u0643\u062a\u0647\u0627 \u0645\u0639 \u0627\u0644\u062c\u0645\u064a\u0639</div>';
     }
     var base = UI.chatBase || {};
-    var body = (r.msgs || []).slice(-100).filter(function (m) {
+    var body = (r.msgs || []).slice(-40).filter(function (m) {
       if (base[msgSig(m)]) return false; /* رسائل قبل دخولي مش بتظهر */
       if (tab === "gifts") return m.type === "gift";
       if (tab === "chat") return m.type !== "gift";
@@ -4031,7 +4046,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         '<div class="rv-ch-body">' + body2 + '</div></div></div>';
     }).join("");
     if (tab === "gifts" && !body) body = '<div class="rv-card rv-row">\ud83c\udf81 \u0644\u0627 \u062a\u0648\u062c\u062f \u0645\u0643\u0627\u0641\u0622\u062a \u0628\u0639\u062f</div>';
-    box.innerHTML = head + body;
+    var html = head + body;
+    if (box.__rvHtml === html && box.firstChild) return;
+    box.__rvHtml = html;
+    box.innerHTML = html;
     if (near) box.scrollTop = box.scrollHeight;
   }
   function sendRoomMsg() {
@@ -5851,7 +5869,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         { transform: "translate3d(" + mx + "px," + my + "px,0) scale(1.1)", opacity: 1, offset: 0.45 },
         { transform: "translate3d(" + x1 + "px," + y1 + "px,0) scale(.8)", opacity: 1, offset: 0.9 },
         { transform: "translate3d(" + x1 + "px," + y1 + "px,0) scale(.3)", opacity: 0 }
-      ], { duration: 800, delay: i * 130, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" });
+      ], { duration: 1400, delay: i * 130, easing: "cubic-bezier(.4,0,.3,1)", fill: "both" });
       a.onfinish = a.oncancel = function () { if (el.parentNode) { el.parentNode.removeChild(el); lfxLive = Math.max(0, lfxLive - 1); } };
     })(i);
   }
@@ -6530,15 +6548,15 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var st = document.createElement("style"); st.id = "rv-cb-style";
     st.textContent =
       "#rv-combo{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 158px);width:92px;height:92px;z-index:250;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:manipulation}" +
-      "#rv-combo .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible;filter:drop-shadow(0 0 8px rgba(255,190,60,.9))}" +
+      "#rv-combo .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible}" +
       "#rv-combo .ring circle{fill:none;stroke-width:5;stroke-linecap:round}" +
       "#rv-combo .ring .bg{stroke:rgba(255,255,255,.18)}" +
       "#rv-combo .ring .pg{stroke:#ffd24a;stroke-dasharray:289;stroke-dashoffset:0;animation:rvCbRing " + CB_MS + "ms linear forwards}" +
       "@keyframes rvCbRing{from{stroke-dashoffset:0}to{stroke-dashoffset:289}}" +
       "#rv-combo .orb{position:absolute;inset:10px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;" +
         "background:radial-gradient(circle at 34% 26%,#ffe1cf 0%,#ff7a45 20%,#e4161f 52%,#8c0610 100%);" +
-        "box-shadow:inset 0 -9px 14px rgba(70,0,0,.6),inset 0 7px 10px rgba(255,255,255,.5),0 7px 0 #62040d,0 13px 18px rgba(0,0,0,.6),0 0 26px rgba(255,70,40,.55);transition:transform .08s,box-shadow .08s}" +
-      "#rv-combo:active .orb,#rv-combo.press .orb{transform:translateY(6px) scale(.97);box-shadow:inset 0 -6px 10px rgba(70,0,0,.6),inset 0 5px 8px rgba(255,255,255,.4),0 1px 0 #62040d,0 4px 8px rgba(0,0,0,.55),0 0 18px rgba(255,70,40,.5)}" +
+        "box-shadow:inset 0 -9px 14px rgba(70,0,0,.6),0 6px 0 #62040d;transition:transform .08s}" +
+      "#rv-combo:active .orb,#rv-combo.press .orb{transform:translateY(5px) scale(.97)}" +
       "#rv-combo .orb:before{content:'';position:absolute;top:5px;left:15%;right:15%;height:36%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0));pointer-events:none}" +
       "#rv-combo .tt{position:relative;font-size:17px;font-weight:900;font-style:italic;color:#fff;letter-spacing:.3px;text-shadow:0 2px 0 #7a0710,0 0 10px rgba(255,255,255,.55)}" +
       "#rv-combo .pr{position:relative;font-size:11px;font-weight:900;color:#ffe9a8;text-shadow:0 1px 2px rgba(0,0,0,.8)}" +
@@ -6594,7 +6612,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (cbJob && (cbJob.giftId !== CB.job.giftId || String(cbJob.targets) !== String(CB.job.targets))) cbPending = 0;
     cbJob = CB.job; cbPending++;
     CB.count++; comboDraw(el); comboRing(el);
-    el.classList.remove("beat"); void el.offsetWidth; el.classList.add("beat");
+    var orb = el.querySelector(".orb"); if (orb && orb.animate) orb.animate([{ transform: "scale(1)" }, { transform: "scale(1.07)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" });
     comboFlush();
   }
   async function comboFlush() {
