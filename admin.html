@@ -324,6 +324,18 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <div id="gr-status" class="mut" style="margin-top:8px"></div>
       </div>
     </section>
+    <section data-sec="resetcoins" class="hidden">
+      <div class="card"><h2>🧹 تصفير العملات</h2>
+        <p class="mut">بيصفّر رصيد العملات عند كل المستخدمين. العملية نهائية ومينفعش ترجعها.</p>
+        <label class="row" style="gap:8px;margin-top:8px"><input type="checkbox" id="rc-bonus" checked /> تصفير رصيد المكافآت (senderBonus) كمان</label>
+        <label class="row" style="gap:8px;margin-top:6px"><input type="checkbox" id="rc-dia" /> تصفير الماس كمان</label>
+        <div class="row" style="margin-top:10px"><button class="btn" id="rc-preview" type="button">👁️ معاينة (من غير تنفيذ)</button></div>
+        <div id="rc-info" class="mut" style="margin-top:8px"></div>
+        <label style="margin-top:10px">اكتب كلمة <b>تصفير</b> للتأكيد<input id="rc-confirm" type="text" autocomplete="off" placeholder="تصفير" /></label>
+        <div class="row" style="margin-top:10px"><button class="btn bad" id="rc-go" type="button">🧹 صفّر عملات الكل</button></div>
+        <div id="rc-status" class="mut" style="margin-top:8px"></div>
+      </div>
+    </section>
     <section data-sec="superadmins" class="hidden">
       <div class="card"><h2>🛡️ لوحة السوبر أدمن</h2>
         <p class="mut">تعيّن سوبر أدمن، وتبعتله إطارات ودخوليات في رصيده وتحدد مدة صلاحيتها. هو يبعتها للمستخدمين من رصيده بس، وتقدر تسحبها من أي مستخدم.</p>
@@ -667,7 +679,7 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["badges","🏅 الشارات"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["badges","🏅 الشارات"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"],["resetcoins","🧹 تصفير العملات"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
 function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="superadmins"&&typeof saLoad==="function"&&auth.currentUser)saLoad();if(k==="grant"&&typeof grFill==="function")grFill();if(k==="bd"&&typeof bdLoad==="function"&&auth.currentUser)bdLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad();if(k==="badges"&&auth.currentUser)bdLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
@@ -1314,6 +1326,21 @@ async function callApi(path,body){
   return d;
 }
 
+
+/* ===== 🧹 تصفير العملات ===== */
+(function(){
+  const opts=()=>({includeBonus:$("rc-bonus").checked,includeDiamonds:$("rc-dia").checked});
+  const fmt=d=>"عدد الحسابات: "+num(d.accounts)+" — العملات: "+num(d.totalCoins)+" — المكافآت: "+num(d.totalBonus)+" — الماس: "+num(d.totalDiamonds);
+  $("rc-preview").onclick=async()=>{try{$("rc-info").textContent="جاري الحساب...";const d=await callApi("/admin/resetAllCoins",Object.assign({dryRun:true},opts()));$("rc-info").textContent="هيتصفّر: "+fmt(d)}catch(e){$("rc-info").textContent="خطأ: "+(e.message||"")}};
+  $("rc-go").onclick=async()=>{
+    if($("rc-confirm").value.trim()!=="تصفير"){toast("اكتب كلمة تصفير للتأكيد");return}
+    if(!confirm("متأكد؟ هيتم تصفير عملات كل المستخدمين ومفيش رجوع."))return;
+    const b=$("rc-go");b.disabled=true;
+    try{const d=await callApi("/admin/resetAllCoins",Object.assign({confirm:"تصفير"},opts()));$("rc-status").textContent="✅ تم التصفير — "+fmt(d);$("rc-confirm").value="";toast("تم تصفير العملات 🧹")}
+    catch(e){$("rc-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
+    b.disabled=false;
+  };
+})();
 /* ===== 🏅 REAL VOICE badges: وكلاء الشحن + مستوى الثروة + الجاذبية (SVG/CSS بدون صور) ===== */
 var RVB = (function () {
   var uid = 0;

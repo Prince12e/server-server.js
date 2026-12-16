@@ -456,6 +456,8 @@ app.post("/luckySend", auth, async (req, res) => {
       }
     }
     credited = true; /* من هنا الفلوس اتحركت — مفيش رد */
+    /* الرصيد الحقيقي الحالي (بعد أي طلب متوازي لمستلم تاني) بدل لقطة الخصم الجزئية */
+    try { wallet = readWallet((await db.ref("economy/wallets/" + from).once("value")).val()); } catch (_) {}
     const wt = Date.now(); /* ترتيب زمني للرصيد: الكلاينت يتجاهل أي رد أقدم */
 
     /* هدايا الحظ: المستلم ياخد ماس = 10% من قيمة الهدية (تتغير من app_settings/luckyDiamondPct) */
@@ -1094,6 +1096,39 @@ app.post("/admin/agentFund", auth, adminOnly, async (req, res) => {
     audit({ action: add ? "agentFund" : "agentTake", adminUid: req.uid, targetUid: u.uid, delta: add ? n : -n });
     res.json({ ok: true, balance: Number(r.snapshot.val().balance) || 0 });
   } catch (e) { console.error("[agentFund]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+/* ---------- 🧹 تصفير عملات كل المستخدمين (أدمن فقط) ----------
+   body: { dryRun?: bool, confirm: "تصفير", includeBonus?: bool (افتراضي true), includeDiamonds?: bool (افتراضي false) }
+   dryRun=true بيرجّع بس عدد الحسابات وإجمالي العملات من غير ما يغيّر أي حاجة. */
+app.post("/admin/resetAllCoins", auth, adminOnly, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const dry = b.dryRun === true, incBonus = b.includeBonus !== false, incDia = b.includeDiamonds === true;
+    if (!dry && String(b.confirm || "") !== "تصفير") return res.status(400).json({ ok: false, error: "اكتب كلمة التأكيد: تصفير" });
+    const all = (await db.ref("economy/wallets").once("value")).val() || {};
+    const uids = Object.keys(all);
+    let accounts = 0, totalCoins = 0, totalBonus = 0, totalDia = 0;
+    const updates = {};
+    for (const uid of uids) {
+      const w = readWallet(all[uid]);
+      const hit = w.balance > 0 || (incBonus && w.senderBonusBalance > 0) || (incDia && w.diamonds > 0);
+      if (!hit) continue;
+      accounts++; totalCoins += w.balance;
+      updates["economy/wallets/" + uid + "/balance"] = 0;
+      if (all[uid] && typeof all[uid] === "object" && all[uid].coins != null) updates["economy/wallets/" + uid + "/coins"] = null;
+      if (incBonus) { totalBonus += w.senderBonusBalance; updates["economy/wallets/" + uid + "/senderBonusBalance"] = 0; }
+      if (incDia) { totalDia += w.diamonds; updates["economy/wallets/" + uid + "/diamonds"] = 0; }
+    }
+    if (!dry) {
+      const keys = Object.keys(updates);
+      for (let i = 0; i < keys.length; i += 400) {
+        const part = {}; keys.slice(i, i + 400).forEach((k) => { part[k] = updates[k]; });
+        await db.ref().update(part);
+      }
+      audit({ action: "resetAllCoins", adminUid: req.uid, note: "accounts=" + accounts + " coins=" + totalCoins + " bonus=" + totalBonus + " diamonds=" + totalDia + " incBonus=" + incBonus + " incDia=" + incDia });
+    }
+    res.json({ ok: true, dryRun: dry, accounts, totalCoins, totalBonus, totalDiamonds: totalDia });
+  } catch (e) { console.error("[resetAllCoins]", e); res.status(500).json({ ok: false, error: "تعذر تصفير العملات" }); }
 });
 app.post("/admin/agentList", auth, adminOnly, async (_req, res) => {
   try {

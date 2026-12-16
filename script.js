@@ -6506,6 +6506,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (Number.isFinite(bal)) S.me.coins = Math.max(0, bal);
       S.me.senderBonusBalance = Math.max(0, Number(w.senderBonusBalance || 0) || 0);
       S.me.diamonds = Math.max(0, Number(w.diamonds || 0) || 0);
+      S._walletWt = Date.now(); /* أي رد أقدم من القراءة دي يتجاهل */
       saveLocal(); renderTop();
     }).catch(function () { /* المستمع الحي بيصلّحها */ });
   }
@@ -6530,6 +6531,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (lucky) {
       /* الهدايا تطير فوراً، وكل الطلبات تتبعت مع بعض (مش واحد ورا التاني) = سلاسة حتى مع "الجميع" */
       startLuckyMode();
+      if (job.targets.length > 1) { try { S._walletWt = Date.now(); S.me.coins = Math.max(0, Number(S.me.coins || 0) - Math.min(Number(S.me.coins || 0), price * qty * job.targets.length)); renderTop(); } catch (e) { /* */ } } /* خصم الإجمالي (السعر × المستلمين × الكمية) يظهر فوراً */
       job.targets.forEach(function (t) {
         luckyFly({ from: me, to: t, e: g.e, img: g.image, gid: g.id, q: qty, all: job.targets.length > 1 ? 1 : 0 });
         pre[t] = sendOneLucky(r, g, t, qty).catch(function () { return { ok: false, network: true, error: "لا يوجد اتصال بالإنترنت" }; });
@@ -6546,7 +6548,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           okCount = qty;
           /* الرصيد والماس الحقيقيين من رد السيرفر (فيهم الجائزة) — يتحدثوا فوراً وبعدها refreshMyWallet يأكدهم */
           /* لو الردود وصلت بترتيب مختلف (كومبو سريع) نتجاهل أي رد أقدم من اللي اتطبق */
-          if (res.wt == null || Number(res.wt) >= (S._walletWt || 0)) {
+          if (job.targets.length === 1 && (res.wt == null || Number(res.wt) >= (S._walletWt || 0))) { /* مع أكتر من مستلم الردود بتوصل بالتوازي وكل رد فيه رصيد جزئي — بنستنى الرصيد الحقيقي من المحفظة */
             if (res.wt != null) S._walletWt = Number(res.wt);
             if (res.balance != null) S.me.coins = Math.max(0, Number(res.balance) || 0);
             if (res.senderBonusBalance != null) S.me.senderBonusBalance = Math.max(0, Number(res.senderBonusBalance) || 0);
@@ -6813,6 +6815,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       ".gx-ic img{max-width:60px;max-height:56px;object-fit:contain}" +
       ".gx-nm{font-size:12px;font-weight:700;color:#cfcfd4;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}" +
       ".gx-pr{font-size:13px;font-weight:800;color:#ffd24a;display:flex;align-items:center;gap:3px}" +
+      ".gx-mx{font-size:10px;font-weight:700;color:#9a9aa3;direction:ltr}" +
       ".gx-lkb{position:absolute;top:4px;left:5px;font-size:12px}" +
       ".gx-hint{padding:0 16px 8px;font-size:12px;font-weight:700;color:#8fd3ff;text-align:center;flex:0 0 auto}" +
       ".gx-empty{grid-column:1/-1;text-align:center;color:#85858c;padding:36px 12px;font-size:14px;line-height:1.7}" +
@@ -6907,7 +6910,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         return "<div class='gx-it" + (g.id === chosen ? " sel" : "") + "' data-g='" + esc(g.id) + "'>" + (lk ? "<span class='gx-lkb'>🍀</span>" : "") +
           "<div class='gx-ic'>" + (g.image ? "<img src='" + esc(g.image) + "' alt=''>" : esc(g.e || "🎁")) + "</div>" +
           "<div class='gx-nm'>" + esc(g.n || "") + "</div>" +
-          "<div class='gx-pr'>" + fmtCoins(g.p || 0) + " <i class='cn'></i></div></div>";
+          "<div class='gx-pr'>" + fmtCoins((Number(g.p) || 0) * selQty * Math.max(1, pickedList().length)) + " <i class='cn'></i></div>" + ((selQty > 1 || pickedList().length > 1) ? "<div class='gx-mx'>" + fmtCoins(g.p || 0) + " × " + selQty + (pickedList().length > 1 ? " × " + pickedList().length : "") + "</div>" : "") + "</div>";
       }).join("") : "<div class='gx-empty'>" + empty + "</div>";
     }
     function drawFoot() {
@@ -6927,7 +6930,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var b = e.target.closest && e.target.closest(".gx-p"); if (!b) return;
       if (b.getAttribute("data-all")) { var all = pickedList().length !== targets.length; targets.forEach(function (t) { picked[t] = all; }); }
       else { var t = b.getAttribute("data-t"); picked[t] = !picked[t]; }
-      drawWho(); drawFoot();
+      drawWho(); drawGrid(); drawFoot();
     };
     $("gx-tabs").onclick = function (e) {
       var b = e.target.closest && e.target.closest(".gx-tab"); if (!b) return;
@@ -6940,7 +6943,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("gx-q").onclick = function () { qtyOpen = !qtyOpen; drawFoot(); };
     $("gx-qp").onclick = function (e) {
       var b = e.target.closest && e.target.closest("[data-q]"); if (!b) return;
-      selQty = Number(b.getAttribute("data-q")) || 1; qtyOpen = false; drawFoot();
+      selQty = Number(b.getAttribute("data-q")) || 1; qtyOpen = false; drawGrid(); drawFoot();
     };
     $("gx-send").onclick = async function () {
       var list = pickedList();
