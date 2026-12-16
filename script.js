@@ -5816,7 +5816,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var pay = Number(res && res.payout) || 0;
     var ev = { lc: 1, from: S.me.id, to: to, fromName: S.me.name || "", toName: resolveLiveUser(to).name || "",
       gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: price, lk: 0, fs: 0, snd: "",
-      all: nAll > 1 ? 1 : 0, q: Math.min(qty, 6), c: c.n, win: pay > price * qty ? pay : 0, t: serverTs() };
+      all: nAll > 1 ? 1 : 0, q: Math.min(qty, 6), c: c.n, win: pay, t: serverTs() };
     if (!cloud.on || !cloud.db) { showLuckyFx(ev); return; }
     var ref = roomRef(r.id).child("giftFx").push();
     ref.set(ev).then(function () { setTimeout(function () { ref.remove().catch(function () { /* */ }); }, 15000); })
@@ -6017,9 +6017,16 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var ok = /^(https?:|data:image\/)/.test(photo) && !/['"()\\\s]/.test(photo);
     var wins = Number(ev.wins) || 1;
     var el = document.createElement("div"); el.className = "rv-wb";
-    el.innerHTML = '<div class="av">' + (ok ? "" : esc(initials(fn))) + '</div><div class="tx">' +
-      '<div><b>' + esc(fn) + '</b> أرسل ' + esc(ev.n || "هدية حظ") + '</div>' +
-      '<div>وكسب <b>' + fmtCoins(Number(ev.win) || 0) + '</b> عملة' + (wins > 1 ? ' · فاز ' + wins + ' مرات' : '') + '</div></div>';
+    var qty = Math.max(1, Number(ev.qty) || 1);
+    var line1, line2;
+    if (Number(ev.win) > 0) {
+      line1 = '<b>' + esc(fn) + '</b> أرسل ' + esc(ev.n || "هدية حظ");
+      line2 = 'وكسب <b>' + fmtCoins(Number(ev.win)) + '</b> عملة' + (wins > 1 ? ' · فاز ' + wins + ' مرات' : '');
+    } else {
+      line1 = '<b>' + esc(fn) + '</b> أرسل ' + esc(ev.n || "هدية") + (qty > 1 ? ' ×' + qty : '') + (ev.toName ? ' إلى <b>' + esc(ev.toName) + '</b>' : '');
+      line2 = 'بقيمة <b>' + fmtCoins((Number(ev.p) || 0) * qty) + '</b> عملة';
+    }
+    el.innerHTML = '<div class="av">' + (ok ? "" : esc(initials(fn))) + '</div><div class="tx"><div>' + line1 + '</div><div>' + line2 + '</div></div>';
     if (ok) el.firstChild.style.backgroundImage = "url('" + photo + "')";
     return el;
   }
@@ -6071,24 +6078,28 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     lpTimer = setTimeout(gone, 3300);
   }
   function queueGiftBanner(ev) {
-    if (!ev || !(Number(ev.win) > 0)) return; /* الشريط للفوز بهدايا الحظ فقط */
+    var isWin = !!ev && Number(ev.win) > 0;
+    var isGift = !!ev && !ev.kind && ev.win == null && !!ev.giftId && Number(ev.p) > 0; /* هدية عادية */
+    if (!isWin && !isGift) return;
     var key = ev.k || ((ev.from || "") + ">" + (ev.to || "") + ":" + (ev.giftId || ev.gid || "") + ":" + (ev.t || ""));
     if (gbSeen[key]) return; gbSeen[key] = 1;
     /* منع تكرار نفس الهدية (السيرفر + الكلاينت بيكتبوا نفس الحدث): نفس المرسل/المستلم/الهدية خلال 4 ثواني = شريط واحد */
     var sig = (ev.from || "") + ">" + (ev.to || "") + ":" + (ev.giftId || ev.gid || "") + ":" + Number(ev.win), tn = Date.now();
-    if (gbSeen["sig:" + sig] && tn - gbSeen["sig:" + sig] < 4000) return;
+    if (isWin && gbSeen["sig:" + sig] && tn - gbSeen["sig:" + sig] < 4000) return;
     gbSeen["sig:" + sig] = tn;
+    if (isWin) gbQueue = gbQueue.filter(function (q) { return !(Number(q.win) > 0 && q.from && q.from === ev.from && (q.giftId || q.gid) === (ev.giftId || ev.gid)); });
     if (gbQueue.length >= 8) gbQueue.shift(); /* منع التكدس */
     gbQueue.push(ev); gbNext();
   }
   function attachGiftBanner() {
     offDb("giftBanner");
     if (!cloud.on || !cloud.db) return;
-    var q = cloud.db.ref("giftBanners").limitToLast(1), ready = false;
+    var q = cloud.db.ref("giftBanners").limitToLast(10), ready = false, offset = 0;
+    onDb("giftBanner", cloud.db.ref(".info/serverTimeOffset"), "value", function (s) { offset = Number(s.val()) || 0; });
     onDb("giftBanner", q, "child_added", function (snap) {
       if (!ready) return;
       var ev = snap.val(); if (!ev) return;
-      if (typeof ev.t === "number" && Math.abs(Date.now() - ev.t) > 90000) return; /* حدث قديم */
+      if (typeof ev.t === "number" && Math.abs(Date.now() + offset - ev.t) > 90000) return; /* حدث قديم */
       ev.k = snap.key; queueGiftBanner(ev);
     }, function (er) { try { console.error("[giftBanner] read refused — check Firebase rules for giftBanners", er); } catch (x) { /* */ } });
     q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
@@ -6520,7 +6531,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         if (okCount > 0) {
           sentTo.push(to);
           if (!(lucky || (g.luck && g.luck.enabled === true))) broadcastGiftFx(r, g, to);
-          pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > price * qty ? res : null);
+          pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > 0 ? res : null);
           bumpGiftStats(r.id, to, me, price * okCount);
         }
         if (failMsg && !lucky) break;
