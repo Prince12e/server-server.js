@@ -3654,6 +3654,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       "#up-page .up-g{background:linear-gradient(160deg,rgba(139,92,246,.35),rgba(30,8,80,.6));border:1px solid rgba(196,160,255,.3)}#up-page .up-g .n{color:#ede9fe}",
       ".pv-bar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:10px;padding:12px 14px calc(14px + var(--safe-bot,0px));background:linear-gradient(180deg,rgba(11,5,25,0),rgba(11,5,25,.96) 40%)}",
       ".pv-btn{flex:1;height:52px;border:0;border-radius:26px;font:inherit;font-size:16px;font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;box-shadow:0 10px 20px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.4),inset 0 -5px 10px rgba(0,0,0,.25);transition:transform .12s}.pv-btn:active{transform:translateY(2px) scale(.98)}",
+      ".pv-badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:40px;margin-top:6px;direction:rtl}",
+      "#up-page{background:#fff!important}.pv-sheet{background:#fff;border-top:0;box-shadow:0 -8px 24px rgba(91,33,182,.2)}",
+      ".pv-stats{background:linear-gradient(160deg,#f6f1ff,#e9deff);border:1px solid #d6c2ff;box-shadow:none}.pv-st{border-left-color:#d6c2ff}.pv-st b{color:#2e1065;text-shadow:none}.pv-st span{color:#7c6aa6}",
+      ".pv-bio{color:#5b4b80}.pv-h{color:#2e1065}.pv-h span{color:#7c3aed}.pv-empty{color:#8b76b8}.pv-car{background:#f6f1ff;border-color:#d6c2ff;box-shadow:none}.pv-car b{color:#2e1065}",
+      "#up-page .up-g{background:#f6f1ff;border-color:#d6c2ff}#up-page .up-g .n{color:#2e1065}#up-page .up-g .q{color:#6d28d9}.pv-bar{background:linear-gradient(180deg,rgba(255,255,255,0),#fff 40%)}",
       ".pv-btn.fol{background:linear-gradient(135deg,#a855f7,#6d28d9)}.pv-btn.fol.on{background:linear-gradient(135deg,#475569,#1e293b)}.pv-btn.msg{background:linear-gradient(135deg,#c4b5fd,#8b5cf6);color:#2e1065}.pv-btn.gift{background:linear-gradient(135deg,#f472b6,#a855f7)}"
     ].join("");
     document.head.appendChild(st);
@@ -3683,14 +3688,21 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var ae = u.activeEntrance && typeof u.activeEntrance === "object" ? u.activeEntrance : null;
     var following = !mine && isFollowingUser(id);
     var genderPill = (u.gender || u.age) ? "<span class='pv-pill " + (fem ? "f" : "m") + "'>" + (u.age ? esc(u.age) + " " : "") + (fem ? "\u2640" : "\u2642") + "</span>" : "";
+    var bdg = "";
+    if (agb && !badgeHidden(id, "agent")) bdg += RVB.agent(agb);
+    if (bdBadgeOf(id) && !badgeHidden(id, "bd")) bdg += RVB.bd();
+    if (u.isAdmin && !badgeHidden(id, "admin")) bdg += RVB.admin();
+    if (ubh) bdg += "<span class='rv-ub-w'>" + ubh + "</span>";
+    var flag = u.country && u.country !== "WW" ? "<span class='pv-pill'>" + flagEmoji(u.country) + "</span>" : "";
     var html =
       "<div class='pv-hero'" + cov + ">" +
         "<div class='pv-top'><button type='button' class='pv-ib' id='up-close'>\u2192</button>" + (mine ? "<button type='button' class='pv-ib' id='up-edit' title='تعديل الملف'>\u270f\ufe0f</button>" : "<button type='button' class='pv-ib' id='up-more'>\u22ee</button>") + "</div>" +
         "<div id='pv-room-box'></div>" +
         "<div class='pv-av'>" + avatarHTML(u, "") + "<span class='pv-on" + (u.online ? "" : " off") + "'></span></div>" +
         "<div class='pv-info'><div class='pv-nm'>" + esc(u.name) + (mine ? " <small style='font-size:13px;opacity:.8'>(\u0623\u0646\u0627)</small>" : "") + "</div>" +
-          "<div class='pv-row'>" + genderPill + "<button type='button' class='pv-pill pv-id' id='up-copy'>ID " + esc(u.specialId || "\u2014") + " \ud83d\udccb</button></div>" +
+          "<div class='pv-row'>" + genderPill + flag + "<button type='button' class='pv-pill pv-id' id='up-copy'>ID " + esc(u.specialId || "\u2014") + " \ud83d\udccb</button></div>" +
         "</div>" +
+          "<div class='pv-badges'>" + bdg + "</div>" +
       "</div>" +
       "<div class='pv-sheet'>" +
         "<div class='pv-stats'>" +
@@ -4403,6 +4415,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     ckUpdateBadge();
     try { renderCheckinLog(); } catch (e) { /* */ }
     renderProfileHero(u);
+    if ($("pf-charm-value")) $("pf-charm-value").textContent = fmtCoins(u.charm || 0);
+    if ($("pf-wallet-diamonds")) $("pf-wallet-diamonds").textContent = fmtCoins(S.me.diamonds || 0);
     $("pf-blocked-count").textContent = (S.blocked || []).length;
     $("pf-admin-btn").classList.toggle("hidden", !u.isAdmin);
     $("pf-agent-btn").classList.toggle("hidden", !(u.isAgent || (u.id === S.me.id && S.me.isAgent)));
@@ -4587,7 +4601,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function renderCheckinLog() {
     var box = $("pf-ck-log"); if (!box) return;
     if (!CK.data) {
-      if (!CK.logLoading && S && S.me && !UI.isGuest) { CK.logLoading = true; ckLoad().then(function () { CK.logLoading = false; renderCheckinLog(); }, function () { CK.logLoading = false; }); }
+      if (!CK.logLoading && S && S.me && !UI.isGuest) { CK.logLoading = true; ckLoad().then(function (r) { CK.logLoading = false; if (CK.data) renderCheckinLog(); else box.innerHTML = '<div class="meta">' + esc((r && r.error) || "تعذر تحميل السجل") + '</div>'; }, function () { CK.logLoading = false; }); }
       box.innerHTML = '<div class="meta">جاري تحميل السجل...</div>'; return;
     }
     var list = CK.data.history || [];
@@ -5984,16 +5998,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   var gfUntil = 0, luckyUntil = 0;
   /* أثناء هدايا الحظ: نقفل أي مؤثر كبير شغال ونمنع الجديد لمدة 10 ثواني */
   function startLuckyMode() {
-    luckyUntil = Date.now() + 10000; gfUntil = 0;
-    Array.prototype.forEach.call(document.querySelectorAll("#rv-gfx-layer .gfull"), function (n) { n.parentNode.removeChild(n); });
-    efReset();
+    /* هدايا الحظ مبقتش تقفل أو تمسح مؤثرات الهدايا العادية */
   }
   function bigFxBusy() { return efActive === 1 || Date.now() < gfUntil; }
   function clearLuckyFx() {
     Array.prototype.forEach.call(document.querySelectorAll("#rv-lfx-rows,.rv-lfx-i,#rv-lp,#rv-lm"), function (n) { n.parentNode.removeChild(n); });
   }
   function playGiftFull(ev) {
-    if (!UI.roomId || Date.now() < luckyUntil) return;
+    if (!UI.roomId) return;
     if (/^\s*(ال)?[اأ]سد\s*$/.test(String(ev.n || ""))) return; /* مؤثر الأسد ملغي */
     if (bigFxBusy()) { if (!ev.tries || ev.tries < 20) { ev.tries = (ev.tries || 0) + 1; setTimeout(function () { playGiftFull(ev); }, 500); } return; }
     gfUntil = Date.now() + ((Number(ev.p) || 0) >= 2000 ? 5300 : 3700);
@@ -6049,7 +6061,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!ev) return false;
     if (ev.lk === 1 || ev.lk === true || ev.lucky === true || ev.type === "lucky") return true;
     var cfg = LUCKY && LUCKY.gifts && ev.gid != null ? LUCKY.gifts[ev.gid] : null;
-    return !!(cfg && cfg.enabled === true);
+    return !!(LUCKY.enabled && cfg && cfg.enabled === true);
   }
   function playGiftFx(ev) {
     var id = UI.roomId;
@@ -6304,7 +6316,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var dst = lfxSeatPt(ev.to) || { x: W / 2, y: H * 0.3, w: 60 };
     var isSelf = String(ev.from) === String(ev.to), sp = isSelf ? null : lfxSeatPt(ev.from);
     var sx = sp ? sp.x : W / 2, sy = sp ? sp.y : H * 0.86;
-    var s = Math.round(Math.max(28, Math.min(dst.w * 0.75, W * 0.13)));
+    var s = Math.round(Math.max(48, Math.min(dst.w * 1.2, W * 0.2)));
     for (var i = 0; i < n; i++) (function (i) {
       var el = lfxIcon(ev); el.className = "rv-lfx-i";
       el.style.width = el.style.height = s + "px"; el.style.fontSize = Math.round(s * 0.8) + "px";
@@ -6369,7 +6381,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   function broadcastGiftFx(r, g, to) {
     /* لا ننشر أحداث مؤثرات لهدايا الحظ؛ شريط الفوز ورسالة النتيجة مستقلان */
-    if (isLuckyGift(g) || (g && g.luck && g.luck.enabled === true)) return;
+    if (isLuckyGift(g)) return;
     var ev = {
       from: S.me.id, to: to, fromName: S.me.name || "", toName: resolveLiveUser(to).name || "",
       gid: g.id, e: g.e || "🎁", img: g.image || "", n: g.n || "", p: Number(g.p) || 0, lk: 0, snd: g.sound || "", fs: g.full === false ? 0 : 1, t: serverTs()
@@ -6528,8 +6540,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (gbSeen[key]) return; gbSeen[key] = 1;
     /* منع تكرار نفس الهدية (السيرفر + الكلاينت بيكتبوا نفس الحدث): نفس المرسل/المستلم/الهدية خلال 4 ثواني = شريط واحد */
     var sig = (ev.from || "") + ">" + (ev.to || "") + ":" + (ev.giftId || ev.gid || "") + ":" + Number(ev.win), tn = Date.now();
-    if (isWin && gbSeen["sig:" + sig] && tn - gbSeen["sig:" + sig] < 4000) return;
-    gbSeen["sig:" + sig] = tn;
+    var prev = gbSeen["sig:" + sig], fromApp = !!ev.c; /* نسخة السيرفر ممكن توصل متأخرة */
+    if (prev && tn - prev.t < (prev.app !== fromApp ? 15000 : 1500)) return;
+    gbSeen["sig:" + sig] = { t: tn, app: fromApp };
     if (isWin) gbQueue = gbQueue.filter(function (q) { return !(Number(q.win) > 0 && q.from && q.from === ev.from && (q.giftId || q.gid) === (ev.giftId || ev.gid)); });
     if (gbQueue.length >= 8) gbQueue.shift(); /* منع التكدس */
     gbQueue.push(ev); gbNext();
@@ -6823,15 +6836,19 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
 
   /* هدايا الحظ بتعدي على Cloud Function مش السيرفر ده، فالكلاينت بيكتب الشريط بنفسه */
-  function pushGiftBanner(g, to, roomId, lr) {
-    if (!lr || !(Number(lr.payout) > 0)) return; /* مفيش شريط غير لما يفوز */
+  var gbSentAt = {};
+  function pushGiftBanner(g, to, roomId, lr, qty) {
+    var won = !!(lr && Number(lr.payout) > 0), key = g.id + ">" + to;
+    if (!won && Date.now() - (gbSentAt[key] || 0) < 4000) return; /* مع الكومبو: شريط واحد كل 4 ثواني */
+    gbSentAt[key] = Date.now();
     try {
       if (!cloud.on || !cloud.db) return;
       var fu = resolveLiveUser(S.me.id), tu = resolveLiveUser(to), ref = cloud.db.ref("giftBanners").push();
       var bev = {
         from: S.me.id, to: to, roomId: roomId || "", fromName: fu.name || "", fromSid: fu.specialId || "", fromPhoto: fu.photo || "",
-        toName: tu.name || "", toSid: tu.specialId || "", giftId: g.id, n: g.n || "", e: g.e || "🎁", img: g.image || "", p: Number(g.p) || 0, win: Number(lr.payout) || 0, mult: Number(lr.mult) || 0, wins: Number(lr.wins) || 0, t: serverTs()
+        toName: tu.name || "", toSid: tu.specialId || "", giftId: g.id, n: g.n || "", e: g.e || "🎁", img: g.image || "", p: Number(g.p) || 0, qty: Math.max(1, Number(qty) || 1), c: 1, t: serverTs()
       };
+      if (won) { bev.win = Number(lr.payout); bev.mult = Number(lr.mult) || 0; bev.wins = Number(lr.wins) || 0; }
       queueGiftBanner(Object.assign({}, bev, { t: Date.now() })); /* المرسل يشوف شريطه فوراً حتى لو الكتابة على Firebase اترفضت */
       ref.set(bev).then(function () { setTimeout(function () { ref.remove().catch(function (er) { try { console.error("[giftBanner] write refused — check Firebase rules", er); } catch (x) { /* */ } }); }, 60000); }).catch(function () { /* */ });
     } catch (e) { /* */ }
@@ -7006,8 +7023,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         }
         if (okCount > 0) {
           sentTo.push(to);
-          if (!(lucky || (g.luck && g.luck.enabled === true))) broadcastGiftFx(r, g, to);
-          pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > 0 ? res : null);
+          if (!lucky) broadcastGiftFx(r, g, to);
+          pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > 0 ? res : null, okCount);
           bumpGiftStats(r.id, to, me, price * okCount);
         }
         if (failMsg && !lucky) break;
@@ -8050,38 +8067,79 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }
   }
 
+  /* ===== تحرير الملف الشخصي (صفحة كاملة) ===== */
+  function ensureEditPage() {
+    var pg = $("me-edit"); if (pg) return pg;
+    var st = document.createElement("style"); st.id = "me-edit-style";
+    st.textContent =
+      "#me-edit{position:fixed;inset:0;z-index:246;display:none;overflow-y:auto;direction:rtl;background:#f5f0ff;color:#2e1065;padding:calc(10px + var(--safe-top,0px)) 12px calc(30px + var(--safe-bot,0px))}" +
+      "#me-edit.open{display:block}" +
+      ".mee-top{display:flex;align-items:center;gap:8px;margin-bottom:16px}.mee-top h2{flex:1;margin:0;text-align:center;font-size:18px}" +
+      ".mee-top button,.mee-top i{width:38px;height:38px;border:0;background:none;color:#2e1065;font-size:26px}" +
+      ".mee-row{display:flex;align-items:center;gap:10px;width:100%;min-height:62px;margin-bottom:10px;padding:10px 16px;border:1px solid #ddd0fb;border-radius:18px;background:#fff;color:#2e1065;font:inherit;font-size:14.5px;text-align:right}" +
+      ".mee-row span{flex:1;color:#6b5a91}.mee-row b{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mee-row em{font-style:normal;font-size:20px;color:#8b76b8;min-width:10px}" +
+      ".mee-row .avatar{width:64px;height:64px;min-width:64px;border-radius:50%}" +
+      ".mee-row select{border:0;background:none;color:#2e1065;font:inherit;max-width:60%}" +
+      ".mee-row input[type=date]{border:0;background:none;color:#2e1065;font:inherit}";
+    document.head.appendChild(st);
+    pg = document.createElement("div"); pg.id = "me-edit"; document.body.appendChild(pg);
+    return pg;
+  }
+  function meEditDone() {
+    save(); renderTop(); renderProfile(); renderEditPage();
+    var up = $("up-page"); if (up && up.classList.contains("open")) openUserProfile(S.me.id);
+    toast("تم الحفظ ✅");
+  }
+  function meEditText(title, value, max, multi, cb) {
+    openSheet("<h3>" + title + "</h3>" + (multi ? "<textarea id='mee-in' rows='3' maxlength='" + max + "'></textarea>" : "<input id='mee-in' maxlength='" + max + "'>") +
+      "<button class='btn block' id='mee-ok' type='button' style='margin-top:12px'>حفظ</button>");
+    $("mee-in").value = value || "";
+    $("mee-ok").onclick = function () { var v = clean($("mee-in").value || "").trim(); if (cb(v) === false) return; closeSheet(); };
+  }
+  function renderEditPage() {
+    var pg = $("me-edit"); if (!pg || !S || !S.me) return;
+    var me = S.me;
+    function row(id, label, value, arrow) { return "<button type='button' class='mee-row' id='" + id + "'><span>" + label + "</span><b>" + value + "</b><em>" + (arrow ? "‹" : "") + "</em></button>"; }
+    pg.innerHTML = "<div class='mee-top'><button type='button' id='mee-back'>›</button><h2>تحرير الملف الشخصي</h2><i></i></div>" +
+      "<label class='mee-row' for='mee-photo'><span>تغيير الصورة الرمزية</span><div class='avatar' id='mee-av'></div><em>‹</em></label>" +
+      row("mee-name", "الاسم المستعار", esc(me.name || "—"), true) +
+      row("mee-gender", "جنس", esc(me.gender || "—"), false) +
+      "<label class='mee-row'><span>عيد الميلاد</span><input type='date' id='mee-birth'><em>‹</em></label>" +
+      row("mee-bio", "التوقيع", esc(me.bio || "لم تملأ بعد"), true) +
+      "<label class='mee-row' for='mee-cover'><span>صورة الغلاف</span><b>تغيير</b><em>‹</em></label>" +
+      "<label class='mee-row'><span>الدولة</span><select id='mee-country'>" +
+      COUNTRIES.map(function (c) { return "<option value='" + c[0] + "'>" + flagEmoji(c[0]) + "  " + c[1] + "</option>"; }).join("") + "</select><em></em></label>" +
+      "<input id='mee-photo' type='file' accept='image/*' class='hidden'><input id='mee-cover' type='file' accept='image/*' class='hidden'>";
+    setAvatarEl($("mee-av"), me);
+    $("mee-country").value = me.country || "WW";
+    $("mee-birth").value = me.birth || ""; $("mee-birth").max = new Date().toISOString().slice(0, 10);
+    $("mee-back").onclick = function () { pg.classList.remove("open"); };
+    $("mee-name").onclick = function () { meEditText("الاسم المستعار", S.me.name, 24, false, function (v) { if (!v) { toast("اكتب اسمك أولاً"); return false; } S.me.name = v; meEditDone(); }); };
+    $("mee-bio").onclick = function () { meEditText("التوقيع", S.me.bio, 140, true, function (v) { S.me.bio = v; meEditDone(); }); };
+    $("mee-country").onchange = function () { S.me.country = this.value; meEditDone(); };
+    $("mee-birth").onchange = function () {
+      var a = calcAgeFrom(this.value);
+      if (a === null || a > 99 || a < 18) { toast("تاريخ الميلاد غير مسموح (السن من 18 سنة)"); this.value = S.me.birth || ""; return; }
+      S.me.birth = this.value; S.me.age = String(a); meEditDone();
+    };
+    [["mee-photo", "photo", 256, 0.7], ["mee-cover", "coverPhoto", 640, 0.55]].forEach(function (p) {
+      $(p[0]).onchange = function () {
+        var f = this.files && this.files[0]; if (!f) return;
+        readImageFileAsDataUrl(f, p[2], p[3]).then(function (d) { S.me[p[1]] = d; meEditDone(); }).catch(function (e) { toast(e.message || "تعذر قراءة الصورة"); });
+      };
+    });
+  }
   function editProfileSheet() {
-    var me = S.me, photo = me.photo || "", cover = me.coverPhoto || "";
-    openSheet("<h3>✏️ تعديل الملف الشخصي</h3>" +
-      "<div style='display:flex;align-items:center;gap:14px;margin:6px 0'><div class='avatar lg' id='ep-av'></div>" +
-      "<div style='display:flex;flex-direction:column;gap:6px'><label class='btn sm ghost' for='ep-photo' style='margin:0;cursor:pointer'>تغيير الصورة</label>" +
-      "<label class='btn sm ghost' for='ep-cover' style='margin:0;cursor:pointer'>تغيير الغلاف</label></div></div>" +
-      "<input id='ep-photo' type='file' accept='image/*' class='hidden'><input id='ep-cover' type='file' accept='image/*' class='hidden'>" +
-      "<label>الاسم</label><input id='ep-name' maxlength='24'><label>نبذة</label><textarea id='ep-bio' rows='3' maxlength='140'></textarea>" +
-      "<label>العمر</label><input id='ep-age' type='number' min='10' max='99'>" +
-      "<label>الدولة 🌍</label><div class='ep-country'><div class='ep-flag' id='ep-flag'></div><select id='ep-country'>" +
-      COUNTRIES.map(function (c) { return "<option value='" + c[0] + "'>" + flagEmoji(c[0]) + "  " + c[1] + "</option>"; }).join("") + "</select></div>" +
-      "<button class='btn block' id='ep-save' type='button' style='margin-top:12px'>حفظ</button>");
-    $("ep-country").value = me.country || "WW"; $("ep-flag").textContent = flagEmoji($("ep-country").value);
-    $("ep-country").onchange = function () { $("ep-flag").textContent = flagEmoji(this.value); };
-    $("ep-name").value = me.name || ""; $("ep-bio").value = me.bio || ""; $("ep-age").value = me.age || "";
-    function paint() { setAvatarEl($("ep-av"), Object.assign({}, me, { photo: photo })); }
-    paint();
-    $("ep-photo").onchange = function () {
-      var f = this.files && this.files[0]; if (!f) return;
-      readImageFileAsDataUrl(f, 256, 0.7).then(function (d) { photo = d; paint(); }).catch(function (e) { toast(e.message || "تعذر قراءة الصورة"); });
-    };
-    $("ep-cover").onchange = function () {
-      var f = this.files && this.files[0]; if (!f) return;
-      readImageFileAsDataUrl(f, 640, 0.55).then(function (d) { cover = d; toast("تم اختيار الغلاف — اضغط حفظ"); }).catch(function (e) { toast(e.message || "تعذر قراءة الصورة"); });
-    };
-    $("ep-save").onclick = function () {
-      var nm = clean($("ep-name").value || "").trim();
-      if (!nm) { toast("اكتب اسمك أولاً"); return; }
-      me.name = nm; me.bio = clean($("ep-bio").value || "").trim(); me.age = String($("ep-age").value || "").trim();
-      me.photo = photo; me.coverPhoto = cover; me.country = $("ep-country").value || "WW";
-      save(); closeSheet(); renderTop(); renderProfile(); toast("تم حفظ الملف الشخصي ✅");
-    };
+    if (!S || !S.me) return;
+    var pg = ensureEditPage(); renderEditPage(); pg.scrollTop = 0; pg.classList.add("open");
+  }
+  function suggestSheet() {
+    if (!cloud.on || !cloud.db || UI.isGuest) { toast("سجل الدخول أولاً"); return; }
+    meEditText("💡 اكتب اقتراحك", "", 300, true, function (v) {
+      if (!v) { toast("اكتب الاقتراح أولاً"); return false; }
+      var rep = { id: uid(), reporterId: S.me.id, reporterName: S.me.name || "مستخدم", targetId: "suggestion", targetName: "💡 اقتراح", reason: v, status: "open", t: now() };
+      cloud.db.ref("reports/" + rep.id).set(rep).then(function () { toast("وصل اقتراحك، شكراً ✅"); }).catch(function () { toast("تعذر الإرسال"); });
+    });
   }
 
   function renderProfileExtras() {
@@ -8236,7 +8294,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("ps-hide", function () { S.settings = S.settings || {}; S.settings.hideFromSearch = this.checked; save(); }, "change");
     on("pf-vip-btn", openVipSheet); on("pf-vip-row", openVipSheet);
     on("ps-edit-row", function () { var b = $("ps-edit"); if (b) b.click(); });
-    on("pf-set-row", function () { openPgx("settings"); });
+    on("me-suggest", suggestSheet);
+    on("me-wallet-row", openTopupSheet);
+    on("me-special-id", function () { toast("متجر الـ ID المميز قريباً ✨"); });
     (function () {
       var tiles = document.querySelectorAll("[data-pfgo]");
       for (var i = 0; i < tiles.length; i++) tiles[i].onclick = function () { openPgx(this.getAttribute("data-pfgo")); };
