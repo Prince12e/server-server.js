@@ -840,6 +840,21 @@
       D = r; return true;
     }
     var TITLES = { home: "مركز الوكالة", manage: "مركز الوكالة", flow: "مركز الوكالة", hostacc: "حساب المضيف وسحب المضيف", withdraw: "مبلغ وطريقة السحب", exchange: "مبلغ وطريقة السحب", ledger: "سجل التغييرات", policy: "سياسة الوكالة", hhome: "وكالتي", find: "انضمام لوكالة", setup: "إنشاء وكالة" };
+    /* قفلت قد إيه وباقي قد إيه في تارجت الشهر */
+    var targetCard = function () {
+      var T = D.target; if (!T) return "";
+      var list = D.config.salary, done = null, next = null;
+      list.forEach(function (s) { if (T.d >= s.target) done = s; else if (!next) next = s; });
+      var from = done ? done.target : 0, pct = next ? Math.max(0, Math.min(100, Math.floor((T.d - from) / (next.target - from) * 100))) : 100;
+      var line = function (a, b, c) { return '<div style="display:flex;justify-content:space-between;margin-top:8px"><span style="color:#cfc4f5">' + a + '</span><b style="color:' + (c || "#fff") + '">' + b + '</b></div>'; };
+      return '<div style="background:linear-gradient(#2b1a5e,#4b2a9a);border-radius:18px;padding:16px;color:#fff;margin-bottom:12px"><b style="font-size:16px;color:#ffd979">🎯 تارجت الشهر</b>' +
+        line("قفلت", "🪙 " + T.d.toLocaleString("en-US")) +
+        line("المستوى", done ? done.level + " ($" + done.usd + ")" : "لسه") +
+        '<div style="height:14px;border-radius:9px;background:rgba(255,255,255,.18);margin-top:12px;overflow:hidden;direction:rtl"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#f0a830,#ffe08a)"></div></div>' +
+        (next ? line("باقي على مستوى " + next.level + " ($" + next.usd + ")", "🪙 " + (next.target - T.d).toLocaleString("en-US"), "#ffe08a") : line("قفلت أعلى مستوى", "🎉")) +
+        line("متاح للتحويل", money(T.claimable), "#7df0b0") + (T.paid ? line("اتحول الشهر ده", money(T.paid)) : "") + (T.lastDue ? line("منه باقي الشهر اللي فات", money(T.lastDue)) : "") +
+        '<button type="button" data-a="cashout"' + (T.claimable > 0 ? "" : " disabled") + ' style="' + BTN + 'background:#2eae72;color:#fff;opacity:' + (T.claimable > 0 ? 1 : .45) + '">تحويل ' + money(T.claimable) + ' لوكيل شحن</button></div>';
+    };
     function view() {
       var pg = stack[stack.length - 1].p, a = D.agency || {}, h = "";
       $("ha-title").textContent = TITLES[pg] || "مركز الوكالة";
@@ -848,7 +863,7 @@
         h = '<div style="' + CARD + ';line-height:1.9;color:#555">' + POLICY.map(function (p, i) { return '<p style="margin:0 0 18px">' + (i + 1) + '. ' + esc(p) + '</p>'; }).join("") + '</div>';
       } else if (pg === "home") {
         h = '<div style="border-radius:20px;padding:18px;color:#fff;background:linear-gradient(135deg,#0a3fd8,#25b9ff);display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px">' + agPhoto(a, 60) + '<div><b style="font-size:22px">' + esc(a.name || "الوكالة") + '</b> ' + flag(a.country) + '<div style="margin-top:6px;opacity:.95">ID: ' + (a.agencyId || "-") + '</div><div>عدد المضيفين: ' + (D.hosts || []).length + '/' + D.config.maxHosts + '</div></div></div>' +
-          '<button type="button" data-a="go" data-v="manage" style="border:0;border-radius:24px;padding:12px 26px;background:#ffa726;color:#fff;font-weight:800">إدارة</button></div>' +
+          '<button type="button" data-a="go" data-v="manage" style="border:0;border-radius:24px;padding:12px 26px;background:#ffa726;color:#fff;font-weight:800">إدارة</button></div>' + targetCard() +
           '<div style="' + CARD + '"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">الرصيد المتاح</b><button type="button" data-a="go" data-v="ledger" style="background:none;border:0;color:#ef4444;text-decoration:underline">سجل التغييرات</button></div>' +
           '<div style="font-size:34px;font-weight:900;margin:8px 0 14px">' + money(a.balance) + '</div>' +
           [["دخل الوكيل لهذا الشهر", money(a.monthIn)], ["إجمالي السحوبات لهذا الشهر", money(a.monthOut)], ["المبلغ بانتظار التأكيد", money(a.pending)]].map(function (r) { return '<div style="display:flex;justify-content:space-between;padding:13px 0;border-top:1px solid #eee;color:#666"><span>' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join("") +
@@ -886,9 +901,9 @@
           '<button type="button" data-a="custom" style="display:flex;align-items:center;gap:8px;width:100%;border:2px solid ' + (sel < 0 ? "#f59e0b" : "transparent") + ';background:#f3f4f7;border-radius:14px;padding:16px 14px;color:#f59e0b;font-weight:700"><span style="width:30px;height:30px;border-radius:50%;background:#ffb300;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:20px">+</span>' + (sel < 0 ? "$" + (-sel) + " = " + Math.floor(-sel * c.rate) + " عملة" : "تخصيص عدد العملات") + '</button></div>' +
           '<button type="button" data-a="exchange" style="' + BTN + 'background:#5b9bff;color:#fff;margin-bottom:14px">استبدل الآن</button>' + salaryTable(null);
       } else if (pg === "hhome") {
-        var my = D.myAgency || {}, d = (D.me || {}).diamonds || 0;
+        var my = D.myAgency || {}, d = (D.target || {}).d || 0;
         h = '<div style="border-radius:20px;padding:18px;color:#fff;background:linear-gradient(135deg,#0a3fd8,#25b9ff);margin-bottom:12px"><div style="opacity:.9">وكالتك</div><div style="display:flex;align-items:center;gap:12px;margin-top:8px">' + agPhoto(my, 56) + '<div><b style="font-size:22px">' + esc(my.name || "") + '</b> ' + flag(my.country) + '<div style="margin-top:6px">ID: ' + (my.agencyId || "-") + '</div></div></div></div>' +
-          '<div style="' + CARD + '"><div style="display:flex;justify-content:space-between"><span style="color:#666">ألماسك هذا الشهر</span><b style="color:#f59e0b">💎 ' + d + '</b></div><div style="display:flex;justify-content:space-between;margin-top:10px"><span style="color:#666">تاريخ الانضمام</span><span>' + day((D.me || {}).joinedAt) + '</span></div></div>' + salaryTable(d) +
+          targetCard() + '<div style="' + CARD + '"><div style="display:flex;justify-content:space-between"><span style="color:#666">تاريخ الانضمام</span><span>' + day((D.me || {}).joinedAt) + '</span></div></div>' + salaryTable(d) +
           '<button type="button" data-a="leave" style="' + BTN + 'background:#fff;color:#ef4444;border:1.5px solid #ef4444">الخروج من الوكالة</button>';
       } else if (pg === "setup") {
         var opts2 = '<option value="">اختر بلد الوكالة</option>' + COUNTRIES.filter(function (c) { return c[0] !== "WW"; }).map(function (c) { return '<option value="' + c[0] + '"' + (setup.country === c[0] ? " selected" : "") + '>' + flagEmoji(c[0]) + "  " + esc(c[1]) + '</option>'; }).join("");
@@ -943,6 +958,10 @@
         var usd = sel < 0 ? -sel : D.config.exchange[sel]; if (!usd) return toast("اختر مبلغ");
         if (!global.confirm("استبدال $" + usd + " بـ " + Math.floor(usd * D.config.rate) + " عملة؟")) return;
         var r2 = await call("hostAgency/exchange", { usd: usd }); if (r2) toast("تم الاستبدال ✅ وصلك " + fmtCoins(r2.coins) + " عملة"); return;
+      }
+      if (a === "cashout") {
+        var fc = await ask("تحويل " + money(D.target.claimable) + " لوكيل شحن", [{ ph: "ID وكيل الشحن", mode: "numeric" }]); if (!fc || !fc[0]) return;
+        var rc = await call("hostAgency/cashout", { agent: fc[0] }); if (rc) toast("تم تحويل " + money(rc.usd) + " لوكيل الشحن ✅"); return;
       }
       if (a === "toagent") {
         var f2 = await ask("السحب إلى حساب وكيل العملات", [{ ph: "المبلغ بالدولار", type: "number", mode: "decimal" }]); if (!f2 || !(Number(f2[0]) > 0)) return;
@@ -3657,11 +3676,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         "<div class='rpf-stat s2'><div style='font-size:22px;line-height:1'>💎</div><b>" + ch + "</b><span>الجاذبية</span></div>" +
         "<div class='rpf-stat s3'><b>" + (vip ? vip : "—") + "</b><span>👑 VIP</span></div>" +
       "</div>" +
+      "<div id='rpf-agency' data-uid='" + esc(id) + "'></div>" +
       (u.bio ? "<div class='rpf-bio'>" + esc(u.bio) + "</div>" : "") +
       (sec ? "<div class='rpf-sec'>" + sec + "</div>" : "") +
       (actions ? "<div class='rpf-actions'>" + actions + "</div>" : "") +
     "</div>");
     $("sheet").classList.add("prof-sheet");
+    haProfileCard(id);
     function h(bid, fn) { var el = $(bid); if (el) el.onclick = fn; }
     h("us-mention", function () { closeSheet(); var d = $("room-dock-input"), inp = $("room-input"); if (!d || !inp) return; d.style.display = "flex"; inp.value = "@" + (u.name || "") + " " + inp.value; setTimeout(function () { inp.focus(); }, 60); });
     h("us-copy", function () { try { navigator.clipboard.writeText(String(u.specialId || "")); toast("تم نسخ الـ ID"); } catch (e) { /* */ } });
@@ -3725,9 +3746,74 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     cloud.db.ref().update(ups).then(function () { toast("تم طرد المستخدم من الغرفة"); }).catch(function () { toast("تعذر تنفيذ الطرد — راجع قواعد Firebase"); });
   }
 
+  /* ===== 🏢 كارت الوكالة في البروفايل + قبول/رفض الدعوات والطلبات ===== */
+  var HA_CARDS = {};
+  function haProfileCard(uid) {
+    var c = HA_CARDS[uid];
+    if (c) haPaintCard(uid, c.data);
+    if (c && Date.now() - c.t < 20000) return;
+    callEconomyApi("hostAgency/card", { user: uid }).then(function (r) {
+      if (!r.ok) return;
+      HA_CARDS[uid] = { t: Date.now(), data: r }; haPaintCard(uid, r);
+    });
+  }
+  function haPaintCard(uid, r) {
+    var box = $("rpf-agency"); if (!box || box.getAttribute("data-uid") !== String(uid)) return;
+    var a = r.agency; if (!a) { box.innerHTML = ""; return; }
+    var flag = ""; try { flag = a.country ? flagEmoji(a.country) : ""; } catch (e) { /* */ }
+    var hint = r.applied ? "طلبك قيد المراجعة ⏳" : (r.canApply ? "اضغط للانضمام ➕" : "");
+    box.innerHTML = '<button type="button" id="rpf-agency-card" style="display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;margin:8px 0;padding:10px 14px;border-radius:16px;border:1.5px solid #e0912f;background:linear-gradient(135deg,#1b1620,#0c0a10);color:#fff;font-family:inherit;direction:rtl;text-align:right;cursor:pointer">' +
+      (a.photo ? '<img src="' + esc(a.photo) + '" alt="" style="width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none;border:2px solid #f3d98b">' : '<span style="width:52px;height:52px;flex:none;font-size:30px;line-height:52px;text-align:center">🏢</span>') +
+      '<span style="flex:1;min-width:0"><b style="display:block;color:#ffc93c;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.name) + '</b><span style="display:block;font-size:13px;margin-top:4px">' + flag + " ID: " + esc(String(a.agencyId)) + '</span></span>' +
+      (hint ? '<span style="flex:none;font-size:11.5px;font-weight:800;color:#f3d98b">' + hint + '</span>' : "") + '</button>';
+    $("rpf-agency-card").onclick = async function () {
+      if (!r.canApply || r.applied) return;
+      if (!global.confirm("إرسال طلب انضمام لوكالة " + a.name + "؟")) return;
+      var res = await callEconomyApi("hostAgency/apply", { id: a.agencyId });
+      if (!res.ok) return toast(res.error || "تعذر إرسال الطلب");
+      toast("تم إرسال طلب الانضمام ✅");
+      r.applied = true; HA_CARDS = {}; haPaintCard(uid, r);
+    };
+  }
+  async function haAnswer(type, ref, accept) {
+    var r = type === "hostInvite" ? await callEconomyApi("hostAgency/respond", { agency: ref, accept: accept })
+      : await callEconomyApi(accept ? "hostAgency/approve" : "hostAgency/cancelInvite", { host: ref });
+    if (!r.ok) { toast(r.error || "تعذر التنفيذ"); return false; }
+    HA_CARDS = {};
+    toast(!accept ? "تم الرفض" : (type === "hostInvite" ? "تم انضمامك للوكالة 🎉" : "تم قبول المضيف ✅"));
+    return true;
+  }
+  function haNeedsAnswer(m) { return (m.type === "hostInvite" || m.type === "hostApply") && !!m.ref && !m.done; }
+  function haButtons(m) {
+    var b = "flex:1;border:0;border-radius:18px;padding:9px;font-weight:800;font-family:inherit;color:#fff;cursor:pointer;background:";
+    return '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" data-ha="1" data-id="' + esc(m.id) + '" style="' + b + '#2eae72">✅ قبول</button><button type="button" data-ha="0" data-id="' + esc(m.id) + '" style="' + b + '#e5484d">✖️ رفض</button></div>';
+  }
+  /* رسالة منبثقة أول ما توصل دعوة أو طلب انضمام */
+  function haPopup() {
+    if (!S || !S.me || $("ha-pop")) return;
+    var key = "rv_ha_pop_" + S.me.id, seen = [];
+    try { seen = JSON.parse(global.localStorage.getItem(key)) || []; } catch (e) { seen = []; }
+    var m = sysList().filter(function (x) { return haNeedsAnswer(x) && seen.indexOf(x.id + ":" + x.t) < 0; })[0];
+    if (!m) return;
+    try { global.localStorage.setItem(key, JSON.stringify(seen.concat(m.id + ":" + m.t).slice(-40))); } catch (e) { /* */ }
+    var o = document.createElement("div"); o.id = "ha-pop";
+    o.style.cssText = "position:fixed;inset:0;z-index:10001;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;direction:rtl";
+    o.innerHTML = '<div style="width:100%;max-width:340px;background:#1f1836;color:#fff;border-radius:20px;padding:18px;text-align:center"><b style="font-size:17px">' + esc(m.title) + '</b><div style="margin-top:8px;font-size:14px;line-height:1.7">' + esc(m.body) + '</div>' + haButtons(m) + '<button type="button" id="ha-later" style="margin-top:10px;background:none;border:0;color:#bbb;font-family:inherit">بعدين</button></div>';
+    document.body.appendChild(o);
+    function close() { o.remove(); setTimeout(haPopup, 300); }
+    $("ha-later").onclick = close;
+    o.querySelectorAll("[data-ha]").forEach(function (btn) {
+      btn.onclick = async function () {
+        o.querySelectorAll("button").forEach(function (x) { x.disabled = true; });
+        await haAnswer(m.type, m.ref, btn.getAttribute("data-ha") === "1");
+        close();
+      };
+    });
+  }
+
   /* ===== 🔔 إشعارات النظام (شحن / ترحيب / تنبيهات من الإدارة) ===== */
   var SYS = { mine: {}, bc: {}, welcomed: false };
-  var SYS_ICON = { topup: "💰", welcome: "👋", alert: "⚠️", info: "🔔" };
+  var SYS_ICON = { hostInvite: "🏢", hostApply: "🏢", topup: "💰", welcome: "👋", alert: "⚠️", info: "🔔" };
   function sysSeenKey() { return "rv_sys_seen_" + (S && S.me ? S.me.id : ""); }
   function sysSeen() { try { return Number(global.localStorage.getItem(sysSeenKey())) || 0; } catch (e) { return 0; } }
   function sysList() {
@@ -3735,7 +3821,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     [SYS.mine, SYS.bc].forEach(function (m, i) {
       Object.keys(m || {}).forEach(function (k) {
         var v = m[k]; if (!v || typeof v !== "object" || !(v.title || v.body)) return;
-        out.push({ id: (i ? "b_" : "m_") + k, title: String(v.title || ""), body: String(v.body || ""), type: String(v.type || "info"), t: Number(v.createdAt) || 0 });
+        out.push({ id: (i ? "b_" : "m_") + k, title: String(v.title || ""), body: String(v.body || ""), type: String(v.type || "info"), t: Number(v.createdAt) || 0, ref: String((v.type === "hostInvite" ? v.agency : v.type === "hostApply" ? v.host : "") || ""), done: String(v.done || "") });
       });
     });
     out.sort(function (a, b) { return b.t - a.t; });
@@ -3760,14 +3846,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     cloud.db.ref("systemMessages/" + S.me.id + "/welcome").set({ title: String(w.title || "أهلاً بيك 👋").slice(0, 80), body: String(w.body || "").slice(0, 500), type: "welcome", createdAt: Date.now() }).catch(function () { /* */ });
   }
   function sysAttach(myId) {
-    onDb("sys_mine", cloud.db.ref("systemMessages/" + myId), "value", function (snap) { SYS.mine = snap.val() || {}; sysMaybeWelcome(); sysRefreshUi(); }, function () { /* */ });
+    onDb("sys_mine", cloud.db.ref("systemMessages/" + myId), "value", function (snap) { SYS.mine = snap.val() || {}; sysMaybeWelcome(); sysRefreshUi(); haPopup(); }, function () { /* */ });
     onDb("sys_bc", cloud.db.ref("systemBroadcast").orderByChild("createdAt").limitToLast(30), "value", function (snap) { SYS.bc = snap.val() || {}; sysRefreshUi(); }, function () { /* */ });
   }
   function sysRenderPage() {
     var pg = $("sys-page"); if (!pg) return;
     var list = sysList(), seen = pg.getAttribute("data-seen") ? Number(pg.getAttribute("data-seen")) : 0;
     pg.querySelector(".sysp-body").innerHTML = list.length ? list.map(function (m) {
-      return '<div class="sysp-msg' + (m.t > seen ? " new" : "") + ' t-' + esc(m.type) + '"><div class="sysp-ic">' + (SYS_ICON[m.type] || "🔔") + '</div><div class="sysp-main"><div class="sysp-h"><b>' + esc(m.title) + '</b><span>' + esc(sysTime(m.t)) + '</span></div><div class="sysp-t">' + esc(m.body) + '</div></div></div>';
+      return '<div class="sysp-msg' + (m.t > seen ? " new" : "") + ' t-' + esc(m.type) + '"><div class="sysp-ic">' + (SYS_ICON[m.type] || "🔔") + '</div><div class="sysp-main"><div class="sysp-h"><b>' + esc(m.title) + '</b><span>' + esc(sysTime(m.t)) + '</span></div><div class="sysp-t">' + esc(m.body) + '</div>' + (haNeedsAnswer(m) ? haButtons(m) : (m.done === "accepted" ? '<div class="sysp-t">✅ تم القبول</div>' : m.done === "rejected" ? '<div class="sysp-t">✖️ تم الرفض</div>' : "")) + '</div></div>';
     }).join("") : '<div class="sysp-empty">لا توجد إشعارات حتى الآن</div>';
   }
   function sysOpenPage() {
@@ -3777,6 +3863,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     document.body.appendChild(pg);
     pg.querySelector(".sysp-back").onclick = function () { pg.remove(); };
     sysRenderPage();
+    pg.querySelector(".sysp-body").onclick = async function (e) {
+      var btn = e.target.closest("[data-ha]"); if (!btn || btn.disabled) return;
+      var m = sysList().filter(function (x) { return x.id === btn.getAttribute("data-id"); })[0]; if (!m) return;
+      btn.disabled = true;
+      if (!(await haAnswer(m.type, m.ref, btn.getAttribute("data-ha") === "1"))) btn.disabled = false;
+    };
     var newest = sysList()[0]; if (newest) { try { global.localStorage.setItem(sysSeenKey(), String(Math.max(newest.t, Date.now() - 1000))); } catch (e) { /* */ } }
     renderTop(); if (UI.page === "messages") renderMessages();
   }

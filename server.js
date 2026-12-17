@@ -285,7 +285,7 @@ app.post("/sendGift", auth, async (req, res) => {
     if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ لإرسال هذه الهدية" });
 
     /* الماس اتنقل لوكالة المضيفين: بيتحسب في تارجت المضيف (لو المستلم مضيف في وكالة) بنسبة هدية عادية/حظ */
-    const hc = await haCredit(to, total, isLuckyG ? "lucky" : "normal").catch(() => ({ d: 0, pct: 0 }));
+    const hc = await haCredit(to, total, isLuckyG ? "lucky" : "normal", from).catch(() => ({ d: 0, pct: 0 }));
     const diamonds = hc.d, pct = hc.pct;
     done = true; /* من هنا الفلوس اتحركت بشكل سليم */
 
@@ -461,7 +461,7 @@ app.post("/luckySend", auth, async (req, res) => {
     const wt = Date.now(); /* ترتيب زمني للرصيد: الكلاينت يتجاهل أي رد أقدم */
 
     /* هدايا الحظ: المستلم ياخد ماس = 10% من قيمة الهدية (تتغير من app_settings/luckyDiamondPct) */
-    const hc = await haCredit(to, total, "lucky").catch(() => ({ d: 0, pct: 0 }));
+    const hc = await haCredit(to, total, "lucky", from).catch(() => ({ d: 0, pct: 0 }));
     const diamonds = hc.d, pct = hc.pct;
     const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
     const mult = price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0;
@@ -1204,7 +1204,7 @@ app.post("/agent/send", auth, async (req, res) => {
    users/{uid}/hostRole    = owner | host | invited          (يكتبها السيرفر فقط)
    الإعدادات في app_settings/hostAgency (بتتعدل من لوحة التحكم). */
 const HA_DEFAULT = {
-  rate: 100000, maxHosts: 50, minWithdraw: 1, giftPct: 100, luckyPct: 100,
+  rate: 100000, maxHosts: 50, minWithdraw: 1, giftPct: 100, luckyPct: 10,
   salary: [
     { level: 1, target: 1000000, usd: 10 }, { level: 2, target: 2000000, usd: 20 }, { level: 3, target: 3000000, usd: 30 },
     { level: 4, target: 4000000, usd: 40 }, { level: 5, target: 5000000, usd: 50 }, { level: 6, target: 6000000, usd: 60 },
@@ -1235,19 +1235,44 @@ async function haConfig() {
   };
 }
 /* بيضيف للمضيف (لو عضو في وكالة) ماس في التارجت من هدية استلمها: total = قيمة الهدية بالعملات */
-async function haCredit(to, total, kind) {
+async function haCredit(to, total, kind, from) {
+  /* هدية الحظ لنفسك مش بتتحسب: الجايزة بترجع لك والتارجت بيتصرف فلوس */
+  if (kind === "lucky" && from === to) return { d: 0, pct: 0 };
   const m = (await db.ref("hostMembers/" + to).once("value")).val();
-  if (!m || !m.agency) return { d: 0, pct: 0 };
+  if (!m || !m.agency) {
+    /* الوكيل نفسه له تارجت زي المضيف */
+    if ((await db.ref("hostAgencies/" + to + "/active").once("value")).val() === true) {
+      const c = await haConfig(), own = Math.floor(total * (kind === "lucky" ? c.luckyPct : c.giftPct) / 100);
+      if (own > 0) await haTargetAdd(to, own, 0);
+    }
+    return { d: 0, pct: 0 };
+  }
   const cfg = await haConfig();
   const pct = kind === "lucky" ? cfg.luckyPct : cfg.giftPct;
   const d = Math.floor(total * pct / 100);
   if (d > 0) {
     const mk = "m_" + new Date().toISOString().slice(0, 7);
-    await db.ref("hostAgencyHosts/" + m.agency + "/" + to).transaction((h) => h === null ? null : Object.assign({}, h, { diamonds: (Number(h.diamonds) || 0) + d, [mk]: (Number(h[mk]) || 0) + d }));
+    const hr = await db.ref("hostAgencyHosts/" + m.agency + "/" + to).transaction((h) => h === null ? null : Object.assign({}, h, { diamonds: (Number(h.diamonds) || 0) + d, [mk]: (Number(h[mk]) || 0) + d }));
+    await haTargetAdd(to, d, Number(((hr && hr.snapshot.val()) || {})[mk]) || 0);
   }
   return { d, pct };
 }
 const usd2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+/* ---- تارجت الشهر: hostTarget/{uid}/{YYYY-MM} = { d: المتحقق, paid: الدولارات اللي اتحولت } ---- */
+const haMonth = (back) => { const x = new Date(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() - (back || 0)); return x.toISOString().slice(0, 7); };
+const haEarned = (cfg, d) => cfg.salary.filter((s) => d >= s.target).reduce((max, s) => Math.max(max, s.usd), 0);
+const haTargetAdd = (uid, add, floor) => db.ref("hostTarget/" + uid + "/" + haMonth()).transaction((c) => ({ d: Math.max((Number(c && c.d) || 0) + add, floor), paid: Number(c && c.paid) || 0 }));
+async function haTargetOf(uid, cfg) {
+  const [tg, mem] = await Promise.all([db.ref("hostTarget/" + uid).once("value"), db.ref("hostMembers/" + uid).once("value")]);
+  const all = tg.val() || {}, ag = (mem.val() || {}).agency;
+  /* ماس الشهر الحالي المتسجل في الوكالة قبل التحديث */
+  const floor = ag ? Number((await db.ref("hostAgencyHosts/" + ag + "/" + uid + "/m_" + haMonth()).once("value")).val()) || 0 : 0;
+  const months = [haMonth(1), haMonth()].map((m, i) => {
+    const v = all[m] || {}, d = Math.max(Number(v.d) || 0, i === 1 ? floor : 0);
+    return { month: m, d, floor: i === 1 ? floor : 0, due: usd2(Math.max(0, haEarned(cfg, d) - (Number(v.paid) || 0))), paid: usd2(v.paid) };
+  });
+  return { d: months[1].d, paid: months[1].paid, lastDue: months[0].due, claimable: usd2(months[0].due + months[1].due), months };
+}
 const usdOf = (v) => { const n = usd2(v); return Number.isFinite(n) && n > 0 && n <= 1e7 ? n : 0; };
 async function haSyncRole(uid) {
   try {
@@ -1374,6 +1399,7 @@ app.post("/hostAgency/me", auth, async (req, res) => {
       const ap = (await db.ref("hostApply/" + uid).once("value")).val() || {};
       out.applications = await Promise.all(Object.keys(ap).map(async (a2) => Object.assign({}, await haCard(a2), { t: ap[a2].t || 0 })));
     }
+    if (owner || mem.exists()) out.target = await haTargetOf(uid, cfg);
     res.json(out);
   } catch (e) { console.error("[haMe]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
@@ -1399,12 +1425,18 @@ app.post("/hostAgency/invite", auth, async (req, res) => {
     const t = Date.now();
     await db.ref().update({ ["hostInvites/" + u.uid + "/" + req.uid]: { t }, ["hostAgencyReq/" + req.uid + "/" + u.uid]: { t, dir: "invite" } });
     await haSyncRole(u.uid);
-    db.ref("systemMessages/" + u.uid).push({ type: "hostInvite", title: "دعوة انضمام لوكالة 🏢", body: "وكالة \"" + (a.name || "") + "\" بتدعوك تنضم كمضيف. افتح (وكالتي) في حسابك للرد.", createdAt: t }).catch(() => {});
+    db.ref("systemMessages/" + u.uid + "/haInv_" + req.uid).set({ agency: req.uid, type: "hostInvite", title: "دعوة انضمام لوكالة 🏢", body: "وكالة \"" + (a.name || "") + "\" بتدعوك تنضم كمضيف. اقبل أو ارفض من هنا.", createdAt: t }).catch(() => {});
     pushToUser(u.uid, "دعوة انضمام لوكالة 🏢", "وكالة \"" + (a.name || "") + "\" بتدعوك تنضم كمضيف — افتح وكالتي في حسابك.");
     res.json({ ok: true, user: await userBrief(u.uid) });
   } catch (e) { console.error("[haInvite]", e); res.status(500).json({ ok: false, error: "تعذر إرسال الدعوة" }); }
 });
-async function haClean(ag, host) {
+/* يقفل أزرار (قبول/رفض) في إشعار الدعوة أو طلب الانضمام بعد ما يتحسم */
+async function haMsgDone(uid, key, state) {
+  const ref = db.ref("systemMessages/" + uid + "/" + key);
+  if ((await ref.once("value")).exists()) await ref.update({ done: state });
+}
+async function haClean(ag, host, state) {
+  await Promise.all([haMsgDone(host, "haInv_" + ag, state || "closed"), haMsgDone(ag, "haApp_" + host, state || "closed")]);
   await db.ref().update({ ["hostInvites/" + host + "/" + ag]: null, ["hostApply/" + host + "/" + ag]: null, ["hostAgencyReq/" + ag + "/" + host]: null });
   await haSyncRole(host);
 }
@@ -1413,7 +1445,7 @@ app.post("/hostAgency/cancelInvite", auth, async (req, res) => {
     if (!(await haOwner(req, res))) return;
     const h = cleanKey(req.body && req.body.host);
     const wasApply = ((await db.ref("hostAgencyReq/" + req.uid + "/" + h + "/dir").once("value")).val()) === "apply";
-    await haClean(req.uid, h);
+    await haClean(req.uid, h, "rejected");
     if (wasApply) pushToUser(h, "طلب الانضمام", "الوكالة رفضت طلب انضمامك.");
     res.json({ ok: true });
   } catch (e) { res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
@@ -1431,6 +1463,8 @@ async function haJoin(ag, host) {
   Object.keys(iv.val() || {}).concat(Object.keys(ap.val() || {})).forEach((a2) => { up["hostInvites/" + host + "/" + a2] = null; up["hostApply/" + host + "/" + a2] = null; up["hostAgencyReq/" + a2 + "/" + host] = null; });
   up["hostAgencyHosts/" + ag + "/" + host] = { joinedAt: t, diamonds: 0 };
   await db.ref().update(up);
+  const others = Object.keys(iv.val() || {}).concat(Object.keys(ap.val() || {}), ag);
+  await Promise.all([...new Set(others)].flatMap((a2) => [haMsgDone(host, "haInv_" + a2, a2 === ag ? "accepted" : "closed"), haMsgDone(a2, "haApp_" + host, a2 === ag ? "accepted" : "closed")])).catch((e) => console.error("[haMsgDone]", e));
   db.ref("hostAgencyLogs/" + ag).push({ type: "join", host, state: "طبيعي", t }).catch(() => {});
   await haSyncRole(host);
   return "";
@@ -1439,7 +1473,7 @@ app.post("/hostAgency/respond", auth, async (req, res) => {
   try {
     const ag = cleanKey(req.body && req.body.agency), accept = !!(req.body && req.body.accept);
     if (!(await db.ref("hostInvites/" + req.uid + "/" + ag).once("value")).exists()) return res.status(404).json({ ok: false, error: "الدعوة دي مش موجودة" });
-    if (!accept) { await haClean(ag, req.uid); return res.json({ ok: true }); }
+    if (!accept) { await haClean(ag, req.uid, "rejected"); return res.json({ ok: true }); }
     const err = await haJoin(ag, req.uid);
     if (err) return res.status(400).json({ ok: false, error: err });
     pushToUser(ag, "مضيف جديد 🎉", "مضيف قبل دعوتك وانضم لوكالتك.");
@@ -1478,6 +1512,21 @@ app.post("/hostAgency/setup", auth, async (req, res) => {
     res.json({ ok: true });
   } catch (e) { console.error("[haSetup]", e); res.status(500).json({ ok: false, error: "تعذر الحفظ" }); }
 });
+/* كارت وكالة أي مستخدم (بيظهر في بروفايله جوه الغرفة) */
+app.post("/hostAgency/card", auth, async (req, res) => {
+  try {
+    const target = cleanKey(req.body && req.body.user);
+    if (!target) return res.json({ ok: true, agency: null });
+    const isOwner = async (id) => (await db.ref("hostAgencies/" + id + "/active").once("value")).val() === true;
+    const agencyOf = async (id) => (await db.ref("hostMembers/" + id + "/agency").once("value")).val();
+    const ag = (await isOwner(target)) ? target : await agencyOf(target);
+    const c = ag ? await haCard(ag) : null;
+    if (!c || !c.ready) return res.json({ ok: true, agency: null });
+    const canApply = !(await isOwner(req.uid)) && !(await agencyOf(req.uid));
+    const applied = canApply && (await db.ref("hostApply/" + req.uid + "/" + ag).once("value")).exists();
+    res.json({ ok: true, agency: { agencyId: c.agencyId, name: c.name, photo: c.photo, country: c.country }, canApply, applied });
+  } catch (e) { console.error("[haCard]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
 /* البحث عن وكالة بالـ ID (للمضيف) */
 async function haByPublicId(v) {
   const id = Math.floor(Number(String(v || "").trim()));
@@ -1504,8 +1553,13 @@ app.post("/hostAgency/apply", auth, async (req, res) => {
     const cfg = await haConfig();
     if (c.hosts >= cfg.maxHosts) return res.status(400).json({ ok: false, error: "الوكالة وصلت للحد الأقصى للمضيفين" });
     const t = Date.now();
+    const already = (await db.ref("hostApply/" + req.uid + "/" + c.uid).once("value")).exists();
     await db.ref().update({ ["hostApply/" + req.uid + "/" + c.uid]: { t }, ["hostAgencyReq/" + c.uid + "/" + req.uid]: { t, dir: "apply" } });
-    pushToUser(c.uid, "طلب انضمام جديد 🏢", "مضيف بيطلب الانضمام لوكالتك — راجع (مراجعة الطلبات).");
+    if (!already) {
+      const me = await userBrief(req.uid);
+      await db.ref("systemMessages/" + c.uid + "/haApp_" + req.uid).set({ type: "hostApply", host: req.uid, title: "طلب انضمام لوكالتك 🏢", body: (me.name || "مستخدم") + " (ID: " + (me.specialId || "") + ") عايز ينضم لوكالتك.", createdAt: t });
+    }
+    if (!already) pushToUser(c.uid, "طلب انضمام جديد 🏢", "مضيف بيطلب الانضمام لوكالتك — راجع (مراجعة الطلبات).");
     res.json({ ok: true });
   } catch (e) { console.error("[haApply]", e); res.status(500).json({ ok: false, error: "تعذر إرسال الطلب" }); }
 });
@@ -1577,6 +1631,45 @@ app.post("/hostAgency/exchange", auth, async (req, res) => {
     audit({ action: "hostAgencyExchange", adminUid: req.uid, targetUid: req.uid, delta: coins, note: "usd=" + n });
     res.json({ ok: true, coins, balance: t.after });
   } catch (e) { console.error("[haExchange]", e); res.status(500).json({ ok: false, error: "تعذر الاستبدال" }); }
+});
+/* المضيف أو الوكيل بيحوّل مستحقات التارجت لوكيل شحن (بالـ ID) */
+app.post("/hostAgency/cashout", auth, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.agent);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const agRef = db.ref("agents/" + u.uid);
+    if (((await agRef.once("value")).val() || {}).active !== true) return res.status(400).json({ ok: false, error: "المستخدم ده مش وكيل شحن مفعّل" });
+    const cfg = await haConfig(), t = await haTargetOf(req.uid, cfg);
+    const taken = [];
+    for (const m of t.months) {
+      if (!(m.due > 0)) continue;
+      let amt = 0;
+      const ref = db.ref("hostTarget/" + req.uid + "/" + m.month);
+      const r = await ref.transaction((c) => {
+        const d = Math.max(Number(c && c.d) || 0, m.floor), paid = Number(c && c.paid) || 0;
+        amt = usd2(Math.max(0, haEarned(cfg, d) - paid));
+        return { d, paid: usd2(paid + amt) };
+      });
+      if (r.committed && amt > 0) taken.push({ ref, amt });
+    }
+    const usd = usd2(taken.reduce((s, x) => s + x.amt, 0)), coins = Math.floor(usd * cfg.rate);
+    const undo = () => Promise.all(taken.map((x) => x.ref.transaction((c) => c ? Object.assign({}, c, { paid: usd2(Math.max(0, (Number(c.paid) || 0) - x.amt)) }) : c)));
+    if (!(usd > 0) || coins < 1) { await undo(); return res.status(400).json({ ok: false, error: "لسه مفيش مبلغ متاح — اقفل التارجت الأول" }); }
+    let credited = false;
+    try {
+      const r = await agRef.transaction((a) => a === null ? null : (a.active ? Object.assign({}, a, { balance: (Number(a.balance) || 0) + coins, totalIn: (Number(a.totalIn) || 0) + coins }) : undefined));
+      credited = r.committed && r.snapshot.exists();
+    } finally { if (!credited) await undo(); }
+    if (!credited) return res.status(409).json({ ok: false, error: "تعذر التحويل، حاول تاني" });
+    const me = await userBrief(req.uid), now = Date.now();
+    const body = (me.name || "مستخدم") + " (ID: " + (me.specialId || "") + ") حوّلك $" + usd + " = " + nf(coins) + " عملة على رصيد وكالتك.";
+    db.ref("agentLogs/" + u.uid).push({ type: "fund", amount: coins, by: "hostCashout", from: req.uid, usd, t: now }).catch(() => {});
+    db.ref("systemMessages/" + u.uid).push({ type: "topup", title: "استلمت تحويل تارجت 💵", body, createdAt: now }).catch(() => {});
+    db.ref("economy/transactions").push({ type: "host_cashout", from: req.uid, to: u.uid, amount: coins, usd, t: now }).catch(() => {});
+    pushToUser(u.uid, "استلمت تحويل تارجت 💵", body);
+    audit({ action: "hostCashout", adminUid: req.uid, targetUid: u.uid, delta: coins, note: "usd=" + usd });
+    res.json({ ok: true, usd, coins });
+  } catch (e) { console.error("[haCashout]", e); res.status(500).json({ ok: false, error: "تعذر التحويل" }); }
 });
 /* سحب إلى حساب وكيل العملات: بيتحول لرصيد وكيل الشحن بنفس سعر الاستبدال */
 app.post("/hostAgency/toAgent", auth, async (req, res) => {
