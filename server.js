@@ -2740,6 +2740,22 @@ function pushPayload(title, body) {
     android: { priority: "high", notification: { channelId: "rv_admin", sound: "default" } },
   };
 }
+/* إشعار رسالة خاصة: بيتأكد إن الرسالة موجودة فعلاً ومن نفس المرسل، ومرة واحدة لكل رسالة */
+app.post("/notifyDm", auth, async (req, res) => {
+  try {
+    const to = String((req.body || {}).to || ""), key = String((req.body || {}).key || "");
+    const bad = /[.#$\[\]\/]/;
+    if (!to || !key || bad.test(to) || bad.test(key)) return res.status(400).json({ ok: false });
+    const tid = [String(req.uid), to].sort().join("__");
+    const m = (await db.ref("dms/" + tid + "/" + key).once("value")).val();
+    if (!m || m.from !== req.uid || m.to !== to) return res.status(403).json({ ok: false });
+    const once = await db.ref("dmPushed/" + key).transaction((v) => (v ? undefined : Date.now()));
+    if (!once.committed) return res.json({ ok: true });
+    const name = (await db.ref("users/" + req.uid + "/name").once("value")).val() || "مستخدم";
+    await pushToUser(to, name + " بعتلك رسالة 💬", m.img ? "📷 صورة" : m.text);
+    res.json({ ok: true });
+  } catch (e) { console.error("[notifyDm]", e.message); res.status(500).json({ ok: false }); }
+});
 /* يبعت إشعار جوال لمستخدم واحد (لا يوقف العملية الأساسية لو فشل) */
 async function pushToUser(uid, title, body) {
   try {

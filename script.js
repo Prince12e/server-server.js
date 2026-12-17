@@ -2036,14 +2036,18 @@
       var v = ms.val() || {};
       var arr = Object.keys(v).map(function (k) { return Object.assign({ key: k }, v[k]); });
       arr.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
-      var prevLen = (S.dms[peerId] || []).length, prevT = prevLen ? (S.dms[peerId][prevLen - 1].t || 0) : 0;
+      var prevN = Number((S.unread || {})[peerId]) || 0;
       S.dms[peerId] = arr;
-      var fresh = prevLen ? arr.filter(function (x) { return x.from !== myId && (x.t || 0) > prevT; }).length : (arr.length ? 1 : 0);
+      S.dmRead = S.dmRead || {};
+      var theirs = arr.filter(function (m) { return m.from !== myId; });
+      if (S.dmRead[peerId] === undefined && (S.unread || {})[peerId] === 0) S.dmRead[peerId] = lastDmKey(peerId);
+      var unreadN = theirs.filter(function (m) { return m.key > (S.dmRead[peerId] || ""); }).length;
+      if (UI.dmId !== peerId) S.unread[peerId] = unreadN;
+      var fresh = unreadN > prevN;
       if (fresh && UI.dmId !== peerId) {
         var last = arr[arr.length - 1];
         if (last && last.from !== myId && !isBlockedEitherWay(last.from)) {
-          S.unread[peerId] = (S.unread[peerId] || 0) + fresh;
-          var senderU = resolveLiveUser(last.from);
+                    var senderU = resolveLiveUser(last.from);
           pushNotification({ type: "dm", actorId: last.from, text: "\u0631\u0633\u0627\u0644\u0629 \u062c\u062f\u064a\u062f\u0629 \u0645\u0646 " + senderU.name });
           if (document.visibilityState === "visible") toast("\ud83d\udcac \u0631\u0633\u0627\u0644\u0629 \u062e\u0627\u0635\u0629 \u062c\u062f\u064a\u062f\u0629 \u0645\u0646 " + senderU.name);
         }
@@ -4678,16 +4682,21 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   /* ----- private chat ----- */
   function openDM(id) {
     closeUserProfile();
-    UI.dmId = id; S.unread[id] = 0;
+    UI.dmId = id; markThreadMessagesRead(id);
     attachDmThreadListener(S.me.id, id);
     $("chat-view").classList.add("open");
     updateOverlayLock(); renderDM(); renderTop();
   }
   function closeDM() {
+    if (UI.dmId) markThreadMessagesRead(UI.dmId);
     UI.dmId = null; $("chat-view").classList.remove("open");
     updateOverlayLock(); renderCurrentPage(); renderTop();
   }
-  function markThreadMessagesRead(id) { if (S.unread) S.unread[id] = 0; saveLocal(); renderTop(); }
+  function lastDmKey(id) { return (S.dms[id] || []).reduce(function (k, m) { return m.key > k ? m.key : k; }, ""); }
+  function markThreadMessagesRead(id) {
+    if (S.unread) S.unread[id] = 0;
+    var k = lastDmKey(id); S.dmRead = S.dmRead || {};
+    if (k > (S.dmRead[id] || "")) S.dmRead[id] = k; saveLocal(); renderTop(); }
   function renderDM() {
     var id = UI.dmId; if (!id) return;
     var u = resolveLiveUser(id);
@@ -4701,7 +4710,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var mine = m.from === S.me.id;
       var inner = m.img ? '<img class="rv-msg-img" src="' + esc(m.img) + '" alt="">' : esc(m.text || "");
       if (m.inviteRoomId) inner += '<br><button type="button" class="invite-join-chip" data-join="' + esc(m.inviteRoomId) + '">دخول الغرفة 🎙️</button>';
-      return '<div class="dm-bubble ' + (mine ? "me" : "them") + '">' + inner + "</div>";
+      var who = mine ? S.me : u;
+      var av = who.photo ? '<img src="' + esc(who.photo) + '" alt="">' : esc(initials(who.name));
+      return '<div class="dm-row ' + (mine ? "me-row" : "them-row") + '"><div class="dm-av">' + av + '</div><div class="dm-bubble ' + (mine ? "me" : "them") + '">' + inner + "</div></div>";
     }).join("");
     if (near || !box.__rvInit) box.scrollTop = box.scrollHeight;
     box.__rvInit = true;
@@ -8401,7 +8412,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (isBlockedEitherWay(id) || !isFriendWith(id)) { toast("لا يمكن إرسال رسالة"); return false; }
     if (!allowActionRateLimit()) return false;
     var m = Object.assign({ from: S.me.id, to: id, status: "sent", read: false, t: now() }, msg);
-    cloud.db.ref("dms/" + dmThreadId(S.me.id, id)).push(m).catch(function () { toast("تعذر الإرسال"); });
+    var ref = cloud.db.ref("dms/" + dmThreadId(S.me.id, id)).push();
+    ref.set(m).then(function () { callEconomyApi("notifyDm", { to: id, key: ref.key }).catch(function () { /* */ }); })
+      .catch(function () { toast("تعذر الإرسال"); });
     cloud.db.ref("userDms/" + S.me.id + "/" + id).set(true).catch(function () { /* */ });
     cloud.db.ref("userDms/" + id + "/" + S.me.id).set(true).catch(function () { /* */ });
     return true;
