@@ -284,9 +284,9 @@ app.post("/sendGift", auth, async (req, res) => {
     spent = await spend(from, total);
     if (!spent.ok) return res.status(402).json({ ok: false, code: "INSUFFICIENT", error: "رصيدك غير كافٍ لإرسال هذه الهدية" });
 
-    const pct = clamp(Number(await getSetting("diamondPct", 10)), 0, 100);
-    const diamonds = Math.floor(total * pct / 100);
-    if (diamonds > 0) await db.ref("economy/wallets/" + to).transaction((w) => patchWallet(w, { diamonds: readWallet(w).diamonds + diamonds }));
+    /* الماس اتنقل لوكالة المضيفين: بيتحسب في تارجت المضيف (لو المستلم مضيف في وكالة) بنسبة هدية عادية/حظ */
+    const hc = await haCredit(to, total, isLuckyG ? "lucky" : "normal").catch(() => ({ d: 0, pct: 0 }));
+    const diamonds = hc.d, pct = hc.pct;
     done = true; /* من هنا الفلوس اتحركت بشكل سليم */
 
     const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
@@ -461,12 +461,11 @@ app.post("/luckySend", auth, async (req, res) => {
     const wt = Date.now(); /* ترتيب زمني للرصيد: الكلاينت يتجاهل أي رد أقدم */
 
     /* هدايا الحظ: المستلم ياخد ماس = 10% من قيمة الهدية (تتغير من app_settings/luckyDiamondPct) */
-    const pct = clamp(Number(await getSetting("luckyDiamondPct", 10)), 0, 100);
-    const diamonds = Math.floor(total * pct / 100);
+    const hc = await haCredit(to, total, "lucky").catch(() => ({ d: 0, pct: 0 }));
+    const diamonds = hc.d, pct = hc.pct;
     const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
     const mult = price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0;
     await Promise.allSettled([
-      diamonds > 0 ? db.ref("economy/wallets/" + to).transaction((w) => patchWallet(w, { diamonds: readWallet(w).diamonds + diamonds })) : null,
       dayRef.transaction((d) => { const o = Object.assign({ in: 0, out: 0 }, d || {}); o.in += total; o.out += credit; return o; }),
       db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
       db.ref("publicProfiles/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
@@ -1197,7 +1196,7 @@ app.post("/agent/send", auth, async (req, res) => {
 /* ===================== 🏢 وكالات المضيفين =====================
    hostAgencies/{uid}      = { active, name, balance($), totalIn, totalOut, pending, payout:{method:{account,holder}}, createdAt }
    hostMembers/{hostUid}   = { agency, joinedAt }          (مضيف واحد = وكالة واحدة)
-   hostAgencyHosts/{a}/{h} = { joinedAt, diamonds }        (diamonds بتتحدث من منطق الوكالة — لسه هيتحدد)
+   hostAgencyHosts/{a}/{h} = { joinedAt, diamonds }        (diamonds = تارجت المضيف: بتزيد من الهدايا اللي بيستلمها بنسبة عادية/حظ، و m_YYYY-MM = نفس العدّاد شهرياً)
    hostInvites/{h}/{a}     = { t }                         (دعوة بانتظار موافقة المضيف)
    hostAgencyLogs/{a}/*    = { type: join|exit, host, state, t }
    hostAgencyLedger/{a}/*  = { type, amount, after, note, t }
@@ -1205,12 +1204,12 @@ app.post("/agent/send", auth, async (req, res) => {
    users/{uid}/hostRole    = owner | host | invited          (يكتبها السيرفر فقط)
    الإعدادات في app_settings/hostAgency (بتتعدل من لوحة التحكم). */
 const HA_DEFAULT = {
-  rate: 40000, maxHosts: 50, minWithdraw: 1,
+  rate: 100000, maxHosts: 50, minWithdraw: 1, giftPct: 100, luckyPct: 100,
   salary: [
     { level: 1, target: 1000000, usd: 10 }, { level: 2, target: 2000000, usd: 20 }, { level: 3, target: 3000000, usd: 30 },
     { level: 4, target: 4000000, usd: 40 }, { level: 5, target: 5000000, usd: 50 }, { level: 6, target: 6000000, usd: 60 },
   ],
-  exchange: [20, 50, 80, 100, 150, 200],
+  exchange: [10, 20, 30, 40, 50, 60],
   methods: [
     { id: "payoneer", name: "Payoneer", fee: "0.5% لكل معاملة" }, { id: "usdt", name: "USDT-TRC20", fee: "5% - 7% لكل معاملة" },
     { id: "pix", name: "PIX", fee: "1.5$ + 0.38% لكل معاملة" }, { id: "dana", name: "DANA", fee: "2.5% لكل معاملة" },
@@ -1228,10 +1227,25 @@ async function haConfig() {
     rate: Number(v.rate) > 0 ? Math.floor(Number(v.rate)) : HA_DEFAULT.rate,
     maxHosts: Number(v.maxHosts) > 0 ? Math.floor(Number(v.maxHosts)) : HA_DEFAULT.maxHosts,
     minWithdraw: Number(v.minWithdraw) > 0 ? Number(v.minWithdraw) : HA_DEFAULT.minWithdraw,
+    giftPct: v.giftPct != null && Number.isFinite(Number(v.giftPct)) ? clamp(Number(v.giftPct), 0, 1000) : HA_DEFAULT.giftPct,
+    luckyPct: v.luckyPct != null && Number.isFinite(Number(v.luckyPct)) ? clamp(Number(v.luckyPct), 0, 1000) : HA_DEFAULT.luckyPct,
     salary: salary.length ? salary : HA_DEFAULT.salary,
     exchange: exchange.length ? exchange : HA_DEFAULT.exchange,
     methods: methods.length ? methods : HA_DEFAULT.methods,
   };
+}
+/* بيضيف للمضيف (لو عضو في وكالة) ماس في التارجت من هدية استلمها: total = قيمة الهدية بالعملات */
+async function haCredit(to, total, kind) {
+  const m = (await db.ref("hostMembers/" + to).once("value")).val();
+  if (!m || !m.agency) return { d: 0, pct: 0 };
+  const cfg = await haConfig();
+  const pct = kind === "lucky" ? cfg.luckyPct : cfg.giftPct;
+  const d = Math.floor(total * pct / 100);
+  if (d > 0) {
+    const mk = "m_" + new Date().toISOString().slice(0, 7);
+    await db.ref("hostAgencyHosts/" + m.agency + "/" + to).transaction((h) => h === null ? null : Object.assign({}, h, { diamonds: (Number(h.diamonds) || 0) + d, [mk]: (Number(h[mk]) || 0) + d }));
+  }
+  return { d, pct };
 }
 const usd2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const usdOf = (v) => { const n = usd2(v); return Number.isFinite(n) && n > 0 && n <= 1e7 ? n : 0; };

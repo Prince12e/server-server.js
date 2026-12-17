@@ -817,7 +817,7 @@
         return '<div style="display:flex;text-align:center;margin-top:5px;border-radius:10px;background:' + (hit ? "linear-gradient(#ffe08a,#f0a830)" : "linear-gradient(#e6b35c,#b9792a)") + ';color:#fff;font-weight:800;padding:9px 4px"><div style="flex:1">' + s.level + '</div><div style="flex:1.4">' + s.target.toLocaleString("en-US") + ' 🪙</div><div style="flex:1">' + s.usd + ' دولار</div></div>';
       }).join("");
       return '<div style="background:linear-gradient(#2b1a5e,#4b2a9a);border-radius:18px;padding:12px;color:#fff;margin-bottom:12px"><div style="text-align:center;font-weight:800;font-size:17px;color:#ffd979;margin-bottom:8px">❄️ جدول المضيفين ❄️</div>' +
-        '<div style="display:flex;text-align:center;font-size:13px;gap:4px"><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">المستوى</div><div style="flex:1.4;background:#2aa6a0;border-radius:8px;padding:6px">التارجت</div><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">راتب المضيف</div></div>' + rows + '</div>';
+        '<div style="display:flex;text-align:center;font-size:13px;gap:4px"><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">المستوى</div><div style="flex:1.4;background:#2aa6a0;border-radius:8px;padding:6px">التارجت</div><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">راتب المضيف</div></div>' + rows + '<div style="text-align:center;font-size:12px;opacity:.85;margin-top:10px">الهدايا بتتحسب في التارجت: هدية عادية ' + (cfg.giftPct != null ? cfg.giftPct : 100) + '% — هدية الحظ ' + (cfg.luckyPct != null ? cfg.luckyPct : 100) + '%</div></div>';
     };
     var POLICY = ["الارتباط الحصري: يُسمح لكل مضيف بالانضمام إلى وكالة واحدة فقط في نفس الوقت. وفي حال مخالفة هذه القاعدة، سيتم خصم كامل راتب المخالف.",
       "حيادية المنصة: يُمنع مناقشة أو الترويج لسياسات أي منصة أخرى داخل منصة REAL VOICE. وفي حال المخالفة، سيتم خصم كامل الراتب وجميع المكافآت.",
@@ -3559,7 +3559,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           "<div class='pv-card vip'><small>\u0645\u0633\u062a\u0648\u0649 VIP</small><b>LV." + vip + "</b></div>" +
           "<div class='pv-card rich'><small>\u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062b\u0631\u0648\u0629</small><b>LV." + lvl + "</b></div>" +
         "</div>" +
-        (mine ? "<div class='up-wal'><div class='up-wc c'><span>\ud83e\ude99 \u0639\u0645\u0644\u0627\u062a\u064a</span><b>" + fmtCoins(getTotalSpendableCoins()) + "</b></div><div class='up-wc d'><span>\ud83d\udc8e \u0627\u0644\u0645\u0627\u0633\u0627\u062a</span><b>" + fmtCoins(Math.floor(Number(S.me.diamonds || 0))) + "</b></div></div>" : "") +
+        (mine ? "<div class='up-wal'><div class='up-wc c'><span>\ud83e\ude99 \u0639\u0645\u0644\u0627\u062a\u064a</span><b>" + fmtCoins(getTotalSpendableCoins()) + "</b></div></div>" : "") +
         "<div class='pv-h'>\u0634\u0631\u0641</div><div class='pv-hon'>" + hon + "</div>" +
         "<div class='pv-h'>\u0627\u0644\u0633\u064a\u0627\u0631\u0629</div>" +
         (ae && (ae.imageUrl || ae.name) ? "<div class='pv-car'>" + (ae.imageUrl ? (efIsVid(ae.imageUrl) ? (efThumbUrl(ae.imageUrl) ? "<img src='" + esc(efThumbUrl(ae.imageUrl)) + "' alt='' decoding='async'>" : "<span style='font-size:34px'>\ud83c\udfac</span>") : "<img src='" + esc(ae.imageUrl) + "' alt=''>") : "") + "<b>" + esc(ae.name || "\u062f\u062e\u0648\u0644\u064a\u0629") + "</b></div>" : "<div class='pv-empty'>\u0644\u0627 \u062a\u0648\u062c\u062f \u0633\u064a\u0627\u0631\u0629 \u0645\u0641\u0639\u0651\u0644\u0629</div>") +
