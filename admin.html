@@ -1459,7 +1459,7 @@ async function agLoad(){
 
 
 /* ===== 🏢 وكالات المضيفين ===== */
-const HA_DEF={rate:100000,maxHosts:50,minWithdraw:1,giftPct:100,luckyPct:100,salary:[[1000000,10],[2000000,20],[3000000,30],[4000000,40],[5000000,50],[6000000,60]],exchange:[10,20,30,40,50,60],
+const HA_DEF={rate:100000,maxHosts:50,minWithdraw:1,giftPct:100,luckyPct:10,salary:[[1000000,10],[2000000,20],[3000000,30],[4000000,40],[5000000,50],[6000000,60]],exchange:[10,20,30,40,50,60],
   methods:[["payoneer","Payoneer","0.5% لكل معاملة"],["usdt","USDT-TRC20","5% - 7% لكل معاملة"],["pix","PIX","1.5$ + 0.38% لكل معاملة"],["dana","DANA","2.5% لكل معاملة"],["bank","Bank","1%~2.5% لكل معاملة"],["gcash","GCash","3% لكل معاملة"],["vodafone","Vodafone","3% لكل معاملة"]]};
 function haFill(c){
   const arr=x=>Array.isArray(x)?x:(x&&typeof x==="object"?Object.values(x):[]);
