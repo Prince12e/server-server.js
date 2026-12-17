@@ -1633,6 +1633,16 @@ app.post("/hostAgency/exchange", auth, async (req, res) => {
   } catch (e) { console.error("[haExchange]", e); res.status(500).json({ ok: false, error: "تعذر الاستبدال" }); }
 });
 /* المضيف أو الوكيل بيحوّل مستحقات التارجت لوكيل شحن (بالـ ID) */
+/* قايمة وكلاء الشحن المفعّلين (يختار منها المضيف وكيل لتحويل التارجت) */
+app.post("/hostAgency/agents", auth, async (_req, res) => {
+  try {
+    const all = (await db.ref("agents").once("value")).val() || {};
+    const uids = Object.keys(all).filter((u) => all[u] && all[u].active === true);
+    const list = await Promise.all(uids.map(async (uid) => Object.assign({}, await userBrief(uid), { badge: all[uid].badge || "seller" })));
+    list.sort((a, b) => String(a.name).localeCompare(String(b.name), "ar"));
+    res.json({ ok: true, agents: list.slice(0, 300) });
+  } catch (e) { console.error("[haAgents]", e); res.status(500).json({ ok: false, error: "تعذر تحميل الوكلاء" }); }
+});
 app.post("/hostAgency/cashout", auth, async (req, res) => {
   try {
     const u = await findUserByAny(req.body && req.body.agent);

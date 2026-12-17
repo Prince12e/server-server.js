@@ -781,6 +781,120 @@
       var m2 = await callEconomyApi("agent/me", {}); if (m2.ok) fillLog(m2);
     };
   }
+  /* ===== 🎯 مركز المضيف: التارجت الشهري + تحويل لوكيل شحن ===== */
+  async function openHostCenter() {
+    var old = $("hc-sheet"); if (old) old.remove();
+    var ICON = "data:image/webp;base64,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";
+    var GOLD = "#ffd978";
+    var CARD = "background:linear-gradient(160deg,#261b08,#0c0904);border:1px solid rgba(255,217,120,.38);border-radius:18px;padding:14px;margin-bottom:12px;box-shadow:0 0 18px rgba(255,200,80,.08)";
+    var o = document.createElement("div"); o.id = "hc-sheet";
+    o.style.cssText = "position:fixed;inset:0;z-index:9998;background:radial-gradient(120% 60% at 50% 0%,#2a1d07 0%,#000 55%);color:#f6e3b0;direction:rtl;font-family:inherit;display:flex;flex-direction:column";
+    o.innerHTML = '<div style="padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(#1a1305,transparent)">' +
+      '<div style="display:flex;align-items:center;gap:12px"><img src="' + ICON + '" alt="" style="width:50px;height:50px;border-radius:12px;box-shadow:0 0 0 1.5px ' + GOLD + ',0 0 14px rgba(255,200,80,.45)"><b style="font-size:20px;color:' + GOLD + '">مركز المضيف</b></div>' +
+      '<button id="hc-back" type="button" style="background:none;border:0;font-size:34px;line-height:1;width:44px;color:' + GOLD + '">‹</button></div>' +
+      '<div id="hc-body" style="flex:1;overflow:auto;padding:4px 14px calc(env(safe-area-inset-bottom,0px) + 20px)"><div style="text-align:center;padding:60px 0;color:#c9b27a">جاري التحميل...</div></div>';
+    document.body.appendChild(o);
+    var body = $("hc-body"), D = null, agents = null;
+    var money = function (n) { return "$" + (Math.round((Number(n) || 0) * 100) / 100); };
+    function close() { o.remove(); }
+    $("hc-back").onclick = close;
+    async function load() {
+      var r = await callEconomyApi("hostAgency/me", {});
+      if (!r || !r.ok) { toast((r && r.error) || "تعذر تحميل مركز المضيف"); return false; }
+      D = r; return true;
+    }
+    function render() {
+      var T = D.target || { d: 0, claimable: 0 }, cfg = D.config || { salary: [], rate: 100000 };
+      var sal = (cfg.salary || []).slice().sort(function (a, b) { return a.target - b.target; });
+      var d = Number(T.d) || 0, cur = null, nxt = null;
+      sal.forEach(function (s) { if (d >= s.target) cur = s; else if (!nxt) nxt = s; });
+      var member = D.role === "owner" || D.role === "host";
+      var base = cur ? cur.target : 0, pct = nxt ? Math.max(0, Math.min(100, (d - base) / (nxt.target - base) * 100)) : 100;
+      var claim = Number(T.claimable) || 0, coins = Math.floor(claim * (cfg.rate || 100000));
+      var me = S.me || {}, h = "";
+      h += '<div style="' + CARD + ';display:flex;align-items:center;gap:12px"><div style="width:62px;height:62px;border-radius:16px;overflow:hidden;background:#222 center/cover no-repeat' + (me.photo ? ';background-image:url(' + esc(me.photo) + ')' : '') + ';box-shadow:0 0 0 2px ' + GOLD + '"></div>' +
+        '<div style="flex:1;min-width:0"><b style="display:block;font-size:18px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(me.name || "مضيف") + '</b><span style="color:#c9b27a;font-size:13px">ID: ' + esc(String(me.specialId || "")) + '</span></div>' +
+        '<span style="font-size:12px;padding:5px 10px;border-radius:12px;background:' + (member ? "rgba(46,174,114,.2);color:#5be39a" : "rgba(255,255,255,.08);color:#c9b27a") + '">' + (member ? (D.role === "owner" ? "وكيل مضيفين" : "مضيف") : "غير منضم") + '</span></div>';
+      if (!member) {
+        h += '<div style="' + CARD + ';text-align:center"><div style="font-size:15px;line-height:1.8;margin-bottom:10px">التارجت بيتحسب للمضيفين المنضمين لوكالة بس.<br>انضم لوكالة وابدأ اقفل التارجت واكسب شهريًا 💰</div>' +
+          '<button id="hc-agency" type="button" style="border:0;border-radius:24px;padding:12px 26px;font-weight:800;font-size:15px;background:linear-gradient(180deg,#fff0a8,#ffd400);color:#4a2c00">🏢 مركز الوكالة</button></div>';
+      }
+      h += '<div style="' + CARD + '"><div style="font-size:17px;font-weight:800;color:' + GOLD + ';margin-bottom:12px">🎯 تارجت الشهر</div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">قفلت</span><b style="font-size:20px;color:#fff">' + fmtCoins(d) + ' 🪙</b></div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">المستوى</span><b style="color:#fff">' + (cur ? "المستوى " + cur.level + " (" + money(cur.usd) + ")" : "لسه") + '</b></div>' +
+        '<div style="height:12px;border-radius:8px;background:rgba(255,255,255,.12);margin:12px 0;overflow:hidden;box-shadow:inset 0 2px 4px rgba(0,0,0,.5)"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#ffe58a,#ffb800);border-radius:8px"></div></div>' +
+        (nxt ? '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">باقي على مستوى ' + nxt.level + ' (' + money(nxt.usd) + ')</span><b style="color:' + GOLD + '">' + fmtCoins(nxt.target - d) + ' 🪙</b></div>'
+          : '<div style="text-align:center;color:#5be39a;margin:6px 0">وصلت لأعلى مستوى 👑</div>') +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">متاح للتحويل</span><b style="font-size:20px;color:#5be39a">' + money(claim) + '</b></div>' +
+        '<button id="hc-cash" type="button"' + (claim > 0 ? "" : " disabled") + ' style="width:100%;margin-top:10px;border:0;border-radius:26px;padding:14px;font-weight:800;font-size:16px;background:' + (claim > 0 ? "linear-gradient(180deg,#fff0a8,#ffd400)" : "rgba(255,255,255,.12)") + ';color:' + (claim > 0 ? "#4a2c00" : "#8a7a52") + '">تحويل ' + money(claim) + ' لوكيل شحن</button>' +
+        (claim > 0 ? '<div style="text-align:center;color:#c9b27a;font-size:12px;margin-top:8px">= ' + fmtCoins(coins) + ' عملة بتوصل لرصيد الوكيل اللي تختاره</div>' : '<div style="text-align:center;color:#c9b27a;font-size:12px;margin-top:8px">اقفل ' + fmtCoins((sal[0] || { target: 1000000 }).target) + ' عشان تقدر تحوّل</div>') + '</div>';
+      h += '<div style="' + CARD + ';padding:12px"><div style="text-align:center;font-size:17px;font-weight:800;color:' + GOLD + ';margin-bottom:10px">📊 جدول المضيفين</div>' +
+        '<div style="display:grid;grid-template-columns:.8fr 1.4fr 1.2fr;gap:6px;text-align:center;font-size:13px;font-weight:800;margin-bottom:6px"><div style="background:#d9607a;border-radius:8px;padding:6px;color:#fff">المستوى</div><div style="background:#2aa7a0;border-radius:8px;padding:6px;color:#fff">التارجت</div><div style="background:#e8708a;border-radius:8px;padding:6px;color:#fff">راتب المضيف</div></div>' +
+        sal.map(function (s) {
+          var ok = d >= s.target;
+          return '<div style="display:grid;grid-template-columns:.8fr 1.4fr 1.2fr;gap:6px;text-align:center;margin:5px 0;font-weight:700;color:#fff">' +
+            '<div style="border-radius:8px;padding:9px 4px;background:' + (ok ? "linear-gradient(180deg,#ffd978,#b9761a)" : "#5b3a14") + '">' + (ok ? "✓ " : "") + s.level + '</div>' +
+            '<div style="border-radius:8px;padding:9px 4px;background:' + (ok ? "linear-gradient(180deg,#34c9c0,#1c7f7a)" : "#14504d") + '">' + fmtCoins(s.target) + ' 🪙</div>' +
+            '<div style="border-radius:8px;padding:9px 4px;background:' + (ok ? "linear-gradient(180deg,#ffd978,#b9761a)" : "#5b3a14") + '">' + money(s.usd) + '</div></div>';
+        }).join("") + '</div>';
+      body.innerHTML = h;
+      if ($("hc-agency")) $("hc-agency").onclick = function () { close(); openHostAgency(); };
+      if ($("hc-cash")) $("hc-cash").onclick = function () { if (claim > 0) pickAgent(claim, coins); };
+    }
+    async function pickAgent(usd, coins) {
+      var p = document.createElement("div");
+      p.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:flex;align-items:flex-end;direction:rtl";
+      p.innerHTML = '<div style="width:100%;max-height:82vh;display:flex;flex-direction:column;background:linear-gradient(#1d1405,#080602);border-radius:24px 24px 0 0;border-top:1px solid rgba(255,217,120,.5);padding:14px 14px calc(env(safe-area-inset-bottom,0px) + 14px);color:#f6e3b0">' +
+        '<div style="width:46px;height:5px;border-radius:9px;background:rgba(255,255,255,.3);margin:0 auto 10px"></div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center"><button id="hc-pk-x" type="button" style="background:none;border:0;color:' + GOLD + ';font-size:20px">✕</button><b style="font-size:18px;color:' + GOLD + '">اختار وكيل الشحن</b><span style="width:24px"></span></div>' +
+        '<div style="text-align:center;color:#c9b27a;font-size:13px;margin:6px 0 8px">هيوصل للوكيل ' + fmtCoins(coins) + ' عملة (' + money(usd) + ')</div>' +
+        '<input id="hc-pk-q" placeholder="🔍 ابحث بالاسم أو ID" style="width:100%;box-sizing:border-box;padding:11px 14px;border-radius:22px;border:1px solid rgba(255,217,120,.35);background:#120d03;color:#fff;font-family:inherit;margin-bottom:8px">' +
+        '<div id="hc-pk-list" style="flex:1;overflow:auto"><div style="text-align:center;padding:30px;color:#c9b27a">جاري تحميل الوكلاء...</div></div></div>';
+      document.body.appendChild(p);
+      var list = $("hc-pk-list"), q = $("hc-pk-q");
+      $("hc-pk-x").onclick = function () { p.remove(); };
+      p.addEventListener("click", function (e) { if (e.target === p) p.remove(); });
+      if (!agents) { var r = await callEconomyApi("hostAgency/agents", {}); agents = (r && r.ok && r.agents) || []; if (!(r && r.ok)) toast((r && r.error) || "تعذر تحميل الوكلاء"); }
+      function draw() {
+        var t = String(q.value || "").trim().toLowerCase();
+        var arr = agents.filter(function (a) { return !t || (a.name + " " + a.specialId).toLowerCase().indexOf(t) >= 0; });
+        list.innerHTML = arr.length ? arr.map(function (a, i) {
+          return '<div data-i="' + agents.indexOf(a) + '" style="display:flex;align-items:center;gap:12px;padding:10px;border-radius:16px;margin:6px 0;cursor:pointer;background:rgba(255,255,255,.06);border:1px solid rgba(255,217,120,.18)">' +
+            '<div style="width:46px;height:46px;border-radius:50%;background:#222 center/cover no-repeat' + (a.photo ? ';background-image:url(' + esc(a.photo) + ')' : '') + ';box-shadow:0 0 0 1.5px ' + GOLD + '"></div>' +
+            '<div style="flex:1;min-width:0"><b style="display:block;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.name || "وكيل") + '</b><span style="color:#c9b27a;font-size:12px">ID: ' + esc(a.specialId) + '</span></div>' +
+            '<span style="font-size:12px;color:#4a2c00;background:linear-gradient(180deg,#fff0a8,#ffd400);padding:5px 12px;border-radius:14px;font-weight:800">اختيار</span></div>';
+        }).join("") : '<div style="text-align:center;padding:30px;color:#c9b27a">' + (agents.length ? "مفيش نتايج" : "مفيش وكلاء شحن متاحين حاليًا") + '</div>';
+      }
+      draw(); q.oninput = draw;
+      list.onclick = function (e) {
+        var it = e.target.closest("[data-i]"); if (!it) return;
+        var a = agents[Number(it.getAttribute("data-i"))]; if (!a) return;
+        confirmSend(a, usd, coins, p);
+      };
+    }
+    function confirmSend(a, usd, coins, picker) {
+      var c = document.createElement("div");
+      c.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:22px;direction:rtl";
+      c.innerHTML = '<div style="background:#150f04;border:1px solid rgba(255,217,120,.5);border-radius:20px;padding:20px;max-width:340px;width:100%;text-align:center;color:#f6e3b0">' +
+        '<div style="font-size:18px;font-weight:800;color:' + GOLD + ';margin-bottom:10px">تأكيد التحويل</div>' +
+        '<div style="line-height:1.9">هتحوّل <b style="color:#5be39a">' + money(usd) + '</b> (' + fmtCoins(coins) + ' عملة)<br>للوكيل <b style="color:#fff">' + esc(a.name || "وكيل") + '</b> (ID: ' + esc(a.specialId) + ')</div>' +
+        '<div style="display:flex;gap:10px;margin-top:16px"><button id="hc-cf-no" type="button" style="flex:1;border:1px solid rgba(255,217,120,.4);background:none;color:' + GOLD + ';border-radius:22px;padding:12px;font-size:15px">إلغاء</button>' +
+        '<button id="hc-cf-ok" type="button" style="flex:1;border:0;border-radius:22px;padding:12px;font-weight:800;font-size:15px;background:linear-gradient(180deg,#fff0a8,#ffd400);color:#4a2c00">تأكيد</button></div></div>';
+      document.body.appendChild(c);
+      $("hc-cf-no").onclick = function () { c.remove(); };
+      $("hc-cf-ok").onclick = async function () {
+        var b = $("hc-cf-ok"); b.disabled = true; b.textContent = "جاري التحويل...";
+        var r = await callEconomyApi("hostAgency/cashout", { agent: a.uid });
+        c.remove();
+        if (!r || !r.ok) { toast((r && r.error) || "تعذر التحويل"); return; }
+        picker.remove();
+        toast("تم تحويل " + money(r.usd) + " (" + fmtCoins(r.coins) + " عملة) للوكيل ✅");
+        if (await load()) render();
+      };
+    }
+    if (await load()) render(); else close();
+  }
+
   /* ===== 🏢 وكالتي: مركز وكالة المضيفين ===== */
   async function openHostAgency() {
     var old = $("ha-sheet"); if (old) old.remove();
@@ -800,10 +914,20 @@
     var when = function (t) { if (!t) return "-"; var d = new Date(t); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
     var day = function (t) { return when(t).slice(0, 10); };
     var ava = function (u) { return u.photo ? '<img src="' + esc(u.photo) + '" style="width:44px;height:44px;border-radius:50%;object-fit:cover" alt="">' : '<span style="width:44px;height:44px;border-radius:50%;background:#c9d6ff;display:inline-flex;align-items:center;justify-content:center;font-size:20px">👤</span>'; };
-    var urow = function (u, extra) { return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee">' + ava(u) + '<div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(u.name || "مستخدم") + '</b><span style="color:#777;font-size:13px">' + esc(u.specialId || "") + '</span></div>' + (extra || "") + '</div>'; };
+    var urow = function (u, extra) { return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #eee">' + '<span data-prof="' + esc(u.uid || "") + '" style="cursor:pointer;display:inline-flex">' + ava(u) + '</span>' + '<div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(u.name || "مستخدم") + '</b><span style="color:#777;font-size:13px">' + esc(u.specialId || "") + '</span></div>' + (extra || "") + '</div>'; };
     var pill = function (a, v, txt, bg) { return '<button type="button" data-a="' + a + '" data-v="' + esc(v || "") + '" style="border:0;border-radius:20px;padding:9px 20px;background:' + (bg || "#5b9bff") + ';color:#fff;font-weight:700">' + txt + '</button>'; };
     var flag = function (c) { try { return c ? flagEmoji(c) : ""; } catch (e) { return ""; } };
     var agPhoto = function (x, s) { return x && x.photo ? '<img src="' + esc(x.photo) + '" style="width:' + s + 'px;height:' + s + 'px;border-radius:16px;object-fit:cover;background:#fff" alt="">' : '<span style="width:' + s + 'px;height:' + s + 'px;border-radius:16px;background:#c9d6ff;display:inline-flex;align-items:center;justify-content:center;font-size:' + Math.floor(s / 2) + 'px">🏢</span>'; };
+    var hostsCard = function () {
+      var hs = D.hosts || [], items = hs.slice(0, 8).map(function (u) {
+        return '<button type="button" data-prof="' + esc(u.uid || "") + '" style="background:none;border:0;padding:0;text-align:center;color:inherit;font-family:inherit;min-width:0">' +
+          (u.photo ? '<img src="' + esc(u.photo) + '" alt="" style="width:58px;height:58px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #5b9bff">' : '<span style="width:58px;height:58px;border-radius:50%;background:#c9d6ff;display:inline-flex;align-items:center;justify-content:center;font-size:24px">👤</span>') +
+          '<span style="display:block;font-size:12px;margin-top:5px;color:#444;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(u.name || "مضيف") + '</span></button>';
+      }).join("");
+      return '<div style="' + CARD + '"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:17px">👥 مضيفيني (' + hs.length + ')</b>' +
+        (hs.length ? '<button type="button" data-a="go" data-v="manage" style="background:none;border:0;color:#5b9bff;font-weight:700">عرض الكل ›</button>' : '') + '</div>' +
+        (hs.length ? '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px">' + items + '</div>' : '<div style="text-align:center;color:#888;padding:10px 0">مفيش مضيفين مسجلين عندك لسه</div>') + '</div>';
+    };
     var agRow = function (c, extra) { return '<div style="display:flex;align-items:center;gap:10px;padding:10px 0">' + agPhoto(c, 52) + '<div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(c.name || "وكالة") + ' ' + flag(c.country) + '</b><span style="color:#777;font-size:13px">ID: ' + (c.agencyId || "-") + ' — المضيفين: ' + (c.hosts || 0) + '</span></div>' + (extra || "") + '</div>'; };
     var setup = { photo: "", name: "", phone: "", country: "" }, fres = null;
     function shrink(file) { return new Promise(function (ok, no) { var fr = new FileReader(); fr.onerror = no; fr.onload = function () { var im = new Image(); im.onerror = no; im.onload = function () { var s = Math.min(im.width, im.height), cv = document.createElement("canvas"); cv.width = cv.height = 320; cv.getContext("2d").drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 320, 320); ok(cv.toDataURL("image/jpeg", 0.82)); }; im.src = fr.result; }; fr.readAsDataURL(file); }); }
@@ -863,7 +987,7 @@
         h = '<div style="' + CARD + ';line-height:1.9;color:#555">' + POLICY.map(function (p, i) { return '<p style="margin:0 0 18px">' + (i + 1) + '. ' + esc(p) + '</p>'; }).join("") + '</div>';
       } else if (pg === "home") {
         h = '<div style="border-radius:20px;padding:18px;color:#fff;background:linear-gradient(135deg,#0a3fd8,#25b9ff);display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><div style="display:flex;align-items:center;gap:12px">' + agPhoto(a, 60) + '<div><b style="font-size:22px">' + esc(a.name || "الوكالة") + '</b> ' + flag(a.country) + '<div style="margin-top:6px;opacity:.95">ID: ' + (a.agencyId || "-") + '</div><div>عدد المضيفين: ' + (D.hosts || []).length + '/' + D.config.maxHosts + '</div></div></div>' +
-          '<button type="button" data-a="go" data-v="manage" style="border:0;border-radius:24px;padding:12px 26px;background:#ffa726;color:#fff;font-weight:800">إدارة</button></div>' + targetCard() +
+          '<button type="button" data-a="go" data-v="manage" style="border:0;border-radius:24px;padding:12px 26px;background:#ffa726;color:#fff;font-weight:800">إدارة</button></div>' + targetCard() + hostsCard() +
           '<div style="' + CARD + '"><div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">الرصيد المتاح</b><button type="button" data-a="go" data-v="ledger" style="background:none;border:0;color:#ef4444;text-decoration:underline">سجل التغييرات</button></div>' +
           '<div style="font-size:34px;font-weight:900;margin:8px 0 14px">' + money(a.balance) + '</div>' +
           [["دخل الوكيل لهذا الشهر", money(a.monthIn)], ["إجمالي السحوبات لهذا الشهر", money(a.monthOut)], ["المبلغ بانتظار التأكيد", money(a.pending)]].map(function (r) { return '<div style="display:flex;justify-content:space-between;padding:13px 0;border-top:1px solid #eee;color:#666"><span>' + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join("") +
@@ -922,7 +1046,7 @@
       body.innerHTML = h; body.scrollTop = 0;
     }
     function go(p) { stack.push({ p: p }); view(); }
-    var close = function () { o.remove(); };
+    var close = function () { o.remove(); var upg = $("up-page"); if (upg) upg.style.zIndex = ""; };
     $("ha-back").onclick = function () { if (stack.length > 1) { stack.pop(); view(); } else close(); };
     $("ha-help").onclick = function () { go("policy"); };
     async function call(ep, payload, okMsg) {
@@ -931,6 +1055,8 @@
       if (okMsg) toast(okMsg); await load(); view(); return r;
     }
     body.onclick = async function (e) {
+      var pf = e.target.closest && e.target.closest("[data-prof]");
+      if (pf) { var pu = pf.getAttribute("data-prof"); if (pu) { openUserProfile(pu); var upg = $("up-page"); if (upg) upg.style.zIndex = "10001"; } return; }
       var b = e.target.closest("[data-a]"); if (!b) return;
       var a = b.getAttribute("data-a"), v = b.getAttribute("data-v"), a0 = D.agency || {};
       if (a === "go") return go(v);
@@ -4280,6 +4406,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("pf-admin-btn").classList.toggle("hidden", !u.isAdmin);
     $("pf-agent-btn").classList.toggle("hidden", !(u.isAgent || (u.id === S.me.id && S.me.isAgent)));
     if ($("pf-agency-btn")) $("pf-agency-btn").classList.toggle("hidden", !(u.id === S.me.id && !UI.isGuest));
+    if ($("pf-hostcenter-btn")) $("pf-hostcenter-btn").classList.toggle("hidden", !(u.id === S.me.id && !UI.isGuest));
     if ($("pf-superadmin-btn")) $("pf-superadmin-btn").classList.toggle("hidden", !(u.id === S.me.id && (S.me.isSuperAdmin || bdBadgeOf(S.me.id))));
     if ($("pf-superadmin-btn")) { var sal = $("pf-superadmin-btn").querySelector("span"); if (sal) sal.textContent = S.me.isSuperAdmin ? "سوبر أدمن" : "متجر BD"; }
     $("pf-verified-badge").classList.toggle("hidden", !u.verified);
@@ -5195,6 +5322,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("pf-admin-btn", function () { location.href = "admin.html"; });
     on("pf-agent-btn", function () { openAgentPanel(); });
     on("pf-agency-btn", function () { openHostAgency(); });
+    on("pf-hostcenter-btn", function () { openHostCenter(); });
     on("pf-superadmin-btn", function () { openSuperAdminPanel(); });
     on("fab-create", function () { createRoomSheet(); });
     on("home-create-btn", function () { createRoomSheet(); });
