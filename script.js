@@ -2013,12 +2013,13 @@
       var v = ms.val() || {};
       var arr = Object.keys(v).map(function (k) { return Object.assign({ key: k }, v[k]); });
       arr.sort(function (a, b) { return (a.t || 0) - (b.t || 0); });
-      var prevLen = (S.dms[peerId] || []).length;
+      var prevLen = (S.dms[peerId] || []).length, prevT = prevLen ? (S.dms[peerId][prevLen - 1].t || 0) : 0;
       S.dms[peerId] = arr;
-      if (arr.length > prevLen && UI.dmId !== peerId) {
+      var fresh = prevLen ? arr.filter(function (x) { return x.from !== myId && (x.t || 0) > prevT; }).length : (arr.length ? 1 : 0);
+      if (fresh && UI.dmId !== peerId) {
         var last = arr[arr.length - 1];
         if (last && last.from !== myId && !isBlockedEitherWay(last.from)) {
-          S.unread[peerId] = (S.unread[peerId] || 0) + 1;
+          S.unread[peerId] = (S.unread[peerId] || 0) + fresh;
           var senderU = resolveLiveUser(last.from);
           pushNotification({ type: "dm", actorId: last.from, text: "\u0631\u0633\u0627\u0644\u0629 \u062c\u062f\u064a\u062f\u0629 \u0645\u0646 " + senderU.name });
           if (document.visibilityState === "visible") toast("\ud83d\udcac \u0631\u0633\u0627\u0644\u0629 \u062e\u0627\u0635\u0629 \u062c\u062f\u064a\u062f\u0629 \u0645\u0646 " + senderU.name);
@@ -2132,7 +2133,7 @@
     onDb("app", cloud.db.ref("app_settings/badgeTypes"), "value", function (bs) { cloud.badgeTypes = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("userBadges"), "value", function (bs) { cloud.userBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
     onDb("app", cloud.db.ref("userBadgeHide"), "value", function (bs) { cloud.badgeHideMap = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("userRoomIndex"), "value", function (bs) { cloud.roomIdxMap = bs.val() || {}; try { if (UI.page === "friends" || UI.page === "search") renderFriends(); } catch (e) { /* */ } });
+    onDb("app", cloud.db.ref("userRoomIndex"), "value", function (bs) { cloud.roomIdxMap = bs.val() || {}; try { socialRefresh(); if (UI.page === "friends" || UI.page === "search") renderFriends(); } catch (e) { /* */ } });
     /* كل هدية بتغير xp/charm، فبنجمّع تحديثات البروفايلات بدل معالجة القائمة كلها مع كل كتابة */
     var profSnap = null, profTimer = null, profLast = 0;
     function applyProfiles(ps) {
@@ -3141,6 +3142,7 @@
     for (var i = 0; i < L.length; i++) { var r; try { r = L[i].close(); } catch (er) { r = false; } if (r !== false) return true; }
     try { if (global.RVGames && global.RVGames.close && global.RVGames.close()) return true; } catch (e) { /* */ }
     if (UI.dmId) { closeDM(); return true; }
+    if ($("rv-inbox")) { closeInbox(); return true; }
     if (UI.roomId) { rvExitAsk(); return true; }
     var guard = 0;
     while (pageStack.length && guard++ < 40) {
@@ -3232,6 +3234,7 @@
     Object.keys(S.unread || {}).forEach(function (k) { tot += Number(S.unread[k]) || 0; });
     try { tot += sysUnread(); } catch (e) { /* */ }
     if (mb) { mb.textContent = tot; mb.classList.toggle("hidden", !tot); }
+    socialRefresh();
     var fb = $("friends-badge");
     if (fb) { fb.textContent = (S.requests || []).length; fb.classList.toggle("hidden", !(S.requests || []).length); }
   }
@@ -3358,41 +3361,57 @@
       var r = getRoom(rid); return (r && inRoom(r, id)) ? rid : "";
     } catch (e) { return ""; }
   }
-  /* أزرار سريعة جنب كل شخص: قبول/رفض/إضافة/محادثة + انضم لغرفته */
-  function qaBtn(act, id, label, cls) { return '<button type="button" class="btn sm ' + (cls || "ok") + '" data-qa="' + act + '" data-qid="' + esc(id) + '">' + label + '</button>'; }
-  function quickActs(id, kind) {
-    if (!S || !S.me || id === S.me.id) return "";
-    var h = "";
-    if (kind === "req") h += qaBtn("acc", id, "✅ قبول") + qaBtn("rej", id, "✖ رفض", "ghost");
-    else if (kind === "sent") h += qaBtn("cancel", id, "⏳ إلغاء الطلب", "ghost");
-    else if (isFriendWith(id)) h += qaBtn("dm", id, "💬 محادثة");
-    else if (hasSentFriendReq(id)) h += qaBtn("cancel", id, "⏳ إلغاء الطلب", "ghost");
-    else if (hasReceivedFriendReq(id)) h += qaBtn("acc", id, "✅ قبول");
-    else h += qaBtn("add", id, "➕ إضافة صديق");
-    var rid = userRoomOf(id);
-    if (rid) h += qaBtn("room", rid, "📍 انضم لغرفته");
-    return h ? '<div class="qa-row" style="display:flex;gap:6px;flex-wrap:wrap;padding:0 8px 10px">' + h + '</div>' : "";
+  /* ===== 📍 تتبع + نظام الأصدقاء والرسائل ===== */
+  function roomNameOf(rid) { var r = getRoom(rid); return r ? String(r.name || r.title || "غرفة") : ""; }
+  function followChip(id) {
+    var rid = userRoomOf(id); if (!rid) return "";
+    return '<button type="button" class="rv-follow" data-follow="' + esc(id) + '"><i></i><span>تتبع · ' + esc(roomNameOf(rid)) + '</span></button>';
+  }
+  function goFollow(id) {
+    var rid = userRoomOf(id); if (!rid) { toast("مش موجود في غرفة دلوقتي"); return; }
+    closeInbox(); closeUserProfile(); if (UI.dmId) closeDM(); closeSheet();
+    if (UI.roomId !== rid) openRoom(rid);
+  }
+  function qaBtn(act, id, label, cls) { return '<button type="button" class="rv-fr-btn ' + (cls || "") + '" data-qa="' + act + '" data-qid="' + esc(id) + '">' + label + '</button>'; }
+  function friendCard(id, kind) {
+    var u = resolveLiveUser(id), h = "";
+    if (kind === "req") h = qaBtn("acc", id, "✅ قبول") + qaBtn("rej", id, "رفض", "ghost");
+    else if (kind === "sent" || hasSentFriendReq(id)) h = qaBtn("cancel", id, "إلغاء الطلب", "ghost");
+    else if (isFriendWith(id)) h = qaBtn("dm", id, "💬 محادثة");
+    else if (hasReceivedFriendReq(id)) h = qaBtn("acc", id, "✅ قبول");
+    else h = qaBtn("add", id, "➕ إضافة");
+    return '<div class="rv-fr" data-user="' + esc(id) + '"><span class="rv-fr-av" data-prof="' + esc(id) + '">' + avatarHTML(u, "") + (u.online ? "<em></em>" : "") + '</span>' +
+      '<span class="rv-fr-main"><b>' + esc(u.name) + '</b><small>' + (u.online ? "متصل الآن" : "غير متصل") + '</small>' + followChip(id) + '</span><span class="rv-fr-acts">' + h + '</span></div>';
   }
   function bindQuickActs(box) {
     if (!box || box.__qaBound) return; box.__qaBound = true;
     box.addEventListener("click", function (e) {
-      var b = e.target.closest ? e.target.closest("[data-qa]") : null; if (!b) return;
-      e.stopPropagation();
-      var act = b.getAttribute("data-qa"), id = b.getAttribute("data-qid");
-      if (act === "acc") acceptFriendRequest(id);
-      else if (act === "rej") rejectFriendRequest(id);
-      else if (act === "cancel") cancelFriendRequest(id);
-      else if (act === "add") sendFriendRequest(id);
-      else if (act === "dm") openDM(id);
-      else if (act === "room") openRoom(id);
+      var t = e.target; if (!t.closest) return;
+      var f = t.closest("[data-follow]"), b = t.closest("[data-qa]"), p = t.closest("[data-prof]"), row = t.closest("[data-user]");
+      if (f) return goFollow(f.getAttribute("data-follow"));
+      if (b) {
+        var act = b.getAttribute("data-qa"), id = b.getAttribute("data-qid");
+        if (act === "acc") acceptFriendRequest(id);
+        else if (act === "rej") rejectFriendRequest(id);
+        else if (act === "cancel") cancelFriendRequest(id);
+        else if (act === "add") sendFriendRequest(id);
+        else if (act === "dm") openDM(id);
+        return;
+      }
+      if (p) return openUserProfile(p.getAttribute("data-prof"));
+      if (row) { var uid2 = row.getAttribute("data-user"); if (isFriendWith(uid2)) openDM(uid2); else showUserSheet(uid2); }
     });
+  }
+  function byPresence(a, b) {
+    function w(id) { return userRoomOf(id) ? 2 : (resolveLiveUser(id).online ? 1 : 0); }
+    return w(b) - w(a) || String(resolveLiveUser(a).name || "").localeCompare(String(resolveLiveUser(b).name || ""), "ar");
   }
   function renderFriends() {
     if (!S) return;
     var box = $("friends-list"); if (!box) return;
     $("find-box").classList.toggle("hidden", UI.ftab !== "find");
     var ids = [];
-    if (UI.ftab === "friends") ids = (S.friends || []).map(relId);
+    if (UI.ftab === "friends") ids = (S.friends || []).map(relId).filter(function (k) { return !isBlockedEitherWay(k); }).sort(byPresence);
     else if (UI.ftab === "requests") ids = (S.requests || []).map(relId);
     else if (UI.ftab === "sent") ids = (S.sentReq || []).map(relId);
     else {
@@ -3402,16 +3421,58 @@
     }
     $("req-count").textContent = (S.requests || []).length ? "(" + S.requests.length + ")" : "";
     $("sent-count").textContent = (S.sentReq || []).length ? "(" + S.sentReq.length + ")" : "";
-    box.innerHTML = ids.length ? ids.map(function (id) { return personRow(id, "") + quickActs(id, (UI.ftab === "requests" ? "req" : UI.ftab === "sent" ? "sent" : UI.ftab === "find" ? "find" : "friend")); }).join("") : '<div class="gift-showcase-empty">\u0644\u0627 \u064a\u0648\u062c\u062f \u0634\u064a\u0621 \u0647\u0646\u0627 \u0628\u0639\u062f</div>';
-    var rows = box.querySelectorAll("[data-user]");
-    for (var i = 0; i < rows.length; i++) rows[i].onclick = function () {
-      var id = this.getAttribute("data-user");
-      if (isFriendWith(id)) openDM(id); else showUserSheet(id);
-    };
-
+    var kind = UI.ftab === "requests" ? "req" : UI.ftab === "sent" ? "sent" : "";
+    box.innerHTML = ids.length ? ids.map(function (id) { return friendCard(id, kind); }).join("") : '<div class="gift-showcase-empty">لا يوجد شيء هنا بعد</div>';
     bindQuickActs(box);
   }
 
+  var INBOX = { tab: "msg", html: "" };
+  function unreadTotal() { var t = 0; Object.keys(S.unread || {}).forEach(function (k) { if (!isBlockedEitherWay(k)) t += Number(S.unread[k]) || 0; }); return t; }
+  function closeInbox() { var el = $("rv-inbox"); if (el) el.remove(); INBOX.html = ""; }
+  function openInbox() {
+    if (!S || !S.me) return;
+    closeInbox();
+    var o = document.createElement("div"); o.id = "rv-inbox";
+    o.innerHTML = '<div class="rvi-card"><div class="rvi-top"><b>الرسائل</b><button type="button" data-x="close">✕</button></div><div class="rvi-tabs"></div><div class="rvi-list"></div></div>';
+    document.body.appendChild(o);
+    o.addEventListener("click", function (e) {
+      if (e.target === o || e.target.closest("[data-x]")) return closeInbox();
+      var t = e.target.closest("[data-itab]"); if (t) { INBOX.tab = t.getAttribute("data-itab"); INBOX.html = ""; return renderInbox(); }
+    });
+    bindQuickActs(o.querySelector(".rvi-list"));
+    INBOX.tab = "msg"; renderInbox();
+  }
+  function renderInbox() {
+    var o = $("rv-inbox"); if (!o || !S) return;
+    var n = unreadTotal(), nr = (S.requests || []).length;
+    var tabs = [["msg", "المحادثات", n], ["fr", "الأصدقاء", 0], ["req", "الطلبات", nr]].map(function (t) { return '<button type="button" data-itab="' + t[0] + '" class="' + (INBOX.tab === t[0] ? "on" : "") + '">' + t[1] + (t[2] ? "<i>" + t[2] + "</i>" : "") + "</button>"; }).join("");
+    var h = "";
+    if (INBOX.tab === "msg") {
+      var ids = Object.keys(S.dms || {}).filter(function (k) { return (S.dms[k] || []).length && !isBlockedEitherWay(k); });
+      ids.sort(function (a, b) { var x = S.dms[a], y = S.dms[b]; return (y[y.length - 1].t || 0) - (x[x.length - 1].t || 0); });
+      h = ids.map(function (id) {
+        var m = S.dms[id][S.dms[id].length - 1], c = S.unread[id] || 0, u = resolveLiveUser(id);
+        return '<div class="rv-fr" data-user="' + esc(id) + '"><span class="rv-fr-av" data-prof="' + esc(id) + '">' + avatarHTML(u, "") + (u.online ? "<em></em>" : "") + '</span><span class="rv-fr-main"><b>' + esc(u.name) + '</b><small>' + esc(String(m.text || "📷 صورة").slice(0, 40)) + '</small>' + followChip(id) + '</span>' + (c ? '<span class="rvi-n">' + c + '</span>' : "") + '</div>';
+      }).join("") || '<div class="rvi-empty">لا توجد رسائل بعد</div>';
+    } else {
+      var list = INBOX.tab === "fr" ? (S.friends || []).map(relId).filter(function (k) { return !isBlockedEitherWay(k); }).sort(byPresence) : (S.requests || []).map(relId);
+      h = list.map(function (id) { return friendCard(id, INBOX.tab === "req" ? "req" : ""); }).join("") || '<div class="rvi-empty">' + (INBOX.tab === "fr" ? "لا يوجد أصدقاء بعد" : "لا توجد طلبات") + "</div>";
+    }
+    if (tabs + h === INBOX.html) return;
+    INBOX.html = tabs + h;
+    o.querySelector(".rvi-tabs").innerHTML = tabs; o.querySelector(".rvi-list").innerHTML = h;
+  }
+  function chatFollow() {
+    var el = $("chat-follow"); if (!el) return;
+    var h = UI.dmId ? followChip(UI.dmId) : "";
+    if (el.getAttribute("data-h") !== h) { el.setAttribute("data-h", h); el.innerHTML = h; }
+  }
+  function socialRefresh() {
+    if (!S || !S.me) return;
+    var b = $("room-mail-n");
+    if (b) { var n = unreadTotal(); b.textContent = n > 99 ? "99+" : n; b.classList.toggle("hidden", !n); }
+    renderInbox(); chatFollow();
+  }
 
   /* ===== الملف الشخصي لأي مستخدم + حائط الهدايا ===== */
 /* ===== 🏅 REAL VOICE badges: وكلاء الشحن + مستوى الثروة + الجاذبية (SVG/CSS بدون صور) ===== */
@@ -3701,8 +3762,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         "<div class='pv-av'>" + avatarHTML(u, "") + "<span class='pv-on" + (u.online ? "" : " off") + "'></span></div>" +
         "<div class='pv-info'><div class='pv-nm'>" + esc(u.name) + (mine ? " <small style='font-size:13px;opacity:.8'>(\u0623\u0646\u0627)</small>" : "") + "</div>" +
           "<div class='pv-row'>" + genderPill + flag + "<button type='button' class='pv-pill pv-id' id='up-copy'>ID " + esc(u.specialId || "\u2014") + " \ud83d\udccb</button></div>" +
+          "<div class='pv-badges'>" + bdg + "<span data-habadge='" + esc(id) + "'></span></div>" +
         "</div>" +
-          "<div class='pv-badges'>" + bdg + "</div>" +
       "</div>" +
       "<div class='pv-sheet'>" +
         "<div class='pv-stats'>" +
@@ -3738,6 +3799,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
     function h(bid, fn) { var el = $(bid); if (el) el.onclick = fn; }
     h("up-close", closeUserProfile);
+    haProfileCard(id);
     h("up-copy", function () { try { navigator.clipboard.writeText(String(u.specialId || "")); toast("\u062a\u0645 \u0646\u0633\u062e \u0627\u0644\u0640 ID"); } catch (e) { /* */ } });
     h("up-gift", function () { UI.giftTarget = id; setTimeout(giftSheet, 30); });
     h("up-dm", function () { closeUserProfile(); openDM(id); });
@@ -3809,6 +3871,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         "<div class='rpf-name'>" + esc(u.name) + (mine ? " <small>(أنا)</small>" : "") + "</div>" +
         idFrameHTML("us-copy", u.specialId) +
         (roleChips ? "<div class='rpf-roles'>" + roleChips + "</div>" : "") +
+        "<div data-habadge='" + esc(id) + "' style='display:flex;justify-content:center'></div>" +
       "</div>" +
       "<div class='rpf-stats'>" +
         
@@ -3889,12 +3952,48 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   var HA_CARDS = {};
   function haProfileCard(uid) {
     var c = HA_CARDS[uid];
-    if (c) haPaintCard(uid, c.data);
+    if (c && c.data) { haPaintCard(uid, c.data); haPaintBadge(uid, c.data); }
     if (c && Date.now() - c.t < 20000) return;
+    HA_CARDS[uid] = c = { t: Date.now(), data: c && c.data };
     callEconomyApi("hostAgency/card", { user: uid }).then(function (r) {
       if (!r.ok) return;
-      HA_CARDS[uid] = { t: Date.now(), data: r }; haPaintCard(uid, r);
+      c.data = r; haPaintCard(uid, r); haPaintBadge(uid, r);
     });
+  }
+  /* شارة الوكالة الصغيرة (للمضيف وللوكيل) وعليها اسم الوكالة */
+  function haPaintBadge(uid, r) {
+    var a = r.agency, slots = document.querySelectorAll("[data-habadge]");
+    var html = a ? '<span style="position:relative;display:inline-block;width:100px;height:64px;vertical-align:middle;direction:rtl"><img src="./agency-badge.webp" alt="" style="width:100%;height:100%;display:block">' +
+      '<b style="position:absolute;left:23%;right:23%;top:65%;transform:translateY(-50%);font-size:8px;line-height:11px;color:#ffe9a8;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + esc(a.name) + '</b></span>' : "";
+    for (var i = 0; i < slots.length; i++) {
+      if (slots[i].getAttribute("data-habadge") !== String(uid) || slots[i].getAttribute("data-v") === html) continue;
+      slots[i].setAttribute("data-v", html); slots[i].innerHTML = html;
+    }
+  }
+  /* صفحة الانضمام للوكالة */
+  function haJoinPage(uid, r) {
+    var a = r.agency, old = $("ha-join"); if (old) old.remove();
+    var flag = ""; try { flag = a.country ? flagEmoji(a.country) : ""; } catch (e) { /* */ }
+    var label = r.applied ? "طلبك قيد المراجعة ⏳" : (r.canApply ? "انضم الآن" : "الانضمام غير متاح (أنت وكيل أو مرتبط بوكالة)");
+    var pg = document.createElement("div"); pg.id = "ha-join";
+    pg.style.cssText = "position:fixed;inset:0;z-index:10000;display:flex;flex-direction:column;align-items:center;overflow-y:auto;direction:rtl;text-align:center;color:#fff;background:linear-gradient(180deg,#6d28d9,#2e1065 45%,#0b0519);padding:calc(14px + var(--safe-top,0px)) 20px calc(24px + var(--safe-bot,0px));box-sizing:border-box";
+    pg.innerHTML = '<button type="button" id="haj-back" style="align-self:flex-start;background:none;border:0;color:#fff;font-size:32px;font-family:inherit">›</button>' +
+      (a.photo ? '<img src="' + esc(a.photo) + '" alt="" style="width:150px;height:150px;flex:none;border-radius:50%;object-fit:cover;border:4px solid #f3d98b;box-shadow:0 12px 34px rgba(0,0,0,.45);margin-top:30px">' : '<div style="font-size:100px;margin-top:30px">🏢</div>') +
+      '<h2 style="margin:18px 0 6px;font-size:25px;color:#ffd76a;word-break:break-word">' + esc(a.name) + '</h2>' +
+      '<div style="font-size:15px;opacity:.85">' + flag + " ID: " + esc(String(a.agencyId)) + '</div>' +
+      '<p style="margin:26px 0;font-size:14.5px;line-height:1.8;opacity:.85">انضم للوكالة كمضيف. طلبك هيوصل للوكيل في رسائل النظام عشان يقبله أو يرفضه.</p>' +
+      '<button type="button" id="haj-go" style="margin-top:auto;flex:none;width:100%;max-width:360px;min-height:54px;border:0;border-radius:99px;font-family:inherit;font-size:17px;font-weight:900;color:#3b0764;background:linear-gradient(180deg,#fde68a,#f59e0b)">' + label + '</button>';
+    document.body.appendChild(pg);
+    $("haj-back").onclick = function () { pg.remove(); };
+    var go = $("haj-go");
+    if (!r.canApply || r.applied) { go.disabled = true; go.style.opacity = ".6"; return; }
+    go.onclick = async function () {
+      go.disabled = true;
+      var res = await callEconomyApi("hostAgency/apply", { id: a.agencyId });
+      if (!res.ok) { go.disabled = false; return toast(res.error || "تعذر إرسال الطلب"); }
+      r.applied = true; HA_CARDS = {}; go.textContent = "طلبك قيد المراجعة ⏳"; go.style.opacity = ".6";
+      toast("تم إرسال الطلب للوكيل ✅");
+    };
   }
   function haPaintCard(uid, r) {
     var box = $("rpf-agency"); if (!box || box.getAttribute("data-uid") !== String(uid)) return;
@@ -3905,14 +4004,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       (a.photo ? '<img src="' + esc(a.photo) + '" alt="" style="width:52px;height:52px;border-radius:50%;object-fit:cover;flex:none;border:2px solid #f3d98b">' : '<span style="width:52px;height:52px;flex:none;font-size:30px;line-height:52px;text-align:center">🏢</span>') +
       '<span style="flex:1;min-width:0"><b style="display:block;color:#ffc93c;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(a.name) + '</b><span style="display:block;font-size:13px;margin-top:4px">' + flag + " ID: " + esc(String(a.agencyId)) + '</span></span>' +
       (hint ? '<span style="flex:none;font-size:11.5px;font-weight:800;color:#f3d98b">' + hint + '</span>' : "") + '</button>';
-    $("rpf-agency-card").onclick = async function () {
-      if (!r.canApply || r.applied) return;
-      if (!global.confirm("إرسال طلب انضمام لوكالة " + a.name + "؟")) return;
-      var res = await callEconomyApi("hostAgency/apply", { id: a.agencyId });
-      if (!res.ok) return toast(res.error || "تعذر إرسال الطلب");
-      toast("تم إرسال طلب الانضمام ✅");
-      r.applied = true; HA_CARDS = {}; haPaintCard(uid, r);
-    };
+    $("rpf-agency-card").onclick = function () { closeSheet(); haJoinPage(uid, r); };
   }
   async function haAnswer(type, ref, accept) {
     var r = type === "hostInvite" ? await callEconomyApi("hostAgency/respond", { agency: ref, accept: accept })
@@ -4021,7 +4113,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       (top ? esc(String(top.title || top.body).slice(0, 44)) : "لا توجد إشعارات بعد") + '</div></div><div class="sys-side">' + (top ? '<span class="sys-time">' + esc(sysTime(top.t)) + '</span>' : "") + (su ? '<span class="sys-dot">' + su + '</span>' : "") + '</div></div>';
     box.innerHTML = sysCard + (ids.length ? ids.map(function (id) {
       var m = S.dms[id][S.dms[id].length - 1], n = S.unread[id] || 0;
-      return personRow(id, esc(String(m.text || "📷").slice(0, 40)) + (n ? " 🔴 " + n : ""));
+      return personRow(id, esc(String(m.text || "📷").slice(0, 40)) + (n ? " 🔴 " + n : "") + (userRoomOf(id) ? " · 📍 " + esc(roomNameOf(userRoomOf(id))) : ""));
     }).join("") : '<div class="gift-showcase-empty">لا توجد رسائل بعد</div>');
     var so = $("sys-open"); if (so) so.onclick = sysOpenPage;
     var rows = box.querySelectorAll("[data-user]");
@@ -4415,6 +4507,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     ckUpdateBadge();
     try { renderCheckinLog(); } catch (e) { /* */ }
     renderProfileHero(u);
+    var bs = $("pf-badge-slot");
+    if (bs && !UI.isGuest) {
+      var hb = $("pf-ha-badge");
+      if (!hb) { hb = document.createElement("span"); hb.id = "pf-ha-badge"; bs.appendChild(hb); }
+      if (hb.getAttribute("data-habadge") !== String(S.me.id)) { hb.setAttribute("data-habadge", S.me.id); hb.removeAttribute("data-v"); hb.innerHTML = ""; }
+      haProfileCard(S.me.id);
+    }
     if ($("pf-charm-value")) $("pf-charm-value").textContent = fmtCoins(u.charm || 0);
     if ($("pf-wallet-diamonds")) $("pf-wallet-diamonds").textContent = fmtCoins(S.me.diamonds || 0);
     $("pf-blocked-count").textContent = (S.blocked || []).length;
@@ -4522,6 +4621,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
   /* ----- private chat ----- */
   function openDM(id) {
+    closeUserProfile();
     UI.dmId = id; S.unread[id] = 0;
     attachDmThreadListener(S.me.id, id);
     $("chat-view").classList.add("open");
@@ -4538,6 +4638,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     setAvatarEl($("chat-avatar"), u);
     $("chat-title").textContent = u.name;
     $("chat-sub").textContent = u.online ? "متصل" : "غير متصل";
+    chatFollow();
     var box = $("chat-msgs");
     var near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     box.innerHTML = (S.dms[id] || []).map(function (m) {
@@ -7819,7 +7920,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var rows = $("sheet").querySelectorAll("[data-user]");
       for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { inviteFriendToRoom(this.getAttribute("data-user")); closeSheet(); toast("\u062a\u0645 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u062f\u0639\u0648\u0629 \u2705"); };
     }
-    on("room-friends-btn", openInvite); on("room-mail-btn", openInvite);
+    on("room-friends-btn", openInvite); on("room-mail-btn", openInbox);
+    on("chat-avatar", function () { if (UI.dmId) openUserProfile(UI.dmId); });
+    on("chat-title", function () { if (UI.dmId) openUserProfile(UI.dmId); });
+    on("chat-follow", function () { if (UI.dmId && userRoomOf(UI.dmId)) goFollow(UI.dmId); });
+    setInterval(function () { if ($("rv-inbox") || UI.dmId) socialRefresh(); }, 3000);
     on("room-cup-btn", openRoomCup); on("room-cup-top", function () { var b = $("room-cup-btn"); if (b) b.click(); }); rkInit(); on("rk-banner", openRank); rcInit(); on("room-day-pill", openRcSheet);
     on("room-cup-strip", openRoomCup);
     on("room-id-chip", function () { var r = getRoom(UI.roomId); if (!r) return; var v = roomDisplayId(r); try { navigator.clipboard.writeText(v); } catch (e) { /* */ } toast("تم نسخ ID الغرفة: " + v + " ✅"); });
@@ -8218,11 +8323,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var sid = String(u.specialId || "");
       return String(u.name || "").toLowerCase().indexOf(q) >= 0 || sid === q || (q.length >= 3 && /^\d+$/.test(q) && sid.indexOf(q) === 0);
     }).slice(0, 30);
-    box.innerHTML = ids.length ? ids.map(function (id) { return personRow(id, "ID: " + esc(resolveLiveUser(id).specialId || "\u2014")) + quickActs(id, "find"); }).join("") :
+    box.innerHTML = ids.length ? ids.map(function (id) { return friendCard(id, ""); }).join("") :
       '<div class="us-hint">\u0644\u0627 \u062a\u0648\u062c\u062f \u0646\u062a\u0627\u0626\u062c</div>';
-    var rows = box.querySelectorAll("[data-user]");
-    for (var i = 0; i < rows.length; i++) rows[i].onclick = function () { showUserSheet(this.getAttribute("data-user")); };
-
     bindQuickActs(box);
   }
 

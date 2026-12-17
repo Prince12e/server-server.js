@@ -2668,6 +2668,37 @@ img.pf2-wi{width:46px;height:46px;object-fit:contain;flex:0 0 46px;filter:drop-s
 #up-page .pv-hb img{height:20px!important;width:auto!important}
 #up-page .pv-hb.rv-ub-w img{height:auto!important}
 </style>
+<style id="rv-social">
+#room-view #room-mail-btn{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 5h13v9H9l-4 3v-3H3z' fill='%23c4a6ff'/%3E%3Cpath d='M18 9h3v9h-2v3l-4-3h-5v-1'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:center!important;background-size:62%!important;position:relative!important;overflow:visible!important}
+#room-mail-n{position:absolute;top:-6px;right:-6px;min-width:19px;height:19px;padding:0 4px;box-sizing:border-box;border-radius:99px;background:#ef4444;color:#fff;font:900 11px/19px system-ui,sans-serif;border:1px solid #fff}
+#room-mail-n.hidden{display:none!important}
+#rv-inbox{position:fixed;inset:0;z-index:205;background:rgba(5,2,18,.55);display:flex;align-items:flex-end;direction:rtl}
+.rvi-card{width:100%;height:72%;display:flex;flex-direction:column;border-radius:26px 26px 0 0;background:linear-gradient(180deg,#2b1166,#110828);color:#fff;border-top:1px solid #8b5cf6;padding:12px 12px var(--safe-bot,0px);box-sizing:border-box}
+.rvi-top{display:flex;justify-content:space-between;align-items:center;font-size:17px}.rvi-top button{border:0;background:none;color:#fff;font-size:20px;padding:4px 10px}
+.rvi-tabs{display:flex;gap:6px;margin:10px 0}.rvi-tabs button{flex:1;min-height:38px;border:0;border-radius:99px;background:rgba(255,255,255,.08);color:#d8c8f5;font:800 13px inherit;font-family:inherit}
+.rvi-tabs button.on{background:linear-gradient(135deg,#a855f7,#6d28d9);color:#fff}
+.rvi-tabs i{font-style:normal;background:#ef4444;color:#fff;border-radius:99px;padding:0 6px;margin-inline-start:5px;font-size:11px}
+.rvi-list{flex:1;overflow-y:auto}.rvi-empty{text-align:center;padding:40px 0;color:#a996d6}
+.rvi-n{background:#ef4444;color:#fff;border-radius:99px;min-width:22px;line-height:22px;text-align:center;font-size:12px;font-weight:900;padding:0 4px}
+.rv-fr{display:flex;align-items:center;gap:10px;padding:10px;margin-bottom:8px;border-radius:18px;background:linear-gradient(135deg,rgba(91,33,182,.42),rgba(30,16,66,.82));border:1px solid rgba(196,160,255,.25);color:#fff;direction:rtl;text-align:right;cursor:pointer}
+.rv-fr-av{position:relative;flex:none}.rv-fr-av .avatar{width:50px!important;height:50px!important;min-width:50px!important;border-radius:50%!important}
+.rv-fr-av em{position:absolute;bottom:1px;left:1px;width:11px;height:11px;border-radius:50%;background:#22c55e;border:2px solid #1e1042}
+.rv-fr-main{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.rv-fr-main b,.rv-fr-main small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.rv-fr-main small{color:#c4b5e8;font-size:11.5px}
+.rv-fr-acts{display:flex;flex-direction:column;gap:5px;flex:none}
+.rv-fr-btn{border:0;border-radius:99px;padding:7px 12px;font-family:inherit;font-size:12px;font-weight:800;color:#fff;background:linear-gradient(135deg,#a855f7,#6d28d9)}.rv-fr-btn.ghost{background:rgba(255,255,255,.12)}
+.rv-follow{display:inline-flex;align-items:center;gap:5px;max-width:100%;border:1px solid #f0abfc;border-radius:99px;padding:3px 10px;font-family:inherit;font-size:11.5px;font-weight:800;color:#fff;background:linear-gradient(135deg,#db2777,#7c3aed);box-shadow:0 0 10px rgba(217,70,239,.5);cursor:pointer}
+.rv-follow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-follow i{width:7px;height:7px;flex:none;border-radius:50%;background:#4ade80}
+#chat-follow{max-width:44%;flex:none;display:flex}#chat-follow:empty{display:none}
+#chat-avatar,#chat-title{cursor:pointer}
+#chat-view{background-image:linear-gradient(rgba(12,4,32,.45),rgba(12,4,32,.6)),url(./chat-bg.webp)!important;background-size:cover!important;background-position:center!important}
+#chat-view .chat-top,#chat-view .chat-dock{background:rgba(24,10,52,.82)!important;color:#fff}
+#chat-view #chat-msgs{background:transparent!important}
+#chat-view .dm-bubble{box-shadow:0 3px 10px rgba(0,0,0,.4);color:#fff}
+#chat-view .dm-bubble.them{background:rgba(58,28,110,.92)!important}
+#friends-tabs{display:flex;gap:6px;flex-wrap:wrap}
+</style>
 <style id="rv-avatar-tap">#pf-avatar{cursor:pointer}</style>
 <style>/* rv-perf: أخف داخل الغرفة */#room-view *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}#room-view #room-seats .seat.speak::before{filter:none!important}</style>
 
@@ -3095,7 +3126,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
     </div>
     <div class="room-bar">
       <button class="dock-ic" id="room-grid-btn" type="button" title="القائمة">⊞</button>
-      <button class="dock-ic" id="room-mail-btn" type="button" title="دعوة">✉️</button>
+      <button class="dock-ic" id="room-mail-btn" type="button" title="الرسائل"><span id="room-mail-n" class="hidden">0</span></button>
       <button class="dock-ic" id="mic-btn" type="button" title="الميكروفون">🎙️</button>
       <button class="dock-ic" id="room-emo-btn" type="button" title="موشن">😀</button>
       <button class="dock-ic hidden" id="raise-hand-btn" type="button" title="طلب المايك">✋<span class="badge-dot hidden" id="raise-badge">0</span></button>
@@ -3113,6 +3144,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
         <div id="chat-title" style="font-size:14.5px;font-weight:900">صديق</div>
         <div id="chat-sub" style="font-size:11px;color:var(--muted)">متصل</div>
       </div>
+      <div id="chat-follow"></div>
     </div>
     <div id="chat-msgs" class="chat-msgs"></div>
     <div class="chat-dock">
@@ -3519,7 +3551,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 #room-view #room-seats .seat.occ .seat-orb{background:transparent!important}
 </style>
 <script src="./roomframes.js?v=4"></script>
-<script src="./script.js?v=147"></script>
+<script src="./script.js?v=149"></script>
   <script src="./teenpatti.js?v=6"></script>
   <script src="./games.js?v=18"></script>
 <script src="./crash.js?v=11"></script>
