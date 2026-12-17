@@ -3806,7 +3806,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         (ae && (ae.imageUrl || ae.name) ? "<div class='pv-car'>" + (ae.imageUrl ? (efIsVid(ae.imageUrl) ? (efThumbUrl(ae.imageUrl) ? "<img src='" + esc(efThumbUrl(ae.imageUrl)) + "' alt='' decoding='async'>" : "<span style='font-size:34px'>\ud83c\udfac</span>") : "<img src='" + esc(ae.imageUrl) + "' alt=''>") : "") + "<b>" + esc(ae.name || "\u062f\u062e\u0648\u0644\u064a\u0629") + "</b></div>" : "<div class='pv-empty'>\u0644\u0627 \u062a\u0648\u062c\u062f \u0633\u064a\u0627\u0631\u0629 \u0645\u0641\u0639\u0651\u0644\u0629</div>") +
         "<div class='pv-h'>\ud83c\udf81 \u062d\u0627\u0626\u0637 \u0627\u0644\u0647\u062f\u0627\u064a\u0627<span>" + total + " \u0647\u062f\u064a\u0629</span></div>" +
         "<div class='pv-wall'>" + (items.length ? items.map(function (x) {
-          return "<div class='up-g'><span class='q'>x" + x.c + "</span><div class='e'>" + (x.image ? "<img src='" + esc(x.image) + "' alt=''>" : esc(x.e)) + "</div><div class='n'>" + esc(x.n) + "</div></div>";
+          return "<div class='up-g'><span class='q'>x" + x.c + "</span><div class='e'>" + (gImg(x.image) ? "<img src='" + esc(gImg(x.image)) + "' alt=''>" : esc(x.e)) + "</div><div class='n'>" + esc(x.n) + "</div></div>";
         }).join("") : "<div class='pv-empty' style='grid-column:1/-1'>" + (mine ? "\u0644\u0645 \u062a\u0633\u062a\u0644\u0645 \u0647\u062f\u0627\u064a\u0627 \u0628\u0639\u062f" : "\u0644\u0645 \u064a\u0633\u062a\u0644\u0645 \u0647\u062f\u0627\u064a\u0627 \u0628\u0639\u062f") + "</div>") + "</div>" +
       "</div>" +
       "<div class='pv-bar'>" +
@@ -6069,7 +6069,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
   function giftGuideSheet() {
     var gifts = getActiveGifts().filter(function (g) { return g && g.id; });
-    function ico(g) { return g.image ? "<img src='" + esc(g.image) + "' alt='' style='width:28px;height:28px;object-fit:contain;vertical-align:middle'>" : "<span style='font-size:22px;vertical-align:middle'>" + esc(g.e || "🎁") + "</span>"; }
+    function ico(g) { return gImg(g.image) ? "<img src='" + esc(gImg(g.image)) + "' alt='' style='width:28px;height:28px;object-fit:contain;vertical-align:middle'>" : "<span style='font-size:22px;vertical-align:middle'>" + esc(g.e || "🎁") + "</span>"; }
     var normal = gifts.filter(function (g) { return !isLuckyGift(g); }), lucky = gifts.filter(isLuckyGift);
     var h = "<h3>📖 دليل الهدايا</h3>";
     if (!gifts.length) { openSheet(h + "<div class='empty'>لا توجد هدايا حالياً</div>"); return; }
@@ -6172,10 +6172,63 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function clearLuckyFx() {
     Array.prototype.forEach.call(document.querySelectorAll("#rv-lfx-rows,.rv-lfx-i,#rv-lp,#rv-lm"), function (n) { n.parentNode.removeChild(n); });
   }
+  /* 🎬 هدية فيديو (mp4) بملء الشاشة — بتظهر لكل اللي في الغرفة وبصوت الفيديو نفسه */
+  function playGiftVideoFull(ev) {
+    var MAX_MS = 15000;
+    gfUntil = Date.now() + MAX_MS;
+    clearLuckyFx();
+    ensureGiftFxStyle();
+    var layer = $("rv-gfx-layer");
+    if (!layer) { layer = document.createElement("div"); layer.id = "rv-gfx-layer"; layer.className = "rv-gfx-layer"; document.body.appendChild(layer); }
+    var fit = ev.fs === 0 ? "contain" : GIFT_FULL_FIT;
+    var wrap = document.createElement("div"); wrap.className = "gfull";
+    wrap.innerHTML = '<div class="gf-bg"></div><div class="gf-main bleed gf-vid"><video playsinline webkit-playsinline preload="auto" disablepictureinpicture controlslist="nodownload nofullscreen noremoteplayback" style="width:100%;height:100%;object-fit:' + fit + ';opacity:1;background:transparent"></video></div>';
+    layer.appendChild(wrap);
+    var v = wrap.querySelector("video"), done = false, aud = null, muted = !!(UI && UI.roomSpeakerMuted);
+    function end() {
+      if (done) return; done = true; gfUntil = 0;
+      try { v.pause(); } catch (e) { /* */ }
+      try { if (aud) aud.pause(); } catch (e) { /* */ }
+      try { v.removeAttribute("src"); v.load(); } catch (e) { /* */ }
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+    }
+    function fadeOut() {
+      if (done) return;
+      if (wrap.animate) { var a = wrap.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "both" }); a.onfinish = end; setTimeout(end, 500); } else end();
+    }
+    v.onended = fadeOut;
+    v.onerror = function () { end(); };
+    setTimeout(fadeOut, MAX_MS);
+    v.addEventListener("loadedmetadata", function () {
+      var d = Number(v.duration);
+      if (d > 0 && isFinite(d)) { var ms = Math.min(MAX_MS, Math.ceil(d * 1000) + 400); gfUntil = Date.now() + ms; }
+    });
+    if (wrap.animate) wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: "both" });
+    /* الصوت: (1) صوت مخصص للهدية لو متحدد (2) صوت الفيديو نفسه (3) لو المتصفح منع الصوت: نشغّل الفيديو صامت + نفس الصوت كـ mp3 منفصل */
+    var customSnd = ev.snd && /^https:\/\//.test(String(ev.snd));
+    v.muted = muted || !!customSnd;
+    if (customSnd && !muted) playGiftSound(ev);
+    v.src = String(ev.img);
+    var pr;
+    try { pr = v.play(); } catch (e) { pr = null; }
+    if (pr && pr.catch) pr.catch(function () {
+      /* منع تشغيل تلقائي بصوت: كمّل صامت وشغّل الصوت منفصل */
+      v.muted = true;
+      var p2; try { p2 = v.play(); } catch (e) { p2 = null; }
+      if (p2 && p2.catch) p2.catch(function () { end(); });
+      if (!muted && !customSnd) {
+        var au = gVidAudioUrl(ev.img);
+        if (au) { try { aud = new Audio(au); aud.volume = 1; var ap = aud.play(); if (ap && ap.catch) ap.catch(function () { giftSynth(Number(ev.p) || 0); }); } catch (e) { giftSynth(Number(ev.p) || 0); } }
+        else giftSynth(Number(ev.p) || 0);
+      }
+    });
+    if (ev.to === (S && S.me && S.me.id) && global.navigator && navigator.vibrate) { try { navigator.vibrate(25); } catch (e) { /* */ } }
+  }
   function playGiftFull(ev) {
     if (!UI.roomId) return;
     if (/^\s*(ال)?[اأ]سد\s*$/.test(String(ev.n || ""))) return; /* مؤثر الأسد ملغي */
     if (bigFxBusy()) { if (!ev.tries || ev.tries < 20) { ev.tries = (ev.tries || 0) + 1; setTimeout(function () { playGiftFull(ev); }, 500); } return; }
+    if (ev.img && efIsVid(ev.img)) { playGiftVideoFull(ev); return; }
     gfUntil = Date.now() + ((Number(ev.p) || 0) >= 2000 ? 5300 : 3700);
     clearLuckyFx();
     playGiftSound(ev);
@@ -6250,8 +6303,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var box = document.createElement("div");
     box.className = "rv-gfx";
     box.style.cssText = "left:" + (cx - size / 2) + "px;top:" + (cy - size / 2) + "px;width:" + size + "px;height:" + size + "px";
-    var icon = ev.img
-      ? '<img src="' + esc(ev.img) + '" alt="" />'
+    var icon = gImg(ev.img)
+      ? '<img src="' + esc(gImg(ev.img)) + '" alt="" />'
       : '<span style="font-size:' + Math.round(size * 0.78) + 'px">' + esc(ev.e || "🎁") + '</span>';
     box.innerHTML = '<div class="glow"></div><div class="gi">' + icon + '</div>' +
       '';
@@ -6462,9 +6515,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     document.head.appendChild(st);
   }
   function lfxIcon(ev) {
-    var isImg = /^(https?:|data:image\/|\.\/)/.test(String(ev.img || ""));
+    var isImg = /^(https?:|data:image\/|\.\/)/.test(String(gImg(ev.img) || ""));
     var n = document.createElement(isImg ? "img" : "span");
-    if (isImg) { n.src = ev.img; n.alt = ""; n.decoding = "async"; } else n.textContent = ev.e || "🎁";
+    if (isImg) { n.src = gImg(ev.img); n.alt = ""; n.decoding = "async"; } else n.textContent = ev.e || "🎁";
     return n;
   }
   function lfxSeatPt(uid) {
@@ -6756,6 +6809,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var m = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/)(.+?)\.(mp4|webm|mov|m4v)(\?[^#]*)?(#.*)?$/i.exec(String(url || ""));
     return m ? m[1] + "so_0,w_240,c_limit,q_auto/" + m[2] + ".jpg" : "";
   }
+  /* 🎁 هدايا فيديو (mp4): مصدر صورة مصغّرة للقوائم + صوت مستخرج من نفس الفيديو (Cloudinary بيحوّل الامتداد لـ mp3) */
+  function gImg(u) { u = String(u || ""); return efIsVid(u) ? (efThumbUrl(u) || "") : u; }
+  function gVidAudioUrl(u) { var m = /^(https:\/\/res\.cloudinary\.com\/[^/]+\/video\/upload\/.+?)\.(mp4|webm|mov|m4v)(\?[^#]*)?(#.*)?$/i.exec(String(u || "")); return m ? m[1] + ".mp3" : ""; }
   function efMediaHTML(url, cls, alt) {
     if (efIsVid(url)) {
       var t = efThumbUrl(url);
@@ -7533,7 +7589,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       $("gx-grid").innerHTML = list.length ? list.map(function (g) {
         var lk = isLuckyGift(g);
         return "<div class='gx-it" + (g.id === chosen ? " sel" : "") + "' data-g='" + esc(g.id) + "'>" + (lk ? "<span class='gx-lkb'>🍀</span>" : "") +
-          "<div class='gx-ic'>" + (g.image ? "<img src='" + esc(g.image) + "' alt=''>" : esc(g.e || "🎁")) + "</div>" +
+          "<div class='gx-ic'>" + (gImg(g.image) ? "<img src='" + esc(gImg(g.image)) + "' alt=''>" : esc(g.e || "🎁")) + "</div>" +
           "<div class='gx-nm'>" + esc(g.n || "") + "</div>" +
           "<div class='gx-pr'>" + fmtCoins((Number(g.p) || 0) * selQty * Math.max(1, pickedList().length)) + " <i class='cn'></i></div>" + ((selQty > 1 || pickedList().length > 1) ? "<div class='gx-mx'>" + fmtCoins(g.p || 0) + " × " + selQty + (pickedList().length > 1 ? " × " + pickedList().length : "") + "</div>" : "") + "</div>";
       }).join("") : "<div class='gx-empty'>" + empty + "</div>";
@@ -8344,7 +8400,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if ($("pf-gifts-total-badge")) $("pf-gifts-total-badge").textContent = total + " هدية";
     if ($("pf-gifts-grid")) $("pf-gifts-grid").innerHTML = items.length ? items.map(function (x) {
       return "<div class='gift-showcase-item'><span class='gift-showcase-qty'>×" + x.c + "</span><div class='gift-showcase-emoji'>" +
-        (x.image ? "<img src='" + esc(x.image) + "' alt=''>" : esc(x.e)) + "</div><div class='gift-showcase-name'>" + esc(x.n) + "</div></div>";
+        (gImg(x.image) ? "<img src='" + esc(gImg(x.image)) + "' alt=''>" : esc(x.e)) + "</div><div class='gift-showcase-name'>" + esc(x.n) + "</div></div>";
     }).join("") : "<div class='gift-showcase-empty'>لم تستلم هدايا بعد</div>";
 
     var lg = u.receivedGiftLog && typeof u.receivedGiftLog === "object" ? u.receivedGiftLog : {};
