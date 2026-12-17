@@ -3685,7 +3685,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var genderPill = (u.gender || u.age) ? "<span class='pv-pill " + (fem ? "f" : "m") + "'>" + (u.age ? esc(u.age) + " " : "") + (fem ? "\u2640" : "\u2642") + "</span>" : "";
     var html =
       "<div class='pv-hero'" + cov + ">" +
-        "<div class='pv-top'><button type='button' class='pv-ib' id='up-close'>\u2192</button><button type='button' class='pv-ib' id='up-more'>\u22ee</button></div>" +
+        "<div class='pv-top'><button type='button' class='pv-ib' id='up-close'>\u2192</button>" + (mine ? "<button type='button' class='pv-ib' id='up-edit' title='تعديل الملف'>\u270f\ufe0f</button>" : "<button type='button' class='pv-ib' id='up-more'>\u22ee</button>") + "</div>" +
         "<div id='pv-room-box'></div>" +
         "<div class='pv-av'>" + avatarHTML(u, "") + "<span class='pv-on" + (u.online ? "" : " off") + "'></span></div>" +
         "<div class='pv-info'><div class='pv-nm'>" + esc(u.name) + (mine ? " <small style='font-size:13px;opacity:.8'>(\u0623\u0646\u0627)</small>" : "") + "</div>" +
@@ -3730,6 +3730,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     h("up-gift", function () { UI.giftTarget = id; setTimeout(giftSheet, 30); });
     h("up-dm", function () { closeUserProfile(); openDM(id); });
     h("up-more", function () { showUserSheet(id); });
+    h("up-edit", function () { editProfileSheet(); });
     h("up-follow", async function () {
       var btn = this, was = isFollowingUser(id);
       btn.disabled = true;
