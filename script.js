@@ -6404,7 +6404,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var ev = snap.val();
       if (ev) {
         if (ev.emo) { if (S && S.me && String(ev.uid) !== String(S.me.id)) showEmotion(ev); }
-        else if (ev.lc) showLuckyFx(ev); else queueGiftFx(ev);
+        else if (ev.lc) {
+            /* صوت المكسب لكل اللي في الغرفة (اللي كسب بيسمعه من مكان تاني) */
+            if (Number(ev.win) > 0 && !UI.roomSpeakerMuted && S && S.me && String(ev.from) !== String(S.me.id)) playWinSound();
+            showLuckyFx(ev);
+          } else queueGiftFx(ev);
       }
     });
     q.once("value").then(function () { ready = true; }).catch(function () { ready = true; });
@@ -7068,6 +7072,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function playWinSound() {
     if (!winCtx || !winBuf) return;
     try {
+      if (winCtx.state !== "running") winCtx.resume();
       if (winSrc) winSrc.stop(); /* مع الكومبو: صوت واحد بس من غير تراكم */
       var g = winCtx.createGain(); g.gain.value = WIN_SOUND_VOL; g.connect(winCtx.destination);
       winSrc = winCtx.createBufferSource(); winSrc.buffer = winBuf; winSrc.connect(g); winSrc.start(0);
