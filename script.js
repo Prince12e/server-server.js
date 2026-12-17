@@ -753,7 +753,8 @@
     $("ag-x").onclick = close;
     function fillLog(d) {
       $("ag-bal").textContent = fmtCoins(d.balance) + " 🪙";
-      $("ag-log").innerHTML = (d.logs || []).filter(function (l) { return l.type === "send"; }).map(function (l) {
+      $("ag-log").innerHTML = (d.logs || []).filter(function (l) { return l.type === "send" || l.by === "hostCashout"; }).map(function (l) {
+        if (l.by === "hostCashout") return '<div style="padding:7px 0;border-bottom:1px solid #333;color:#5be39a">⬇️ تحويل تارجت من ' + esc(l.fromName || "مضيف") + (l.fromSid ? ' (' + esc(l.fromSid) + ')' : '') + ' — <b>+' + fmtCoins(l.amount) + '</b> 🪙 <span style="opacity:.6">' + new Date(l.t).toLocaleString("ar-EG") + '</span></div>';
         return '<div style="padding:7px 0;border-bottom:1px solid #333">' + esc(l.toName || l.toSid || "") + ' (' + esc(l.toSid || "") + ') — <b>' + fmtCoins(l.amount) + '</b> 🪙 <span style="opacity:.6">' + new Date(l.t).toLocaleString("ar-EG") + '</span></div>';
       }).join("") || '<div style="opacity:.6;padding:6px 0">مفيش عمليات لسه</div>';
     }
@@ -823,7 +824,7 @@
         '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">قفلت</span><b style="font-size:20px;color:#fff">' + fmtCoins(d) + ' 🪙</b></div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">المستوى</span><b style="color:#fff">' + (cur ? "المستوى " + cur.level + " (" + money(cur.usd) + ")" : "لسه") + '</b></div>' +
         '<div style="height:12px;border-radius:8px;background:rgba(255,255,255,.12);margin:12px 0;overflow:hidden;box-shadow:inset 0 2px 4px rgba(0,0,0,.5)"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#ffe58a,#ffb800);border-radius:8px"></div></div>' +
-        (nxt ? '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">باقي على مستوى ' + nxt.level + ' (' + money(nxt.usd) + ')</span><b style="color:' + GOLD + '">' + fmtCoins(nxt.target - d) + ' 🪙</b></div>'
+        (T.capped ? '<div style="text-align:center;color:#5be39a;margin:6px 0">استلمت أقصى راتب للشهر 👑</div>' : nxt ? '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">باقي على مستوى ' + nxt.level + ' (' + money(nxt.usd) + ')</span><b style="color:' + GOLD + '">' + fmtCoins(nxt.target - d) + ' 🪙</b></div>'
           : '<div style="text-align:center;color:#5be39a;margin:6px 0">وصلت لأعلى مستوى 👑</div>') +
         '<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0"><span style="color:#c9b27a">متاح للتحويل</span><b style="font-size:20px;color:#5be39a">' + money(claim) + '</b></div>' +
         '<button id="hc-cash" type="button"' + (claim > 0 ? "" : " disabled") + ' style="width:100%;margin-top:10px;border:0;border-radius:26px;padding:14px;font-weight:800;font-size:16px;background:' + (claim > 0 ? "linear-gradient(180deg,#fff0a8,#ffd400)" : "rgba(255,255,255,.12)") + ';color:' + (claim > 0 ? "#4a2c00" : "#8a7a52") + '">تحويل ' + money(claim) + ' لوكيل شحن</button>' +
@@ -975,7 +976,7 @@
         line("قفلت", "🪙 " + T.d.toLocaleString("en-US")) +
         line("المستوى", done ? done.level + " ($" + done.usd + ")" : "لسه") +
         '<div style="height:14px;border-radius:9px;background:rgba(255,255,255,.18);margin-top:12px;overflow:hidden;direction:rtl"><div style="height:100%;width:' + pct + '%;background:linear-gradient(90deg,#f0a830,#ffe08a)"></div></div>' +
-        (next ? line("باقي على مستوى " + next.level + " ($" + next.usd + ")", "🪙 " + (next.target - T.d).toLocaleString("en-US"), "#ffe08a") : line("قفلت أعلى مستوى", "🎉")) +
+        (T.capped ? line("استلمت أقصى راتب للشهر", "👑") : next ? line("باقي على مستوى " + next.level + " ($" + next.usd + ")", "🪙 " + (next.target - T.d).toLocaleString("en-US"), "#ffe08a") : line("قفلت أعلى مستوى", "🎉")) +
         line("متاح للتحويل", money(T.claimable), "#7df0b0") + (T.paid ? line("اتحول الشهر ده", money(T.paid)) : "") + (T.lastDue ? line("منه باقي الشهر اللي فات", money(T.lastDue)) : "") +
         '<button type="button" data-a="cashout"' + (T.claimable > 0 ? "" : " disabled") + ' style="' + BTN + 'background:#2eae72;color:#fff;opacity:' + (T.claimable > 0 ? 1 : .45) + '">تحويل ' + money(T.claimable) + ' لوكيل شحن</button></div>';
     };

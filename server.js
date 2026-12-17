@@ -1258,10 +1258,26 @@ async function haCredit(to, total, kind, from) {
   return { d, pct };
 }
 const usd2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
-/* ---- تارجت الشهر: hostTarget/{uid}/{YYYY-MM} = { d: المتحقق, paid: الدولارات اللي اتحولت } ---- */
+/* ---- تارجت الشهر: hostTarget/{uid}/{YYYY-MM} = { d: إجمالي المتحقق, paid: الدولارات اللي اتحولت, used: التارجت اللي اتخصم بالتحويل } ----
+   المتبقي = d - used. مبنقللش d نفسه علشان عدّاد الوكالة (m_YYYY-MM) ميرجّعش التارجت المخصوم تاني. */
 const haMonth = (back) => { const x = new Date(); x.setUTCDate(1); x.setUTCMonth(x.getUTCMonth() - (back || 0)); return x.toISOString().slice(0, 7); };
-const haEarned = (cfg, d) => cfg.salary.filter((s) => d >= s.target).reduce((max, s) => Math.max(max, s.usd), 0);
-const haTargetAdd = (uid, add, floor) => db.ref("hostTarget/" + uid + "/" + haMonth()).transaction((c) => ({ d: Math.max((Number(c && c.d) || 0) + add, floor), paid: Number(c && c.paid) || 0 }));
+const haMaxUsd = (cfg) => cfg.salary.reduce((max, s) => Math.max(max, s.usd), 0); /* أقصى راتب في الشهر */
+/* تحويلات اتعملت قبل التحديث (من غير used): بنخصم تارجت المستوى اللي اتدفع */
+function haUsedOf(cfg, paid, used) {
+  if (used != null) return Math.max(0, Number(used) || 0);
+  if (!(paid > 0)) return 0;
+  const t = cfg.salary.filter((s) => s.usd <= paid + 0.001).reduce((max, s) => Math.max(max, s.target), 0);
+  return t || Math.floor(paid * cfg.rate);
+}
+/* أعلى مستوى متقفل من المتبقي (من غير ما نعدي أقصى راتب للشهر): بيرجّع المبلغ والتارجت اللي هيتخصم */
+function haCalc(cfg, d, paid, used) {
+  paid = usd2(paid);
+  const u = haUsedOf(cfg, paid, used), left = Math.max(0, d - u), room = usd2(haMaxUsd(cfg) - paid);
+  let due = 0, take = 0;
+  for (const s of cfg.salary) if (left >= s.target && s.usd <= room && s.usd > due) { due = s.usd; take = s.target; }
+  return { used: u, left, due: usd2(due), take, capped: room <= 0 };
+}
+const haTargetAdd = (uid, add, floor) => db.ref("hostTarget/" + uid + "/" + haMonth()).transaction((c) => Object.assign({}, c, { d: Math.max((Number(c && c.d) || 0) + add, floor), paid: Number(c && c.paid) || 0 }));
 async function haTargetOf(uid, cfg) {
   const [tg, mem] = await Promise.all([db.ref("hostTarget/" + uid).once("value"), db.ref("hostMembers/" + uid).once("value")]);
   const all = tg.val() || {}, ag = (mem.val() || {}).agency;
@@ -1269,9 +1285,11 @@ async function haTargetOf(uid, cfg) {
   const floor = ag ? Number((await db.ref("hostAgencyHosts/" + ag + "/" + uid + "/m_" + haMonth()).once("value")).val()) || 0 : 0;
   const months = [haMonth(1), haMonth()].map((m, i) => {
     const v = all[m] || {}, d = Math.max(Number(v.d) || 0, i === 1 ? floor : 0);
-    return { month: m, d, floor: i === 1 ? floor : 0, due: usd2(Math.max(0, haEarned(cfg, d) - (Number(v.paid) || 0))), paid: usd2(v.paid) };
+    const c = haCalc(cfg, d, v.paid, v.used);
+    return { month: m, d, floor: i === 1 ? floor : 0, due: c.due, paid: usd2(v.paid), left: c.left, used: c.used, capped: c.capped };
   });
-  return { d: months[1].d, paid: months[1].paid, lastDue: months[0].due, claimable: usd2(months[0].due + months[1].due), months };
+  /* d اللي بيظهر للمستخدم = المتبقي بعد الخصم */
+  return { d: months[1].left, total: months[1].d, used: months[1].used, capped: months[1].capped, paid: months[1].paid, lastDue: months[0].due, claimable: usd2(months[0].due + months[1].due), months };
 }
 const usdOf = (v) => { const n = usd2(v); return Number.isFinite(n) && n > 0 && n <= 1e7 ? n : 0; };
 async function haSyncRole(uid) {
@@ -1653,17 +1671,18 @@ app.post("/hostAgency/cashout", auth, async (req, res) => {
     const taken = [];
     for (const m of t.months) {
       if (!(m.due > 0)) continue;
-      let amt = 0;
+      let amt = 0, take = 0;
       const ref = db.ref("hostTarget/" + req.uid + "/" + m.month);
       const r = await ref.transaction((c) => {
         const d = Math.max(Number(c && c.d) || 0, m.floor), paid = Number(c && c.paid) || 0;
-        amt = usd2(Math.max(0, haEarned(cfg, d) - paid));
-        return { d, paid: usd2(paid + amt) };
+        const x = haCalc(cfg, d, paid, c && c.used);
+        amt = x.due; take = x.take;
+        return { d, paid: usd2(paid + amt), used: x.used + take };
       });
-      if (r.committed && amt > 0) taken.push({ ref, amt });
+      if (r.committed && amt > 0) taken.push({ ref, amt, take });
     }
     const usd = usd2(taken.reduce((s, x) => s + x.amt, 0)), coins = Math.floor(usd * cfg.rate);
-    const undo = () => Promise.all(taken.map((x) => x.ref.transaction((c) => c ? Object.assign({}, c, { paid: usd2(Math.max(0, (Number(c.paid) || 0) - x.amt)) }) : c)));
+    const undo = () => Promise.all(taken.map((x) => x.ref.transaction((c) => c ? Object.assign({}, c, { paid: usd2(Math.max(0, (Number(c.paid) || 0) - x.amt)), used: Math.max(0, (Number(c.used) || 0) - x.take) }) : c)));
     if (!(usd > 0) || coins < 1) { await undo(); return res.status(400).json({ ok: false, error: "لسه مفيش مبلغ متاح — اقفل التارجت الأول" }); }
     let credited = false;
     try {
@@ -1673,7 +1692,7 @@ app.post("/hostAgency/cashout", auth, async (req, res) => {
     if (!credited) return res.status(409).json({ ok: false, error: "تعذر التحويل، حاول تاني" });
     const me = await userBrief(req.uid), now = Date.now();
     const body = (me.name || "مستخدم") + " (ID: " + (me.specialId || "") + ") حوّلك $" + usd + " = " + nf(coins) + " عملة على رصيد وكالتك.";
-    db.ref("agentLogs/" + u.uid).push({ type: "fund", amount: coins, by: "hostCashout", from: req.uid, usd, t: now }).catch(() => {});
+    db.ref("agentLogs/" + u.uid).push({ type: "fund", amount: coins, by: "hostCashout", from: req.uid, fromName: me.name || "", fromSid: me.specialId || "", usd, t: now }).catch(() => {});
     db.ref("systemMessages/" + u.uid).push({ type: "topup", title: "استلمت تحويل تارجت 💵", body, createdAt: now }).catch(() => {});
     db.ref("economy/transactions").push({ type: "host_cashout", from: req.uid, to: u.uid, amount: coins, usd, t: now }).catch(() => {});
     pushToUser(u.uid, "استلمت تحويل تارجت 💵", body);
