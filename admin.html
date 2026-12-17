@@ -324,6 +324,35 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <div id="gr-status" class="mut" style="margin-top:8px"></div>
       </div>
     </section>
+    <section data-sec="hostagency" class="hidden">
+      <div class="card"><h2>🏢 وكالات المضيفين</h2>
+        <p class="mut">تفعيل الوكالة بيظهر لصاحبها أيقونة (وكالتي) في حسابه. بعدها يدعو المضيفين بالـ ID ويستبدل رصيده ($) بعملات أو يسحبه.</p>
+        <div class="row"><label class="grow">ID المستخدم<input id="ha-user" type="text" inputmode="numeric" /></label>
+          <label class="grow">اسم الوكالة<input id="ha-name" type="text" maxlength="40" /></label>
+          <label class="grow">مبلغ بالدولار ($)<input id="ha-amt" type="number" min="0" step="0.01" /></label></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn ok" id="ha-on" type="button">✅ تفعيل / تعديل الاسم</button>
+          <button class="btn ok" id="ha-fund" type="button">💰 إضافة رصيد $</button>
+          <button class="btn bad" id="ha-take" type="button">↩️ خصم رصيد $</button>
+          <button class="btn bad" id="ha-off" type="button">🚫 إلغاء الوكالة</button>
+        </div>
+      </div>
+      <div class="card"><h3>الوكالات</h3>
+        <div class="scroll"><table><thead><tr><th>الوكالة</th><th>ID الوكالة</th><th>ID المالك</th><th>المضيفين</th><th>الرصيد $</th><th>إجمالي الدخل</th><th>المسحوب</th><th>معلّق</th><th>الحالة</th></tr></thead><tbody id="ha-body"></tbody></table></div>
+      </div>
+      <div class="card"><h3>طلبات السحب</h3>
+        <div class="scroll"><table><thead><tr><th>الوكالة</th><th>المبلغ</th><th>الطريقة</th><th>الحساب</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead><tbody id="ha-wd"></tbody></table></div>
+      </div>
+      <div class="card"><h3>⚙️ الإعدادات والجداول</h3>
+        <div class="row"><label class="grow">عملات لكل $1<input id="hc-rate" type="number" min="1" /></label>
+          <label class="grow">أقصى عدد مضيفين<input id="hc-max" type="number" min="1" /></label>
+          <label class="grow">أقل مبلغ سحب $<input id="hc-min" type="number" min="0.01" step="0.01" /></label></div>
+        <label style="margin-top:8px">جدول المضيفين — سطر لكل مستوى: التارجت,الراتب$<textarea id="hc-salary" rows="6"></textarea></label>
+        <label style="margin-top:8px">مبالغ الاستبدال بالدولار (مفصولة بفاصلة)<input id="hc-ex" type="text" /></label>
+        <label style="margin-top:8px">طرق السحب — سطر لكل طريقة: id|الاسم|الرسوم<textarea id="hc-methods" rows="7"></textarea></label>
+        <div class="row" style="margin-top:8px"><button class="btn ok" id="hc-save" type="button">💾 حفظ الإعدادات</button><button class="btn ghost" id="hc-def" type="button">↺ القيم الافتراضية</button></div>
+      </div>
+    </section>
     <section data-sec="resetcoins" class="hidden">
       <div class="card"><h2>🧹 تصفير العملات</h2>
         <p class="mut">بيصفّر رصيد العملات عند كل المستخدمين. العملية نهائية ومينفعش ترجعها.</p>
@@ -679,9 +708,9 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["badges","🏅 الشارات"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"],["resetcoins","🧹 تصفير العملات"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["badges","🏅 الشارات"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"],["hostagency","🏢 وكالات المضيفين"],["resetcoins","🧹 تصفير العملات"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
-function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="superadmins"&&typeof saLoad==="function"&&auth.currentUser)saLoad();if(k==="grant"&&typeof grFill==="function")grFill();if(k==="bd"&&typeof bdLoad==="function"&&auth.currentUser)bdLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad();if(k==="badges"&&auth.currentUser)bdLoad()}
+function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="hostagency"&&typeof haLoad==="function"&&auth.currentUser)haLoad();if(k==="superadmins"&&typeof saLoad==="function"&&auth.currentUser)saLoad();if(k==="grant"&&typeof grFill==="function")grFill();if(k==="bd"&&typeof bdLoad==="function"&&auth.currentUser)bdLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad();if(k==="badges"&&auth.currentUser)bdLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
 
 $("login-btn").onclick=async()=>{
@@ -1426,6 +1455,47 @@ async function agLoad(){
   $("ag-take").onclick=()=>{if(!u()||n()<1)return toast("اكتب ID وكمية");if(confirm("سحب "+num(n())+" عملة من رصيد الوكيل؟"))act("/admin/agentFund",{user:u(),amount:-n()},d=>"تم ✅ رصيد الوكيل: "+num(d.balance))};
 })();
 
+
+/* ===== 🏢 وكالات المضيفين ===== */
+const HA_DEF={rate:40000,maxHosts:50,minWithdraw:1,salary:[[1000000,10],[2000000,20],[3000000,30],[4000000,40],[5000000,50],[6000000,60]],exchange:[20,50,80,100,150,200],
+  methods:[["payoneer","Payoneer","0.5% لكل معاملة"],["usdt","USDT-TRC20","5% - 7% لكل معاملة"],["pix","PIX","1.5$ + 0.38% لكل معاملة"],["dana","DANA","2.5% لكل معاملة"],["bank","Bank","1%~2.5% لكل معاملة"],["gcash","GCash","3% لكل معاملة"],["vodafone","Vodafone","3% لكل معاملة"]]};
+function haFill(c){
+  const arr=x=>Array.isArray(x)?x:(x&&typeof x==="object"?Object.values(x):[]);
+  c=c||{};
+  $("hc-rate").value=c.rate||HA_DEF.rate;$("hc-max").value=c.maxHosts||HA_DEF.maxHosts;$("hc-min").value=c.minWithdraw||HA_DEF.minWithdraw;
+  const sal=arr(c.salary).length?arr(c.salary).map(s=>[s.target,s.usd]):HA_DEF.salary;
+  $("hc-salary").value=sal.map(s=>s[0]+","+s[1]).join("\n");
+  $("hc-ex").value=(arr(c.exchange).length?arr(c.exchange):HA_DEF.exchange).join(",");
+  const me=arr(c.methods).length?arr(c.methods).map(m=>[m.id,m.name,m.fee]):HA_DEF.methods;
+  $("hc-methods").value=me.map(m=>m.join("|")).join("\n");
+}
+async function haLoad(){
+  try{
+    const d=await callApi("/admin/hostAgencyList");
+    $("ha-body").innerHTML=(d.agencies||[]).map(a=>`<tr><td>${esc(a.agencyName||a.name||"—")}</td><td><b>${a.agencyId||"—"}</b></td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.hosts)}</td><td>$${a.balance}</td><td>$${a.totalIn}</td><td>$${a.totalOut}</td><td>$${a.pending}</td><td>${a.active?"✅ مفعّلة":"🚫 ملغية"}</td></tr>`).join("")||`<tr><td colspan="9" class="mut">مفيش وكالات لسه</td></tr>`;
+    const st={pending:"⏳ بانتظار",done:"✅ تم",rejected:"❌ مرفوض"};
+    $("ha-wd").innerHTML=(d.withdrawals||[]).map(w=>`<tr><td>${esc(w.agency)}</td><td>$${w.amount}</td><td>${esc(w.method)}</td><td>${esc(w.account)}${w.holder?" — "+esc(w.holder):""}</td><td>${new Date(w.t).toLocaleString("ar-EG")}</td><td>${st[w.status]||esc(w.status)}</td><td>${w.status==="pending"?`<button class="btn ok sm" data-hw="done:${esc(w.id)}">تم التحويل</button> <button class="btn bad sm" data-hw="rejected:${esc(w.id)}">رفض</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7" class="mut">مفيش طلبات</td></tr>`;
+  }catch(e){toast(e.message||"تعذر تحميل الوكالات")}
+  try{haFill((await db.ref("app_settings/hostAgency").once("value")).val())}catch(e){haFill(null)}
+}
+(function(){
+  const act=async(path,body,msg)=>{try{const d=await callApi(path,body);toast(msg(d));haLoad()}catch(e){toast(e.message||"تعذر التنفيذ")}};
+  const u=()=>$("ha-user").value.trim(),n=()=>Math.round(Number($("ha-amt").value)*100)/100||0;
+  $("ha-on").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");act("/admin/hostAgencySet",{user:u(),active:true,name:$("ha-name").value.trim()},d=>"تم تفعيل الوكالة ✅ — ID الوكالة: "+d.agencyId)};
+  $("ha-off").onclick=()=>{if(!u())return toast("اكتب ID المستخدم");if(confirm("إلغاء وكالة المستخدم؟ رصيدها هيفضل محفوظ."))act("/admin/hostAgencySet",{user:u(),active:false},()=>"تم إلغاء الوكالة")};
+  $("ha-fund").onclick=()=>{if(!u()||n()<=0)return toast("اكتب ID ومبلغ");if(confirm("إضافة $"+n()+" لرصيد الوكالة؟"))act("/admin/hostAgencyFund",{user:u(),amount:n()},d=>"تم ✅ الرصيد: $"+d.balance)};
+  $("ha-take").onclick=()=>{if(!u()||n()<=0)return toast("اكتب ID ومبلغ");if(confirm("خصم $"+n()+" من رصيد الوكالة؟"))act("/admin/hostAgencyFund",{user:u(),amount:-n()},d=>"تم ✅ الرصيد: $"+d.balance)};
+  $("ha-wd").onclick=e=>{const b=e.target.closest("[data-hw]");if(!b)return;const [s,id]=b.dataset.hw.split(":");if(confirm(s==="done"?"تأكيد إنك حوّلت المبلغ؟":"رفض الطلب ورجوع المبلغ للوكالة؟"))act("/admin/hostWithdrawSet",{id,status:s},()=>"تم ✅")};
+  $("hc-def").onclick=()=>haFill(null);
+  $("hc-save").onclick=()=>run(async()=>{
+    const salary=$("hc-salary").value.split("\n").map(l=>l.split(",").map(x=>Number(x.trim()))).filter(a=>a[0]>0&&a[1]>=0).map((a,i)=>({level:i+1,target:a[0],usd:a[1]}));
+    const exchange=$("hc-ex").value.split(",").map(x=>Number(x.trim())).filter(x=>x>0);
+    const methods=$("hc-methods").value.split("\n").map(l=>l.split("|").map(x=>x.trim())).filter(a=>a[0]&&a[1]).map(a=>({id:a[0],name:a[1],fee:a[2]||""}));
+    if(!salary.length||!exchange.length||!methods.length)return toast("الجداول مش مكتملة");
+    await db.ref("app_settings/hostAgency").set({rate:Math.floor(Number($("hc-rate").value))||40000,maxHosts:Math.floor(Number($("hc-max").value))||50,minWithdraw:Number($("hc-min").value)||1,salary,exchange,methods});
+    toast("تم حفظ الإعدادات ✅");
+  });
+})();
 /* ===== 🎁 منح إطار / دخولية بالـ ID ===== */
 function grFill(){
   const t=$("gr-type").value,src=(t==="frame"?FR:entCat())||{};
