@@ -1228,10 +1228,28 @@
   }
   async function stopLocalMic() {
     stopLocalVoiceMeter();
+    await unpublishAllMics();
     if (voice.localTrack) {
       try { if (voice.client && voice.client.connectionState === "CONNECTED") await voice.client.unpublish([voice.localTrack]); } catch (e) { /* */ }
       try { voice.localTrack.stop(); voice.localTrack.close(); } catch (e) { /* */ }
       voice.localTrack = null;
+    }
+  }
+  /* مايك واحد بس: لو طلبين جم مع بعض ياخدوا نفس التراك */
+  var micCreating = null;
+  function createMicOnce() {
+    if (!micCreating) micCreating = AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true })
+      .finally(function () { micCreating = null; });
+    return micCreating;
+  }
+  /* يشيل من النشر أي تراك مايك (ما عدا تراك الموسيقى) */
+  async function unpublishAllMics() {
+    if (!voice.client) return;
+    var list = (voice.client.localTracks || []).filter(function (t) { return !(RVM && RVM.t === t); });
+    for (var i = 0; i < list.length; i++) {
+      try { await list[i].setMuted(true); } catch (e) { /* */ }
+      try { if (voice.client.connectionState === "CONNECTED") await voice.client.unpublish([list[i]]); } catch (e) { /* */ }
+      if (list[i] !== voice.localTrack) { try { list[i].stop(); list[i].close(); } catch (e) { /* */ } }
     }
   }
   function isMyMicMutedNow(room, idx) {
@@ -1240,6 +1258,7 @@
   /* كتم حقيقي: نوقف إرسال الصوت للسيرفر (unpublish) فلا أحد يسمعك */
   async function muteLocalMic() {
     voice.localSpeaking = false;
+    await unpublishAllMics();
     if (!voice.localTrack) return;
     try { await voice.localTrack.setMuted(true); } catch (e) { /* */ }
     try {
@@ -1256,11 +1275,14 @@
     if (mySeatIdx < 0) { await stopLocalMic(); return false; }
     if (isMyMicMutedNow(room, mySeatIdx)) { await muteLocalMic(); return false; }
     try {
-      if (!voice.localTrack) voice.localTrack = await AgoraRTC.createMicrophoneAudioTrack({ AEC: true, ANS: true, AGC: true });
+      if (!voice.localTrack) voice.localTrack = await createMicOnce();
       try { await voice.localTrack.setEnabled(true); } catch (e) { /* */ }
       try { await voice.localTrack.setMuted(false); } catch (e) { /* */ }
       applyMicVolume();
       if ((voice.client.localTracks || []).indexOf(voice.localTrack) < 0) await voice.client.publish([voice.localTrack]);
+      /* لو عمل ميوت والمايك لسه بيفتح: اقفله فورًا */
+      room = getRoom(UI.roomId || UI.floatingRoomId);
+      if (isMyMicMutedNow(room, room ? seatIndexOf(room, S.me.id) : -1)) { await muteLocalMic(); return false; }
       startLocalVoiceMeter();
       resumeAllRemoteAudioTracks();
       return true;
@@ -1332,7 +1354,7 @@
         }
       }
       var room = getRoom(channelName);
-      if (room && seatIndexOf(room, S.me.id) >= 0) await publishLocalMic();
+      if (room && seatIndexOf(room, S.me.id) >= 0) await syncMicHardwareState();
       applyRoomSpeakerMuteState();
       setVoiceConnectionState(VOICE_STATES.CONNECTED, "متصل بالصوت — الجميع يسمع بعضه 🔊");
       return true;
