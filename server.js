@@ -372,7 +372,7 @@ async function cleanOldGiftBanners() {
 app.post("/luckySend", auth, async (req, res) => {
   const from = req.uid, b = req.body || {};
   const txId = String(b.txId || ""), roomId = String(b.roomId || ""), to = String(b.toUid || ""), giftId = String(b.giftId || "");
-  const qty = clamp(Math.floor(Number(b.qty) || 1), 1, 99);
+  const qty = clamp(Math.floor(Number(b.qty) || 1), 1, 999);
   if (!/^[A-Za-z0-9_-]{8,100}$/.test(txId) || !roomId || !to || !giftId) return res.status(400).json({ ok: false, error: "بيانات الهدية ناقصة" });
 
   const txRef = db.ref("luckyTx/" + from + "/" + txId);
@@ -417,27 +417,37 @@ app.post("/luckySend", auth, async (req, res) => {
     const dayNet0 = (Number(dv.out) || 0) - (Number(dv.in) || 0);
     /* ✅ سعر الهدية ثابت: بيتخصم كامل مع كل رمية (فاز أو خسر) ومبيترجعش أبداً. المحفظة بتاخد الجايزة بس كما هي. */
     const stakeBack = false;
-    const rolls = Array.from({ length: qty }, () => rollLuckMult(odds, tot)); /* السحب بيتم مرة واحدة قبل الـ transaction */
+    /* 🎯 زيادة بسيطة في الجوايز (luckyBoost، افتراضي 1.1 = +10%) من غير ما العائد يعدي 97% */
+    const wantBoost = clamp(Number(await getSetting("luckyBoost", 1.1)) || 1.1, 1, 1.5);
+    const boost = rtp > 0 ? Math.max(1, Math.min(wantBoost, 97 / rtp)) : 1;
+    /* 🎲 مش كل ضربة بتكسب (luckyHitChance) — والمحفظة بتاخد نسبة من الجايزة (luckyWalletShare) */
+    const hit = clamp(Number(await getSetting("luckyHitChance", 0.6)) || 0.6, 0.05, 1);
+    const share = clamp(Number(await getSetting("luckyWalletShare", 0.5)) || 0.5, 0.01, 1);
+    const isHit = secureRand() < hit;
+    const grossOf = (m) => Math.floor(price * m * boost / hit);
+    const netOf = (m) => Math.floor(grossOf(m) * share);
+    const rolls = Array.from({ length: qty }, () => isHit ? rollLuckMult(odds, tot) : 0); /* السحب بيتم مرة واحدة قبل الـ transaction */
 
     let outcome = null;
     const tr = await db.ref("luckyStats/" + giftId).transaction((cur) => {
       const s = Object.assign({ in: 0, out: 0, plays: 0, wins: 0, maxWin: 0 }, cur || {});
-      let net = dayNet0, payout = 0, back = 0, wins = 0, capped = false, wanted = 0, best = 0;
+      let net = dayNet0, payout = 0, back = 0, wins = 0, capped = false, wanted = 0, best = 0, gross = 0;
       const sb = stakeBack ? price : 0; /* سعر الهدية بيرجع مع كل فوز — وبيتحسب من سقف الصندوق عشان المنصة ما تفلّسش */
       for (const m of rolls) {
         s.in += price; s.plays += 1; net -= price;
-        let prize = Math.floor(price * m); wanted += prize;
+        let prize = netOf(m); wanted += prize; let full = grossOf(m);
         const room = Math.min(Math.floor(s.in * poolCap / 100 + reserve - s.out), dailyCap > 0 ? Math.floor(dailyCap - net) : Infinity);
         if (prize > 0 && prize + sb > room) {
           capped = true;
-          const alt = odds.map((o) => Math.floor(price * o.mult)).filter((x) => x > 0 && x + sb <= room && x <= prize).sort((a, z) => z - a)[0];
-          prize = alt != null ? alt : 0;
+          const alt = odds.map((o) => ({ n: netOf(o.mult), g: grossOf(o.mult) })).filter((x) => x.n > 0 && x.n + sb <= room && x.n <= prize).sort((a, z) => z.n - a.n)[0];
+          prize = alt ? alt.n : 0; full = alt ? alt.g : 0;
         }
+        if (prize > 0) gross += full;
         const bk = prize > 0 ? sb : 0;
         s.out += prize + bk; net += prize + bk; payout += prize; back += bk;
         if (prize > 0) { wins += 1; s.wins += 1; if (prize > s.maxWin) s.maxWin = prize; if (prize > best) best = prize; }
       }
-      outcome = { payout, back, wins, capped, wanted, best };
+      outcome = { payout, back, wins, capped, wanted, best, gross };
       return s;
     });
     if (!tr.committed || !outcome) { await refund(from, spent); return bail(500, { ok: false, error: "تعذر حساب النتيجة — تم رد الرصيد" }); }
@@ -494,7 +504,7 @@ app.post("/luckySend", auth, async (req, res) => {
       }
     } catch (be) { console.error("[luckySend] banner", be); }
 
-    const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, stakeBack: outcome.back, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
+    const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, gross: outcome.gross, stakeBack: outcome.back, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
     await txRef.set({ status: "done", result, t: Date.now() }).catch(() => {});
     return res.json(result);
   } catch (e) {

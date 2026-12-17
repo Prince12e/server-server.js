@@ -6685,7 +6685,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       '<img class="fr" alt="" src="' + LP_FRAME_SRC + '">' +
       '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
       (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') +
-      (res.cost != null ? '<div class="s">سعر الهدية: ' + fmtCoins(Number(res.cost)) + '</div>' : '') +
+      (Number(res.gross) > Number(res.payout) ? '<div class="s">الجايزة: ' + fmtCoins(Number(res.gross)) + ' — دخل محفظتك: ' + fmtCoins(Number(res.payout)) + '</div>' : '') +
+      (res.cost != null ? '<div class="s">إجمالي الهدية: ' + fmtCoins(Number(res.cost)) + '</div>' : '') +
       '</div>' +
       '<img class="tg" alt="" src="' + LP_TIGER_SRC + '">';
     if (okPhoto) el.firstChild.style.backgroundImage = "url('" + photo + "')";
@@ -7151,7 +7152,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!job.combo) { cbPending = 0; cbJob = null; } /* اختيار هدية جديدة = إلغاء أي ضغطات كومبو متراكمة للهدية القديمة */
     giftBusy = true;
     var sentTo = [], failMsg = "", giftDiamonds = 0, pre = {};
-    var lkPay = 0, lkBack = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0, lkBal = null;
+    var lkGross = 0, lkPay = 0, lkBack = 0, lkCost = 0, lkRef = 0, lkWins = 0, lkOk = 0, lkBal = null;
     if (lucky) {
       /* الهدايا تطير فوراً، وكل الطلبات تتبعت مع بعض (مش واحد ورا التاني) = سلاسة حتى مع "الجميع" */
       startLuckyMode();
@@ -7179,7 +7180,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           }
           if (Number(res.diamonds) > 0) { giftDiamonds += Number(res.diamonds); if (to === me) S.me.diamonds = Math.max(0, Number(S.me.diamonds || 0)) + Number(res.diamonds); }
           try { renderTop(); } catch (e) { /* */ }
-          lkOk++; if (res.balance != null) lkBal = Number(res.balance); lkPay += Number(res.payout) || 0; lkBack += Number(res.stakeBack) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
+          lkOk++; if (res.balance != null) lkBal = Number(res.balance); lkPay += Number(res.payout) || 0; lkGross += Number(res.gross) || 0; lkBack += Number(res.stakeBack) || 0; lkCost += price * qty; lkRef += Number(res.refunded) || 0; lkWins += Number(res.wins) || 0;
           broadcastLuckyFx(r, g, to, res, qty, price, job.targets.length);
         } else {
           /* الكمية كلها في طلب واحد (قبل كده كان طلب لكل قطعة = تعليق عند ×100). لو السيرفر قديم ومش بيدعم qty بنكمّل واحد واحد */
@@ -7214,7 +7215,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
       toast(lmsg);
       if (lkPay > 0 && !(lkRef > 0)) playWinSound();
-      if (lkPay > 0 && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, cost: price });
+      if (lkPay > 0 && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, cost: lkCost, gross: lkGross }); /* إجمالي المدفوع: السعر × الكمية × المستلمين */
     }
     if (failMsg) toast(failMsg);
     if (!sentTo.length) return false;
