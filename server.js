@@ -1361,8 +1361,9 @@ app.post("/agent/send", auth, async (req, res) => {
    hostWithdrawals/*       = { agency, amount, method, account, holder, status, t }
    users/{uid}/hostRole    = owner | host | invited          (يكتبها السيرفر فقط)
    الإعدادات في app_settings/hostAgency (بتتعدل من لوحة التحكم). */
+const HA_LUCKY_TARGET_PCT = 5;
 const HA_DEFAULT = {
-  rate: 100000, maxHosts: 50, minWithdraw: 1, giftPct: 100, luckyPct: 10,
+  rate: 100000, maxHosts: 50, minWithdraw: 1, giftPct: 100, luckyPct: 5,
   salary: [
     { level: 1, target: 1000000, usd: 10 }, { level: 2, target: 2000000, usd: 20 }, { level: 3, target: 3000000, usd: 30 },
     { level: 4, target: 4000000, usd: 40 }, { level: 5, target: 5000000, usd: 50 }, { level: 6, target: 6000000, usd: 60 },
@@ -1386,7 +1387,7 @@ async function haConfig() {
     maxHosts: Number(v.maxHosts) > 0 ? Math.floor(Number(v.maxHosts)) : HA_DEFAULT.maxHosts,
     minWithdraw: Number(v.minWithdraw) > 0 ? Number(v.minWithdraw) : HA_DEFAULT.minWithdraw,
     giftPct: v.giftPct != null && Number.isFinite(Number(v.giftPct)) ? clamp(Number(v.giftPct), 0, 1000) : HA_DEFAULT.giftPct,
-    luckyPct: v.luckyPct != null && Number.isFinite(Number(v.luckyPct)) ? clamp(Number(v.luckyPct), 0, 1000) : HA_DEFAULT.luckyPct,
+    luckyPct: HA_LUCKY_TARGET_PCT, /* 🔒 ثابت: هدية الحظ بتدخل التارجت بـ 5% من قيمتها بس (300 → 15)، مهما كانت القيمة القديمة المخزنة في الإعدادات */
     salary: salary.length ? salary : HA_DEFAULT.salary,
     exchange: exchange.length ? exchange : HA_DEFAULT.exchange,
     methods: methods.length ? methods : HA_DEFAULT.methods,

@@ -348,7 +348,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
           <label class="grow">أقصى عدد مضيفين<input id="hc-max" type="number" min="1" /></label>
           <label class="grow">أقل مبلغ سحب $<input id="hc-min" type="number" min="0.01" step="0.01" /></label></div>
         <div class="row" style="margin-top:8px"><label class="grow">نسبة احتساب الهدايا العادية في تارجت المضيف %<input id="hc-gp" type="number" min="0" max="1000" /></label>
-          <label class="grow">نسبة احتساب هدايا الحظ في التارجت %<input id="hc-lp" type="number" min="0" max="1000" /></label></div>
+          <label class="grow">نسبة احتساب هدايا الحظ في التارجت % (ثابتة 5% من السيرفر)<input id="hc-lp" type="number" min="0" max="1000" /></label></div>
         <label style="margin-top:8px">جدول المضيفين — سطر لكل مستوى: التارجت,الراتب$<textarea id="hc-salary" rows="6"></textarea></label>
         <label style="margin-top:8px">مبالغ الاستبدال بالدولار (مفصولة بفاصلة)<input id="hc-ex" type="text" /></label>
         <label style="margin-top:8px">طرق السحب — سطر لكل طريقة: id|الاسم|الرسوم<textarea id="hc-methods" rows="7"></textarea></label>
@@ -1482,7 +1482,7 @@ async function agLoad(){
 
 
 /* ===== 🏢 وكالات المضيفين ===== */
-const HA_DEF={rate:100000,maxHosts:50,minWithdraw:1,giftPct:100,luckyPct:10,salary:[[1000000,10],[2000000,20],[3000000,30],[4000000,40],[5000000,50],[6000000,60]],exchange:[10,20,30,40,50,60],
+const HA_DEF={rate:100000,maxHosts:50,minWithdraw:1,giftPct:100,luckyPct:5,salary:[[1000000,10],[2000000,20],[3000000,30],[4000000,40],[5000000,50],[6000000,60]],exchange:[10,20,30,40,50,60],
   methods:[["payoneer","Payoneer","0.5% لكل معاملة"],["usdt","USDT-TRC20","5% - 7% لكل معاملة"],["pix","PIX","1.5$ + 0.38% لكل معاملة"],["dana","DANA","2.5% لكل معاملة"],["bank","Bank","1%~2.5% لكل معاملة"],["gcash","GCash","3% لكل معاملة"],["vodafone","Vodafone","3% لكل معاملة"]]};
 function haFill(c){
   const arr=x=>Array.isArray(x)?x:(x&&typeof x==="object"?Object.values(x):[]);

@@ -942,7 +942,7 @@
         return '<div style="display:flex;text-align:center;margin-top:5px;border-radius:10px;background:' + (hit ? "linear-gradient(#ffe08a,#f0a830)" : "linear-gradient(#e6b35c,#b9792a)") + ';color:#fff;font-weight:800;padding:9px 4px"><div style="flex:1">' + s.level + '</div><div style="flex:1.4">' + s.target.toLocaleString("en-US") + ' 🪙</div><div style="flex:1">' + s.usd + ' دولار</div></div>';
       }).join("");
       return '<div style="background:linear-gradient(#2b1a5e,#4b2a9a);border-radius:18px;padding:12px;color:#fff;margin-bottom:12px"><div style="text-align:center;font-weight:800;font-size:17px;color:#ffd979;margin-bottom:8px">❄️ جدول المضيفين ❄️</div>' +
-        '<div style="display:flex;text-align:center;font-size:13px;gap:4px"><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">المستوى</div><div style="flex:1.4;background:#2aa6a0;border-radius:8px;padding:6px">التارجت</div><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">راتب المضيف</div></div>' + rows + '<div style="text-align:center;font-size:12px;opacity:.85;margin-top:10px">الهدايا بتتحسب في التارجت: هدية عادية ' + (cfg.giftPct != null ? cfg.giftPct : 100) + '% — هدية الحظ ' + (cfg.luckyPct != null ? cfg.luckyPct : 100) + '%</div></div>';
+        '<div style="display:flex;text-align:center;font-size:13px;gap:4px"><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">المستوى</div><div style="flex:1.4;background:#2aa6a0;border-radius:8px;padding:6px">التارجت</div><div style="flex:1;background:#d9607a;border-radius:8px;padding:6px">راتب المضيف</div></div>' + rows + '<div style="text-align:center;font-size:12px;opacity:.85;margin-top:10px">الهدايا بتتحسب في التارجت: هدية عادية ' + (cfg.giftPct != null ? cfg.giftPct : 100) + '% — هدية الحظ ' + (cfg.luckyPct != null ? cfg.luckyPct : 5) + '%</div></div>';
     };
     var POLICY = ["الارتباط الحصري: يُسمح لكل مضيف بالانضمام إلى وكالة واحدة فقط في نفس الوقت. وفي حال مخالفة هذه القاعدة، سيتم خصم كامل راتب المخالف.",
       "حيادية المنصة: يُمنع مناقشة أو الترويج لسياسات أي منصة أخرى داخل منصة REAL VOICE. وفي حال المخالفة، سيتم خصم كامل الراتب وجميع المكافآت.",
@@ -5983,17 +5983,24 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       row("vs-mic", "🎙️ صوت المايك (صوتك)", micV, 200) +
       row("vs-spk", "🔊 صوت الغرفة (الأعضاء)", spkV, 200) +
       row("vs-mus", "🎵 صوت الموسيقى", musV, 100) +
-      "<div class='actlist'><button id='vs-mute' type='button'>" + (UI.micMuted ? "🎙️ فك كتم المايك" : "🔇 كتم المايك") + "</button>" +
+      row("vs-win", "🏆 صوت المكسب", Math.round(winSndVol() * 100), 100) +
+      "<div class='actlist'><button id='vs-winsnd' type='button'>" + (winSndOn() ? "🏆 إيقاف صوت المكسب" : "🏆 تشغيل صوت المكسب") + "</button>" +
+      "<button id='vs-winbn' type='button'>" + (winBannerOn() ? "🎞️ إخفاء الشريط العلوي" : "🎞️ إظهار الشريط العلوي") + "</button>" +
+      "<button id='vs-mute' type='button'>" + (UI.micMuted ? "🎙️ فك كتم المايك" : "🔇 كتم المايك") + "</button>" +
       "<button id='vs-spkmute' type='button'>" + (UI.roomSpeakerMuted ? "🔊 تشغيل السماعة" : "🔇 كتم السماعة") + "</button>" +
       "<button id='vs-reset' type='button'>↺ إعادة الضبط</button></div>" +
       "<div class='meta' style='text-align:center'>ضغطة على أيقونة المايك = كتم / فك الكتم، وضغطة مطوّلة = هذه الشاشة</div>");
     function bind(id, fn) { var el = $(id); if (!el) return; el.oninput = function () { var v = Number(this.value); $(id + "-v").textContent = v + "%"; fn(v); }; }
     bind("vs-mic", function (v) { UI.micVolume = v; applyMicVolume(); });
     bind("vs-spk", function (v) { UI.roomVolume = v; applyRoomSpeakerMuteState(); resumeAllRemoteAudioTracks(); });
+    var winPv = 0;
+    bind("vs-win", function (v) { rvPrefSet("winsndv", v); winSoundInit(); clearTimeout(winPv); winPv = setTimeout(function () { playWinSound(true); }, 250); });
+    $("vs-winsnd").onclick = function () { rvPrefSet("winsnd", winSndOn() ? "0" : "1"); rvSyncWinPills(); closeSheet(); toast(winSndOn() ? "🏆 صوت المكسب شغال" : "🔇 صوت المكسب مقفول"); };
+    $("vs-winbn").onclick = function () { rvPrefSet("winbn", winBannerOn() ? "0" : "1"); rvSyncWinPills(); closeSheet(); toast(winBannerOn() ? "🎞️ الشريط العلوي ظاهر" : "الشريط العلوي مخفي"); };
     bind("vs-mus", function (v) { UI.musicVolume = v / 100; if (musicState.roomAudio) { try { musicState.roomAudio.volume = Math.max(0, Math.min(1, v / 100)); } catch (e) { /* */ } } });
     $("vs-mute").onclick = function () { closeSheet(); if (r && seatIndexOf(r, S.me.id) >= 0) toggleMic(); else toast("اجلس على مقعد أولاً"); };
     $("vs-spkmute").onclick = function () { closeSheet(); UI.roomSpeakerMuted = !UI.roomSpeakerMuted; applyRoomSpeakerMuteState(); };
-    $("vs-reset").onclick = function () { UI.micVolume = 100; UI.roomVolume = 100; UI.musicVolume = 0.7; applyMicVolume(); applyRoomSpeakerMuteState(); resumeAllRemoteAudioTracks(); closeSheet(); toast("تمت إعادة ضبط الصوت"); };
+    $("vs-reset").onclick = function () { rvPrefSet("winsndv", Math.round(WIN_SOUND_VOL * 100)); UI.micVolume = 100; UI.roomVolume = 100; UI.musicVolume = 0.7; applyMicVolume(); applyRoomSpeakerMuteState(); resumeAllRemoteAudioTracks(); closeSheet(); toast("تمت إعادة ضبط الصوت"); };
   }
 
   function toggleMic() {
@@ -6574,8 +6581,6 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (ev) {
         if (ev.emo) { if (S && S.me && String(ev.uid) !== String(S.me.id)) showEmotion(ev); }
         else if (ev.lc) {
-            /* صوت المكسب لكل اللي في الغرفة (اللي كسب بيسمعه من مكان تاني) */
-            if (Number(ev.win) > 0 && !UI.roomSpeakerMuted && S && S.me && String(ev.from) !== String(S.me.id)) playWinSound();
             showLuckyFx(ev);
           } else queueGiftFx(ev);
       }
@@ -6888,6 +6893,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       layer = $("rv-gb-layer");
       if (!layer) { layer = document.createElement("div"); layer.id = "rv-gb-layer"; document.body.appendChild(layer); }
       el = gbBuild(ev); layer.appendChild(el);
+      if (Number(ev.win) > 0) playWinSound(); /* الشريط ظهر = صوت المكسب */
     } catch (e) { /* خطأ في شريط واحد ما يوقفش الباقي */
       try { console.error("[giftBanner] build failed", e); } catch (x) { /* */ }
       gbBusy = false; setTimeout(gbNext, 150); return;
@@ -6927,6 +6933,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     lpLastAt = Date.now();
     if (bigFxBusy()) { setTimeout(function () { showLuckyPopup(res); }, 600); return; }
     ensureGiftBannerStyle();
+    playWinSound(); /* النافذة ظهرت = صوت المكسب */
     var old = $("rv-lp"); if (old) old.parentNode.removeChild(old);
     clearTimeout(lpTimer);
     var me = (S && S.me) || {}, photo = String(me.photo || "");
@@ -6979,6 +6986,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (prev && tn - prev.t < (prev.app !== fromApp ? 15000 : 1500)) return;
     gbSeen["sig:" + sig] = { t: tn, app: fromApp };
     lwLocalAdd(ev); /* كارت المكسب يظهر في شات أي غرفة مفتوحة، مش بس غرفة الفايز */
+    if (!winBannerOn()) return; /* المستخدم قفل الشريط العلوي */
     if (isWin) gbQueue = gbQueue.filter(function (q) { return !(Number(q.win) > 0 && q.from && q.from === ev.from && (q.giftId || q.gid) === (ev.giftId || ev.gid)); });
     if (gbQueue.length >= 8) gbQueue.shift(); /* منع التكدس */
     if (!ev.kind && Number(ev.tier) >= 100) gbQueue.unshift(ev); else gbQueue.push(ev);
@@ -7364,12 +7372,26 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   /* المتصفح بيسمح بالصوت بعد لمسة من المستخدم */
   document.addEventListener("pointerdown", winSoundInit, true);
-  function playWinSound() {
-    if (!winCtx || !winBuf) return;
+  /* ===== إعدادات المستخدم: صوت المكسب (تشغيل/مستوى) + ظهور الشريط العلوي — محفوظة على الجهاز ===== */
+  function rvPrefGet(k, d) { try { var v = global.localStorage.getItem("rv_" + k); return v == null ? d : v; } catch (e) { return d; } }
+  function rvPrefSet(k, v) { try { global.localStorage.setItem("rv_" + k, String(v)); } catch (e) { /* */ } }
+  function winSndOn() { return rvPrefGet("winsnd", "1") !== "0"; }
+  function winBannerOn() { return rvPrefGet("winbn", "1") !== "0"; }
+  function winSndVol() { var raw = rvPrefGet("winsndv", ""), v = Number(raw); return (raw !== "" && isFinite(v)) ? Math.max(0, Math.min(1, v / 100)) : WIN_SOUND_VOL; }
+  function rvSyncWinPills() {
+    var a = $("room-winsnd-btn"), b = $("room-winbn-btn");
+    if (a) a.textContent = "🏆 صوت المكسب: " + (winSndOn() ? "شغال" : "مقفول");
+    if (b) b.textContent = "🎞️ الشريط العلوي: " + (winBannerOn() ? "ظاهر" : "مخفي");
+  }
+  var winLastAt = 0;
+  /* الصوت بيطلع بس مع ظهور شريط فوز (الشريط العلوي أو نافذة "ربحت" اللي في النص) — مش مع كل مكسب */
+  function playWinSound(preview) {
+    if (!winSndOn() || !winCtx || !winBuf) return;
+    if (!preview) { if (UI.roomSpeakerMuted) return; var tn = Date.now(); if (tn - winLastAt < 1200) return; winLastAt = tn; } /* شريط + نافذة في نفس اللحظة = صوت واحد */
     try {
       if (winCtx.state !== "running") winCtx.resume();
       if (winSrc) winSrc.stop(); /* مع الكومبو: صوت واحد بس من غير تراكم */
-      var g = winCtx.createGain(); g.gain.value = WIN_SOUND_VOL; g.connect(winCtx.destination);
+      var g = winCtx.createGain(); g.gain.value = winSndVol(); g.connect(winCtx.destination);
       winSrc = winCtx.createBufferSource(); winSrc.buffer = winBuf; winSrc.connect(g); winSrc.start(0);
     } catch (e) { /* */ }
   }
@@ -7523,7 +7545,6 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       }
       /* رسالة "ربحت …" اتشالت من الشات والتوست — نافذة الفوز كفاية. التوست فقط لرد الرصيد عند السقف */
       if (lkRef > 0 && lmsg) toast(lmsg);
-      if (lkPay > 0 && !(lkRef > 0)) playWinSound();
       if (lkPay > 0 && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, cost: lkCost, gross: lkGross }); /* إجمالي المدفوع: السعر × الكمية × المستلمين */
     }
     if (failMsg) { toast(failMsg); if (lucky) refreshMyWallet(); } /* الخصم الفوري كان تقديري — نرجّع الرصيد الحقيقي */
@@ -8385,6 +8406,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       };
     });
     on("room-presence-btn", presenceSheet);
+    on("room-winsnd-btn", function () { rvPrefSet("winsnd", winSndOn() ? "0" : "1"); rvSyncWinPills(); toast(winSndOn() ? "🏆 صوت المكسب شغال" : "🔇 صوت المكسب مقفول"); if (winSndOn()) { winSoundInit(); playWinSound(true); } });
+    on("room-winbn-btn", function () { rvPrefSet("winbn", winBannerOn() ? "0" : "1"); rvSyncWinPills(); toast(winBannerOn() ? "🎞️ الشريط العلوي ظاهر" : "الشريط العلوي مخفي"); });
+    rvSyncWinPills();
     on("room-speaker-dock", function () { var b = $("room-speaker-btn"); if (b) b.click(); });
     on("room-speaker-btn", function () { UI.roomSpeakerMuted = !UI.roomSpeakerMuted; applyRoomSpeakerMuteState(); toast(UI.roomSpeakerMuted ? "\u062a\u0645 \u0643\u062a\u0645 \u0627\u0644\u0633\u0645\u0627\u0639\u0629" : "\u062a\u0645 \u062a\u0634\u063a\u064a\u0644 \u0627\u0644\u0633\u0645\u0627\u0639\u0629"); });
     on("audio-unlock-btn", function () { resumeAllRemoteAudioTracks(); showAudioUnlockBar(false); });
