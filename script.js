@@ -5865,6 +5865,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("room-title").textContent = r.name || "REAL VOICE";
     $("room-right-id").textContent = roomDisplayId(r);
     var bgb = $("room-bg-btn"); if (bgb) bgb.classList.toggle("hidden", r.owner !== S.me.id);
+    var hrb = $("room-hearts-reset"); if (hrb) hrb.classList.toggle("hidden", r.owner !== S.me.id);
     var fc = $("room-flag-chip"); if (fc) { fc.textContent = flagEmoji(roomCountryCode(r)); fc.title = "دولة الغرفة: " + countryName(roomCountryCode(r)); }
     $("room-online-count").textContent = count(r);
     var tp = $("room-topic"); if (tp) tp.textContent = r.desc || r.topic || "\u0627\u0633\u062a\u0645\u0639 \u0625\u0644\u0649 \u0627\u0644\u0623\u063a\u0627\u0646\u064a \u0648\u062a\u062d\u062f\u062b \u0645\u0639\u064b\u0627";
@@ -7384,8 +7385,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   async function sendOneNormal(r, g, to, qty) {
     return await callEconomyApi("sendGift", { roomId: r.id, toUid: to, giftId: g.id, qty: qty || 1 });
   }
-  async function sendOneLucky(r, g, to, qty, uq) {
-    var txId = newTxId(), body = { txId: txId, roomId: r.id, toUid: to, giftId: g.id, qty: qty, uq: Math.max(1, Math.min(qty, Number(uq) || qty)) };
+  async function sendOneLucky(r, g, to, qty, uq, seats) {
+    var txId = newTxId(), body = { txId: txId, roomId: r.id, toUid: to, giftId: g.id, qty: qty, seats: Math.max(1, Math.min(20, Number(seats) || 1)), uq: Math.max(1, Math.min(qty, Number(uq) || qty)) };
     var res = await callEconomyApi("luckySend", body);
     if (res && res.network) { await new Promise(function (ok) { setTimeout(ok, 1200); }); res = await callEconomyApi("luckySend", body); } /* نفس txId = آمن من التكرار */
     return res;
@@ -7432,7 +7433,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (job.targets.length > 1) { try { S._walletWt = Date.now(); S.me.coins = Math.max(0, Number(S.me.coins || 0) - Math.min(Number(S.me.coins || 0), price * qty * job.targets.length)); renderTop(); } catch (e) { /* */ } } /* خصم الإجمالي (السعر × المستلمين × الكمية) يظهر فوراً */
       job.targets.forEach(function (t) {
         luckyFly({ from: me, to: t, e: g.e, img: g.image, gid: g.id, q: qty, all: job.targets.length > 1 ? 1 : 0 });
-        pre[t] = sendOneLucky(r, g, t, qty, uq).catch(function () { return { ok: false, network: true, error: "لا يوجد اتصال بالإنترنت" }; });
+        pre[t] = sendOneLucky(r, g, t, qty, uq, job.targets.length).catch(function () { return { ok: false, network: true, error: "لا يوجد اتصال بالإنترنت" }; });
       });
     }
     try {
@@ -8296,6 +8297,15 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }, "change");
     on("room-photo-btn", function () { var r = getRoom(UI.roomId); if (r && isRoomModOrOwner(r, S.me.id)) $("room-photo-input").click(); else toast("\u0644\u0644\u0645\u0634\u0631\u0641\u064a\u0646 \u0641\u0642\u0637"); });
     on("room-bg-btn", rbgOpenSheet);
+    /* 🧹 صاحب الغرفة بيصفّر الأرقام (القلوب) اللي تحت أسماء المقاعد — بتتمسح من الداتا بيز فبتتصفّر عند الكل */
+    on("room-hearts-reset", function () {
+      var r = getRoom(UI.roomId); if (!r) return;
+      if (r.owner !== S.me.id) { toast("\u0644\u0635\u0627\u062d\u0628 \u0627\u0644\u063a\u0631\u0641\u0629 \u0641\u0642\u0637"); return; }
+      if (!global.confirm("\u062a\u0635\u0641\u064a\u0631 \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0644\u064a \u062a\u062d\u062a \u0623\u0633\u0645\u0627\u0621 \u0627\u0644\u0645\u0642\u0627\u0639\u062f \u0639\u0646\u062f \u0627\u0644\u0643\u0644\u061f")) return;
+      var p = (cloud.on && cloud.db && !UI.isGuest) ? roomRef(r.id).child("seatHearts").remove() : Promise.resolve();
+      Promise.resolve(p).then(function () { r.seatHearts = {}; try { renderRoom(); } catch (e) { /* */ } saveLocal(); toast("\ud83e\uddf9 \u062a\u0645 \u062a\u0635\u0641\u064a\u0631 \u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0644\u0644\u062c\u0645\u064a\u0639"); })
+        .catch(function () { toast("\u062a\u0639\u0630\u0631 \u0627\u0644\u062a\u0635\u0641\u064a\u0631"); });
+    });
     on("room-bg-input", function () { var f = this.files && this.files[0]; this.value = ""; if (f) rbgUpload(f); }, "change");
     on("room-photo-input", function () {
       var f = this.files && this.files[0], r = getRoom(UI.roomId); if (!f || !r) return;

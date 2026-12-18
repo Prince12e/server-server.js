@@ -425,7 +425,8 @@ function luckWinChance(targetPct, em, st, price, maxW) {
    - الجايزة = إجمالي الهدية (السعر × الكمية) × المضاعف، بتدخل المحفظة كاملة وبتظهر في الشريط لو ضربة كبيرة.
    - bigShare = نسبة العائد اللي بتيجي من الضربات الكبيرة (luckyBigShare، افتراضي 65%) والباقي من المكاسب الصغيرة.
    - الاحتمالات محسوبة عشان العائد الكلي = العائد المستهدف بالظبط، وفيه ضابط تكيّفي خفيف. */
-function luckRollsTiered(tiers, T, st, price, qty, bigFrom, maxW, bigShare) {
+function luckRollsTiered(tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats) {
+  seats = Math.max(1, Math.floor(Number(seats) || 1));
   const small = tiers.filter((o) => o.m < bigFrom), big = tiers.filter((o) => o.m >= bigFrom);
   const smallTot = small.reduce((a, o) => a + o.w, 0), bigTot = big.reduce((a, o) => a + o.w, 0);
   const Es = smallTot > 0 ? small.reduce((a, o) => a + o.m * o.w, 0) / smallTot : 0;
@@ -436,12 +437,14 @@ function luckRollsTiered(tiers, T, st, price, qty, bigFrom, maxW, bigShare) {
   const shB = Eb > 0 ? (Es > 0 ? bigShare : 1) : 0;
   const q = Eb > 0 ? clamp(tf * shB / Eb * f, 0, 0.6) : 0; /* احتمال ضربة كبيرة للإرسال */
   const ps = Es > 0 ? clamp(tf * (1 - shB) / Es * f, 0, Math.min(maxW, 1 - q)) : 0; /* احتمال مكسب صغير للإرسال */
+  /* 🪑 المقاعد: كل مقعد بيبعت طلب لوحده، فاحتمال الفوز لكل طلب بيتقسم على عدد المقاعد والجايزة بتتضرب فيه = المضاعف على إجمالي كل المقاعد.
+     العائد الكلي (RTP) بيفضل زي ما هو بالظبط (احتمال ÷ N × جايزة × N). */
   const rolls = Array.from({ length: qty }, () => 0);
   let ev = 0;
   const u = secureRand();
-  if (u < q) ev = rollLuckMult(big.map((o) => ({ mult: o.m, pct: o.w })), bigTot);
-  else if (u < q + ps) ev = rollLuckMult(small.map((o) => ({ mult: o.m, pct: o.w })), smallTot);
-  if (ev > 0) rolls[qty - 1] = ev * qty;
+  if (u < q / seats) ev = rollLuckMult(big.map((o) => ({ mult: o.m, pct: o.w })), bigTot);
+  else if (u < (q + ps) / seats) ev = rollLuckMult(small.map((o) => ({ mult: o.m, pct: o.w })), smallTot);
+  if (ev > 0) rolls[qty - 1] = ev * qty * seats;
   return { rolls, ev, q, ps };
 }
 async function cleanOldGiftBanners() {
@@ -516,7 +519,8 @@ app.post("/luckySend", auth, async (req, res) => {
       const st = (await db.ref("luckyStats/" + giftId).once("value")).val() || {};
       const bigFrom = Math.max(1, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
       const bigShare = clamp(Number(await getSetting("luckyBigShare", 0.65)) || 0.65, 0.05, 0.95);
-      const lr = luckRollsTiered(ct.tiers, T, st, price, qty, bigFrom, maxW, bigShare);
+      const seats = clamp(Math.floor(Number(b.seats) || 1), 1, 20);
+      const lr = luckRollsTiered(ct.tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats);
       capOdds = ct.odds;
       grossOf = (m) => Math.floor(price * m);
       netOf = grossOf;
