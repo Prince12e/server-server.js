@@ -705,7 +705,25 @@
       });
     } catch (e) { setVoiceConnectionState(VOICE_STATES.FAILED, "\u062a\u0639\u0630\u0631 \u062a\u0647\u064a\u0626\u0629 \u0645\u062d\u0631\u0643 \u0627\u0644\u0635\u0648\u062a"); }
   }
-  async function fetchRtcToken(channelName, uidNum, roleName) {
+  var RTC_CACHE = {};
+  function fetchRtcToken(channelName, uidNum, roleName) {
+    var k = channelName + "|" + uidNum + "|" + (roleName || "publisher"), c = RTC_CACHE[k];
+    if (c && c.exp > Date.now()) return c.p;
+    var p = fetchRtcTokenRaw(channelName, uidNum, roleName);
+    RTC_CACHE[k] = { p: p, exp: Date.now() + 4 * 3600 * 1000 }; /* التصريح صالح 6 ساعات */
+    p.catch(function () { if (RTC_CACHE[k] && RTC_CACHE[k].p === p) delete RTC_CACHE[k]; });
+    return p;
+  }
+  /* تسخين السيرفر + تجهيز التصريح قبل الدخول عشان الصوت يتصل فوراً */
+  var rtcWarmed = 0;
+  function rvWarmApi() {
+    if (Date.now() - rtcWarmed < 240000) return; rtcWarmed = Date.now();
+    try { fetch(ECONOMY_API_BASE + "/health", { method: "GET", cache: "no-store" }).catch(function () { /* */ }); } catch (e) { /* */ }
+  }
+  function rvPrefetchRtc(roomId) {
+    try { if (S && S.me && roomId) fetchRtcToken(roomId, uidToAgoraNum(S.me.id), "publisher").catch(function () { /* */ }); } catch (e) { /* */ }
+  }
+  async function fetchRtcTokenRaw(channelName, uidNum, roleName) {
     var idToken = await getIdTokenOrNull();
     var headers = { "Content-Type": "application/json" };
     if (idToken) headers["Authorization"] = "Bearer " + idToken;
@@ -1360,7 +1378,7 @@
       setVoiceConnectionState(VOICE_STATES.CONNECTED, "متصل بالصوت — الجميع يسمع بعضه 🔊");
       return true;
     } catch (e) {
-      failed = true;
+      failed = true; RTC_CACHE = {}; /* لو فشل نمسح التصريح المحفوظ ونجيب واحد جديد في المحاولة الجاية */
       try { console.error("[voice] join فشل:", e); } catch (x) { /* */ }
       var why = voice.lastError || (e && (e.code || e.message)) || "";
       setVoiceConnectionState(VOICE_STATES.FAILED, "فشل الاتصال الصوتي" + (why ? " (" + why + ")" : "") + " — بنعيد المحاولة");
@@ -2070,6 +2088,7 @@
     cloud.synced = true;
     UI.loadingRooms = true;
     initializeMyWallet();
+    try { rvWarmApi(); } catch (e) { /* */ }
 
     onDb("wallet_balance", cloud.db.ref("economy/wallets/" + myId), "value", function (snap) {
       var w = snap.val() || {};
@@ -2293,11 +2312,16 @@
     });
 
     /* تجميع تحديثات الغرف: رسم واحد كل 300ms بدل رسم مع كل كتابة (سبب التهنيج مع الكومبو) */
-    var roomsSnap = null, roomsTimer = null, roomsLast = 0, pagesLast = 0;
-    function applyRooms(rs) {
+    var roomsRaw = {}, roomsNorm = {}, roomsDirty = {}, roomsInit = false, roomsTimer = null, roomsLast = 0, pagesLast = 0;
+    function applyRooms() {
       UI.loadingRooms = false; UI.roomsSynced = true;
-      var val = rs.val() || {};
-      var list = Object.keys(val).map(function (rid) { return normalizeRoom(rid, val[rid]); });
+      /* تحديث تدريجي: بنعيد معالجة الغرف اللي اتغيرت بس بدل كل الغرف مع كل دخول/خروج (ده كان سبب التهنيج) */
+      Object.keys(roomsDirty).forEach(function (rid) {
+        var raw = roomsRaw[rid];
+        if (raw && typeof raw === "object") roomsNorm[rid] = normalizeRoom(rid, raw); else delete roomsNorm[rid];
+      });
+      roomsDirty = {};
+      var list = Object.keys(roomsNorm).sort().map(function (rid) { return roomsNorm[rid]; });
       S.rooms = dedupeRoomsList(list);
       syncGiftRankListeners(S.rooms);
       if (UI.roomId) {
@@ -2338,13 +2362,19 @@
       else if (UI.page === "rooms") renderRooms();
       else if (UI.page === "messages") renderMessages();
     }
-    onDb("app", cloud.db.ref("rooms"), "value", function (rs) {
-      roomsSnap = rs;
-      if (roomsTimer) return;
-      var wait = (CB && CB.job ? 800 : 300) - (Date.now() - roomsLast); /* أثناء الكومبو: رسم الغرف كل 0.8ث بدل 0.3ث */
-      var run = function () { roomsTimer = null; roomsLast = Date.now(); if (cloud.on && S && S.me) applyRooms(roomsSnap); };
+    function scheduleRooms() {
+      if (!roomsInit || roomsTimer) return;
+      var wait = (CB && CB.job ? 800 : 400) - (Date.now() - roomsLast); /* أثناء الكومبو: رسم الغرف كل 0.8ث */
+      var run = function () { roomsTimer = null; roomsLast = Date.now(); if (cloud.on && S && S.me) applyRooms(); };
       if (wait <= 0) run(); else roomsTimer = setTimeout(run, wait);
-    });
+    }
+    var roomsRef = cloud.db.ref("rooms");
+    function roomChanged(snap) { roomsRaw[snap.key] = snap.val(); roomsDirty[snap.key] = true; scheduleRooms(); }
+    onDb("app", roomsRef, "child_added", roomChanged);
+    onDb("app", roomsRef, "child_changed", roomChanged);
+    onDb("app", roomsRef, "child_removed", function (snap) { delete roomsRaw[snap.key]; roomsDirty[snap.key] = true; scheduleRooms(); });
+    /* أول تحميل: نستنى كل الغرف توصل ونرسمهم مرة واحدة (نفس الاتصال، مفيش تحميل تاني) */
+    roomsRef.once("value").then(function () { roomsInit = true; scheduleRooms(); }, function () { roomsInit = true; scheduleRooms(); });
 
     onDb("app", cloud.db.ref("userDms/" + myId), "value", function (ds) {
       var threads = ds.val() || {};
@@ -5808,6 +5838,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var r = getRoom(id);
     if (!r) { toast("\u0627\u0644\u063a\u0631\u0641\u0629 \u063a\u064a\u0631 \u0645\u062a\u0627\u062d\u0629"); return; }
     if (UI.floatingRoomId === id) { UI.roomId = id; UI.floatingRoomId = null; showRoomView(); if (RBG.roomId !== id) rbgWatch(id); return; }
+    rvWarmApi(); rvPrefetchRtc(id);
     if (UI.roomId || UI.floatingRoomId) await leaveRoom(true);
     var me = S.me.id;
     if ((r.bans || []).indexOf(me) >= 0) { toast("\u0623\u0646\u062a \u0645\u062d\u0638\u0648\u0631 \u0645\u0646 \u0647\u0630\u0647 \u0627\u0644\u063a\u0631\u0641\u0629"); return; }
@@ -6091,7 +6122,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("rc-name").oninput = refresh;
     $("rc-photo-input").onchange = function () {
       var f = this.files && this.files[0]; if (!f) return;
-      readImageFileAsDataUrl(f, 800, 0.85).then(function (d) {
+      readImageFileAsDataUrl(f, 480, 0.75).then(function (d) {
         photoData = d; $("rc-prev").innerHTML = '<img src="' + d + '" alt="" />'; refresh();
       }).catch(function (e) { toast((e && e.message) || "تعذر قراءة الصورة"); });
     };
@@ -8380,7 +8411,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("room-bg-input", function () { var f = this.files && this.files[0]; this.value = ""; if (f) rbgUpload(f); }, "change");
     on("room-photo-input", function () {
       var f = this.files && this.files[0], r = getRoom(UI.roomId); if (!f || !r) return;
-      readImageFileAsDataUrl(f, 800, 0.85).then(function (d) { roomRef(r.id).child("roomPhoto").set(d); toast("\u062a\u0645 \u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u063a\u0644\u0627\u0641 \u2705"); });
+      readImageFileAsDataUrl(f, 480, 0.75).then(function (d) { roomRef(r.id).child("roomPhoto").set(d); toast("\u062a\u0645 \u062a\u063a\u064a\u064a\u0631 \u0627\u0644\u063a\u0644\u0627\u0641 \u2705"); });
     }, "change");
     var openMusicSheet = function () {
       var r = getRoom(UI.roomId); if (!r) return;
