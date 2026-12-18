@@ -413,7 +413,7 @@ function rollLuckMult(odds, tot) {
 const DEFAULT_LUCK_TIERS = [
   { m: 0.3, w: 22 }, { m: 0.5, w: 18 }, { m: 1, w: 14 }, { m: 1.5, w: 8 }, { m: 2, w: 6 }, { m: 3, w: 4 },
   /* أوزان الضربات الكبيرة موزعة عشان كل المستويات (×5 … ×1000) تظهر — قبل كده ×5 كان بياخد ~80% من الضربات الكبيرة. العائد الكلي مضبوط تلقائياً في luckRollsTiered */
-  { m: 5, w: 62 }, { m: 10, w: 20 }, { m: 20, w: 9 }, { m: 30, w: 4.5 }, { m: 50, w: 2.5 }, { m: 100, w: 1.5 }, { m: 1000, w: 0.08 },
+  { m: 5, w: 58 }, { m: 10, w: 23 }, { m: 20, w: 10.5 }, { m: 30, w: 5.5 }, { m: 50, w: 3 }, { m: 100, w: 1.8 }, { m: 1000, w: 0.08 },
 ];
 const LUCK_BADGES = [1000, 100, 50, 30, 20, 10, 5];
 const luckTierLabel = (mult) => { for (const b of LUCK_BADGES) if (mult >= b) return b; return 0; };
@@ -486,6 +486,14 @@ app.post("/luckySend", auth, async (req, res) => {
     }
     claimed = true;
 
+    /* ⚡ كل القراءات المستقلة بتتبعت مع بعض من أول لحظة (قبل كده ~10 قراءات ورا بعض = تأخير في كل ضغطة كومبو) */
+    const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
+    const dayRef = db.ref("luckyDaily/" + from + "/" + day);
+    const dayP = dayRef.once("value"), statsP = db.ref("luckyStats/" + giftId).once("value");
+    const toP = Promise.all([db.ref("publicProfiles/" + to).once("value"), db.ref("economy/wallets/" + to).once("value")]);
+    dayP.catch(() => {}); statsP.catch(() => {}); toP.catch(() => {});
+    ["luckyMaxRtp", "luckyMode", "luckyTargetRtp", "luckyPoolCapPct", "luckyReserve", "luckyDailyNetCap", "luckyMaxWinChance", "luckyTiers", "luckyBannerMinMult", "luckyBigShare", "luckyTiersCap", "giftBannerMin"].forEach((k) => { getSetting(k, null); });
+
     const [gSnap, enSnap, gEnSnap] = await Promise.all([
       db.ref("gifts/" + giftId).once("value"), db.ref("luckySettings/enabled").once("value"), db.ref("luckySettings/gifts/" + giftId + "/enabled").once("value"),
     ]);
@@ -506,7 +514,7 @@ app.post("/luckySend", auth, async (req, res) => {
     if (!tiersMode && ctl && !posOdds.length) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ ليس فيه أي جائزة" });
     if (!tiersMode && !ctl && rtp > maxRtp + 1e-9) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "عائد هذه الهدية أعلى من الحد الآمن (" + maxRtp + "%)" });
 
-    const toExists = (await db.ref("publicProfiles/" + to).once("value")).exists() || (await db.ref("economy/wallets/" + to).once("value")).exists();
+    const toExists = (await toP).some((x) => x.exists());
     if (!toExists) return bail(404, { ok: false, error: "المستلم غير موجود" });
 
     const total = price * qty;
@@ -516,9 +524,7 @@ app.post("/luckySend", auth, async (req, res) => {
     const poolCap = clamp(Number(await getSetting("luckyPoolCapPct", 100)), 0, 1000);
     const reserve = Math.max(0, Number(await getSetting("luckyReserve", 2000)) || 0);
     const dailyCap = Math.max(0, Number(await getSetting("luckyDailyNetCap", 500000)) || 0);
-    const day = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-    const dayRef = db.ref("luckyDaily/" + from + "/" + day);
-    const dv = (await dayRef.once("value")).val() || {};
+    const dv = ((await dayP) || { val: () => null }).val() || {};
     const dayNet0 = (Number(dv.out) || 0) - (Number(dv.in) || 0);
     /* ✅ سعر الهدية ثابت: بيتخصم كامل مع كل رمية (فاز أو خسر) ومبيترجعش أبداً. المحفظة بتاخد الجايزة بس كما هي. */
     const stakeBack = false;
@@ -528,9 +534,9 @@ app.post("/luckySend", auth, async (req, res) => {
       const T = clamp(Number(await getSetting("luckyTargetRtp", 95)) || 95, 1, Math.max(1, maxRtp));
       const maxW = clamp(Number(await getSetting("luckyMaxWinChance", 0.85)) || 0.85, 0.1, 0.95);
       const ct = cleanTiers(await getSetting("luckyTiers", null));
-      const st = (await db.ref("luckyStats/" + giftId).once("value")).val() || {};
+      const st = ((await statsP) || { val: () => null }).val() || {};
       const bigFrom = Math.max(1, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
-      const bigShare = clamp(Number(await getSetting("luckyBigShare", 0.8)) || 0.8, 0.05, 0.95);
+      const bigShare = clamp(Number(await getSetting("luckyBigShare", 0.95)) || 0.95, 0.05, 0.95); /* 0.95: أغلب العائد من ضربات ×5 فما فوق (أكتر تكرار لـ ×5 ×10 ×20 ×30 ×50 ×100 ×1000) */
       const seats = clamp(Math.floor(Number(b.seats) || 1), 1, 20);
       const lr = luckRollsTiered(ct.tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats);
       capOdds = ct.odds;
@@ -609,18 +615,25 @@ app.post("/luckySend", auth, async (req, res) => {
     const diamonds = hc.d, pct = hc.pct;
     const fromName = fromNameV;
     const mult = tiersMode ? evMult : (price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0);
+    /* ⚡ الإحصائيات (XP/جاذبية/يومي/الترتيب) في كتابة واحدة بـ increment بدل ~16 كتابة منفصلة */
+    const SVinc = (n) => admin.database.ServerValue.increment(n);
+    const upd = {};
+    upd["luckyDaily/" + from + "/" + day + "/in"] = SVinc(total);
+    upd["luckyDaily/" + from + "/" + day + "/out"] = SVinc(credit);
+    upd["users/" + to + "/charm"] = SVinc(total);
+    upd["publicProfiles/" + to + "/charm"] = SVinc(total);
+    upd["users/" + from + "/xp"] = SVinc(Math.floor(total / 10));
+    upd["publicProfiles/" + from + "/xp"] = SVinc(Math.floor(total / 10));
+    { const rk = rankKeys(), add = (kind, id, amt, base) => { amt = Math.floor(Number(amt) || 0); if (!id || !(amt > 0)) return; for (const per of ["d", "w", "m"]) upd[(base || "rankings/" + kind) + "/" + rk[per] + "/" + id] = SVinc(amt); };
+      const okRoom = /^[^.#$\[\]\/]+$/.test(roomId);
+      if (okRoom) { add("room", roomId, total); add("rc", from, total, "rankings/rc/" + roomId); } add("wealth", from, Math.floor(total / 10)); add("charm", to, total); }
     const bookkeeping = Promise.allSettled([
-      dayRef.transaction((d) => { const o = Object.assign({ in: 0, out: 0 }, d || {}); o.in += total; o.out += credit; return o; }),
+      db.ref().update(upd),
       db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
       db.ref("publicProfiles/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
-      db.ref("users/" + to + "/charm").transaction((x) => (Number(x) || 0) + total),
-      db.ref("publicProfiles/" + to + "/charm").transaction((x) => (Number(x) || 0) + total),
-      db.ref("users/" + from + "/xp").transaction((x) => (Number(x) || 0) + Math.floor(total / 10)),
-      db.ref("publicProfiles/" + from + "/xp").transaction((x) => (Number(x) || 0) + Math.floor(total / 10)),
       db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: String(g.n || g.name || "هدية"), e: String(g.e || g.emoji || "🍀"), count: qty, price, t: admin.database.ServerValue.TIMESTAMP }),
       db.ref("economy/transactions").push({ type: "luckyGift", from, to, roomId, giftId, price, qty, payout: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), stakeBack: outcome.back, wins: outcome.wins, capped: outcome.capped, diamonds, rtp, t: admin.database.ServerValue.TIMESTAMP }),
-      ...rankBumpAll({ roomId, from, to, room: total, charm: total, wealth: Math.floor(total / 10) }),
-    ].filter(Boolean));
+    ]);
 
     const bannerTask = (async () => { try {
       const minP = Math.max(0, Number(await getSetting("giftBannerMin", 0)) || 0);
@@ -638,10 +651,9 @@ app.post("/luckySend", auth, async (req, res) => {
         setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
       }
     } catch (be) { console.error("[luckySend] banner", be); } })();
-    await Promise.all([bookkeeping, bannerTask]); /* الاتنين بالتوازي — الرد بيستنى الشريط عشان Vercel بيوقف أي شغل بعد الرد */
-
     const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), gross: outcome.gross, stakeBack: outcome.back, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
-    await txRef.set({ status: "done", result, t: Date.now() }).catch(() => {});
+    /* الرد بيستنى الكتابات كلها لكن بالتوازي (Vercel بيوقف أي شغل بعد الرد) */
+    await Promise.all([bookkeeping, bannerTask, txRef.set({ status: "done", result, t: Date.now() }).catch(() => {})]);
     return res.json(result);
   } catch (e) {
     console.error("[luckySend]", e);

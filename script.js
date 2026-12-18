@@ -2332,7 +2332,7 @@
     onDb("app", cloud.db.ref("rooms"), "value", function (rs) {
       roomsSnap = rs;
       if (roomsTimer) return;
-      var wait = 300 - (Date.now() - roomsLast);
+      var wait = (CB && CB.job ? 800 : 300) - (Date.now() - roomsLast); /* أثناء الكومبو: رسم الغرف كل 0.8ث بدل 0.3ث */
       var run = function () { roomsTimer = null; roomsLast = Date.now(); if (cloud.on && S && S.me) applyRooms(roomsSnap); };
       if (wait <= 0) run(); else roomsTimer = setTimeout(run, wait);
     });
@@ -4713,6 +4713,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (allMsgs.length > (r.msgs || []).length) allMsgs.sort(function (a, b) { return (Number(a.t) || 0) - (Number(b.t) || 0); });
     var body = allMsgs.slice(-40).filter(function (m) {
       if (base[msgSig(m)]) return false; /* رسائل قبل دخولي مش بتظهر */
+      if (m.type === "gift" && !m.lw) return false; /* رسائل "أرسل هدية" و"ربحت" اتشالت — بيفضل بس كارت مكسب ×5 فما فوق */
       if (tab === "gifts") return m.type === "gift";
       if (tab === "chat") return m.type !== "gift";
       return true;
@@ -6588,7 +6589,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function broadcastLuckyFx(r, g, to, res, qty, price, nAll, cnt) {
     var k = g.id + ">" + to, now = Date.now(), c = lfxCombo[k];
     c = lfxCombo[k] = { n: Math.max(1, Number(cnt) || 1), t: now };
-    if (Number(cnt) > 1 && now - (lfxBcAt[k] || 0) < 500) return; /* الكومبو السريع: بث واحد كل نص ثانية بس (الهدية الطايرة) عشان الغرفة ما تتقلش */
+    if (Number(cnt) > 1 && now - (lfxBcAt[k] || 0) < 900) return; /* الكومبو السريع: بث واحد كل نص ثانية بس (الهدية الطايرة) عشان الغرفة ما تتقلش */
     lfxBcAt[k] = now;
     var pay = Number(res && res.payout) || 0;
     var ev = { lc: 1, from: S.me.id, to: to, fromName: S.me.name || "", toName: resolveLiveUser(to).name || "",
@@ -7376,18 +7377,32 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   /* ---------- إرسال الهدية (عادية أو محظوظة) ---------- */
   var giftBusy = false, lastGiftJob = null, lastGiftEnd = 0, sheetClosedAt = 0;
   /* عدّادات الغرفة في كتابة واحدة بدل 3 transactions (أخف بكتير مع الكومبو) */
+  /* ⚡ عدّادات الغرفة (قلب المقعد + كاس الغرفة + المساهمين) بتتجمّع وتتكتب مرة واحدة كل ~1.2 ثانية.
+     كل كتابة على rooms/{id} بتصحّي كل المتصلين وبترسم الغرفة عندهم — فمع الكومبو كانت بتسبّب التقل. */
+  var bgsAcc = {}, bgsTm = 0;
   function bumpGiftStats(rid, to, me, amt) {
     if (!(amt > 0) || !cloud.on || !cloud.db) return;
-    var SV = global.firebase && firebase.database && firebase.database.ServerValue;
-    if (SV && SV.increment) {
-      var u = {}; u["seatHearts/" + to] = SV.increment(amt); u["giftTotal"] = SV.increment(amt); u["giftSenders/" + me] = SV.increment(amt);
-      roomRef(rid).update(u).catch(function () { bumpOld(); }); return;
-    }
-    bumpOld();
-    function bumpOld() {
-      var add = function (c) { return (Number(c) || 0) + amt; };
-      roomRef(rid).child("seatHearts/" + to).transaction(add); roomRef(rid).child("giftTotal").transaction(add); roomRef(rid).child("giftSenders/" + me).transaction(add);
-    }
+    var a = bgsAcc[rid] || (bgsAcc[rid] = { to: {}, me: {}, tot: 0 });
+    a.to[to] = (a.to[to] || 0) + amt; a.me[me] = (a.me[me] || 0) + amt; a.tot += amt;
+    if (!bgsTm) bgsTm = setTimeout(bgsFlush, 1200);
+  }
+  function bgsFlush() {
+    bgsTm = 0;
+    var acc = bgsAcc; bgsAcc = {};
+    Object.keys(acc).forEach(function (rid) {
+      var a = acc[rid], SV = global.firebase && firebase.database && firebase.database.ServerValue, u = {};
+      if (SV && SV.increment) {
+        Object.keys(a.to).forEach(function (t) { u["seatHearts/" + t] = SV.increment(a.to[t]); });
+        Object.keys(a.me).forEach(function (m) { u["giftSenders/" + m] = SV.increment(a.me[m]); });
+        u["giftTotal"] = SV.increment(a.tot);
+        roomRef(rid).update(u).catch(function () { old(); });
+      } else old();
+      function old() {
+        Object.keys(a.to).forEach(function (t) { roomRef(rid).child("seatHearts/" + t).transaction(function (c) { return (Number(c) || 0) + a.to[t]; }); });
+        Object.keys(a.me).forEach(function (m) { roomRef(rid).child("giftSenders/" + m).transaction(function (c) { return (Number(c) || 0) + a.me[m]; }); });
+        roomRef(rid).child("giftTotal").transaction(function (c) { return (Number(c) || 0) + a.tot; });
+      }
+    });
   }
   async function sendOneNormal(r, g, to, qty) {
     return await callEconomyApi("sendGift", { roomId: r.id, toUid: to, giftId: g.id, qty: qty || 1 });
@@ -7445,6 +7460,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       /* الهدايا تطير فوراً، وكل الطلبات تتبعت مع بعض (مش واحد ورا التاني) = سلاسة حتى مع "الجميع" */
       startLuckyMode();
       if (job.targets.length > 1) { try { S._walletWt = Date.now(); S.me.coins = Math.max(0, Number(S.me.coins || 0) - Math.min(Number(S.me.coins || 0), price * qty * job.targets.length)); renderTop(); } catch (e) { /* */ } } /* خصم الإجمالي (السعر × المستلمين × الكمية) يظهر فوراً */
+      else { try { S.me.coins = Math.max(0, Number(S.me.coins || 0) - Math.min(Number(S.me.coins || 0), price * qty)); renderTop(); } catch (e) { /* */ } } /* مستلم واحد: الرصيد ينزل لحظياً من غير ما نستنى السيرفر (رد السيرفر بيصحّحه) */
       job.targets.forEach(function (t) {
         luckyFly({ from: me, to: t, e: g.e, img: g.image, gid: g.id, q: qty, all: job.targets.length > 1 ? 1 : 0 });
         pre[t] = sendOneLucky(r, g, t, qty, uq, job.targets.length).catch(function () { return { ok: false, network: true, error: "لا يوجد اتصال بالإنترنت" }; });
@@ -7504,19 +7520,20 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (lkTier > 0 && lkPay > 0 && !(lkRef > 0)) {
         /* مكسب ×5 فما فوق: كارت بتصميم المستوى يظهر لكل اللي في الغرفة (تبويب الجميع + الهدايا) — المبلغ والمقاعد في الكارت */
         lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, nm: S.me.name || "", text: "🍀 " + (S.me.name || "") + " ربح ×" + lkTier + " — " + fmtCoins(lkPay) + " 🪙", type: "gift", lw: 1, rid: r.id, tier: lkTier, win: lkPay, cost: price * uq, seats: job.targets.length });
-      } else if (lmsg && (!job.combo || tnow - lastLuckyMsg > 2000)) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
-      if (lmsg) toast(lmsg);
+      }
+      /* رسالة "ربحت …" اتشالت من الشات والتوست — نافذة الفوز كفاية. التوست فقط لرد الرصيد عند السقف */
+      if (lkRef > 0 && lmsg) toast(lmsg);
       if (lkPay > 0 && !(lkRef > 0)) playWinSound();
       if (lkPay > 0 && !(lkRef > 0)) showLuckyPopup({ payout: lkPay, wins: lkWins, cost: lkCost, gross: lkGross }); /* إجمالي المدفوع: السعر × الكمية × المستلمين */
     }
-    if (failMsg) toast(failMsg);
+    if (failMsg) { toast(failMsg); if (lucky) refreshMyWallet(); } /* الخصم الفوري كان تقديري — نرجّع الرصيد الحقيقي */
     if (!sentTo.length) return false;
     if (!job.combo && giftDiamonds > 0 && sentTo.indexOf(me) >= 0 && sentTo.length === 1) toast("💎 رجع لمحفظتك " + fmtCoins(giftDiamonds) + " ماسة");
     try { if (!job.combo) closeSheet(); renderTop(); } catch (e) { /* */ }
     try { if (lucky && !job.combo) comboShow(job, g); } catch (e) { /* */ }
     try { var dk = $("room-dock-input"); if (dk && dk.style.display !== "none") dk.style.display = "none"; } catch (e) { /* */ }
     if (job.combo) return true; /* الكومبو: رسالة النتيجة كفاية، منكتبش رسالة تانية في كل ضغطة */
-    pushRoomMsg(r, { uid: me, from: me, text: "أرسل " + (g.e || "🎁") + " " + (g.n || "") + (qty > 1 ? " ×" + qty : "") + " إلى " + sentTo.map(function (t) { return t === me ? "نفسه" : resolveLiveUser(t).name; }).join("، "), type: "gift" });
+    /* رسالة "أرسل هدية…" اتشالت من الشات بطلب صاحب التطبيق — الهدية بتظهر بالتأثير والشريط بس */
     return true;
   }
 
