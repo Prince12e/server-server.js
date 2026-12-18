@@ -181,6 +181,29 @@ app.post("/gifts", auth, async (_req, res) => {
   catch (e) { res.status(500).json({ ok: false, error: "تعذر تحميل الهدايا" }); }
 });
 
+/* 🎁 هدية الترحيب: عملات مجانية مرة واحدة للمستخدم الجديد المسجّل (مش الزائر). الإعدادات من app_settings/welcomeGift = { enabled, coins, days } */
+app.post("/claimWelcome", auth, async (req, res) => {
+  try {
+    const cfg = (await getSetting("welcomeGift", null)) || {};
+    const coins = Math.floor(Number(cfg.coins != null ? cfg.coins : 5000)) || 0;
+    const days = Number(cfg.days) > 0 ? Number(cfg.days) : 7;
+    if (cfg.enabled === false || coins <= 0) return res.json({ ok: true, granted: 0 });
+    const u = await admin.auth().getUser(req.uid);
+    if (!u.providerData || !u.providerData.length) return res.json({ ok: true, granted: 0, reason: "guest" }); /* الزائر مالوش هدية */
+    const created = Date.parse(u.metadata && u.metadata.creationTime) || 0;
+    if (!created || Date.now() - created > days * 86400000) return res.json({ ok: true, granted: 0 }); /* حساب قديم */
+    const c = await db.ref("welcomeGift/" + req.uid).transaction((cur) => (cur === null ? { t: Date.now(), coins } : undefined));
+    if (!c.committed) return res.json({ ok: true, granted: 0 }); /* اتاخدت قبل كده */
+    let wallet;
+    try {
+      const r = await db.ref("economy/wallets/" + req.uid).transaction((w) => patchWallet(w, { balance: readWallet(w).balance + coins }));
+      wallet = readWallet(r.snapshot.val());
+    } catch (e) { await db.ref("welcomeGift/" + req.uid).remove().catch(() => {}); throw e; }
+    db.ref("economy/transactions").push({ type: "welcomeGift", to: req.uid, coins, t: admin.database.ServerValue.TIMESTAMP }).catch(() => {});
+    res.json({ ok: true, granted: coins, balance: wallet.balance });
+  } catch (e) { console.error("[claimWelcome]", e); res.status(500).json({ ok: false, error: "تعذر إضافة هدية الترحيب" }); }
+});
+
 app.post("/initWallet", auth, async (req, res) => {
   try {
     const ref = db.ref("economy/wallets/" + req.uid);
@@ -400,7 +423,7 @@ app.post("/luckySend", auth, async (req, res) => {
     const maxRtp = clamp(Number(await getSetting("luckyMaxRtp", 95)) || 95, 1, 1000);
     if (!odds.length || Math.abs(tot - 100) > 0.01) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ لازم مجموعه 100%" });
     /* 🎛️ وضع التحكم الكامل: لو luckyTargetRtp > 0 الأدمن بيحدد بنفسه العائد الفعلي للاعب % ونسبة الفوز %، والسيرفر بيظبط حجم الجوائز تلقائياً من جدول المضاعفات */
-    const tgtRaw = Number(await getSetting("luckyTargetRtp", 70)) || 0; /* مش مكتوب = 70% (المحفظة بتاخد الجايزة كاملة). اكتب 0 صراحةً للنظام القديم */
+    const tgtRaw = Number(await getSetting("luckyTargetRtp", 95)) || 0; /* مش مكتوب = 95% (المحفظة بتاخد الجايزة كاملة). اكتب 0 صراحةً للنظام القديم */
     const ctl = tgtRaw > 0;
     const posOdds = odds.filter((o) => o.mult > 0), posTot = posOdds.reduce((a, o) => a + o.pct, 0);
     if (ctl && !posOdds.length) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ ليس فيه أي جائزة" });
