@@ -608,7 +608,7 @@ app.post("/luckySend", auth, async (req, res) => {
         await bref.set({
           from, to, roomId, fromName: String(F.name || fromName || ""), fromSid: String(F.specialId || ""), fromPhoto: String(F.photo || ""),
           toName: String(T.name || ""), toSid: String(T.specialId || ""), giftId, n: String(g.n || g.name || "هدية"), e: String(g.e || g.emoji || "🍀"),
-          img: String(g.gifUrl || g.image || ""), p: price, win: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), mult, wins: outcome.wins, qty, t: admin.database.ServerValue.TIMESTAMP,
+          img: String(g.gifUrl || g.image || ""), p: price, win: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), mult, wins: outcome.wins, qty, uq: clamp(Math.floor(Number(b.uq)) || qty, 1, qty), t: admin.database.ServerValue.TIMESTAMP,
         });
         setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
       }

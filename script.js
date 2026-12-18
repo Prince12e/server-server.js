@@ -6928,7 +6928,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (!ev || ev.kind || !(Number(ev.win) > 0) || !(Number(ev.tier) > 0) || !UI.roomId) return;
       if (String(ev.roomId || "") === String(UI.roomId)) return;
       if (!Array.isArray(UI.lwLocal)) UI.lwLocal = [];
-      UI.lwLocal.push({ key: "lw" + (ev.k || Date.now()), lw: 1, type: "gift", rid: String(ev.roomId || ""), uid: ev.from || "", from: ev.from || "", nm: ev.fromName || "", tier: Number(ev.tier), win: Number(ev.win), cost: (Number(ev.p) || 0) * Math.max(1, Number(ev.qty) || 1), seats: 1, t: Date.now() });
+      UI.lwLocal.push({ key: "lw" + (ev.k || Date.now()), lw: 1, type: "gift", rid: String(ev.roomId || ""), uid: ev.from || "", from: ev.from || "", nm: ev.fromName || "", tier: Number(ev.tier), win: Number(ev.win), cost: (Number(ev.p) || 0) * Math.max(1, Number(ev.uq) || Number(ev.qty) || 1), seats: 1, t: Date.now() });
       if (UI.lwLocal.length > 20) UI.lwLocal.shift();
       renderRoomChat();
     } catch (e) { /* */ }
@@ -7256,7 +7256,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
   /* هدايا الحظ بتعدي على Cloud Function مش السيرفر ده، فالكلاينت بيكتب الشريط بنفسه */
   var gbSentAt = {};
-  function pushGiftBanner(g, to, roomId, lr, qty) {
+  function pushGiftBanner(g, to, roomId, lr, qty, uq) {
     var won = !!(lr && Number(lr.payout) > 0), key = g.id + ">" + to;
     var lTier = won ? (Number(lr.tier) || 0) : 0;
     if (won && !lTier) return; /* مكسب صغير (أقل من ×5): نافذة المكسب بس، من غير شريط عام */
@@ -7267,7 +7267,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var fu = resolveLiveUser(S.me.id), tu = resolveLiveUser(to), ref = cloud.db.ref("giftBanners").push();
       var bev = {
         from: S.me.id, to: to, roomId: roomId || "", fromName: fu.name || "", fromSid: fu.specialId || "", fromPhoto: fu.photo || "",
-        toName: tu.name || "", toSid: tu.specialId || "", giftId: g.id, n: g.n || "", e: g.e || "🎁", img: g.image || "", p: Number(g.p) || 0, qty: Math.max(1, Number(qty) || 1), c: 1, t: serverTs()
+        toName: tu.name || "", toSid: tu.specialId || "", giftId: g.id, n: g.n || "", e: g.e || "🎁", img: g.image || "", p: Number(g.p) || 0, qty: Math.max(1, Number(qty) || 1), uq: Math.max(1, Number(uq) || Number(qty) || 1), c: 1, t: serverTs()
       };
       if (won) { bev.win = Number(lr.payout); bev.mult = Number(lr.mult) || 0; bev.wins = Number(lr.wins) || 0; bev.tier = lTier; bev.best = Number(lr.best) || 0; }
       queueGiftBanner(Object.assign({}, bev, { t: Date.now() })); /* المرسل يشوف شريطه فوراً حتى لو الكتابة على Firebase اترفضت */
@@ -7359,8 +7359,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   async function sendOneNormal(r, g, to, qty) {
     return await callEconomyApi("sendGift", { roomId: r.id, toUid: to, giftId: g.id, qty: qty || 1 });
   }
-  async function sendOneLucky(r, g, to, qty) {
-    var txId = newTxId(), body = { txId: txId, roomId: r.id, toUid: to, giftId: g.id, qty: qty };
+  async function sendOneLucky(r, g, to, qty, uq) {
+    var txId = newTxId(), body = { txId: txId, roomId: r.id, toUid: to, giftId: g.id, qty: qty, uq: Math.max(1, Math.min(qty, Number(uq) || qty)) };
     var res = await callEconomyApi("luckySend", body);
     if (res && res.network) { await new Promise(function (ok) { setTimeout(ok, 1200); }); res = await callEconomyApi("luckySend", body); } /* نفس txId = آمن من التكرار */
     return res;
@@ -7395,7 +7395,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var r = getRoom(job.roomId); if (!r) { toast("الغرفة غير متاحة"); return false; }
     var g = getActiveGifts().filter(function (x) { return x.id === job.giftId; })[0];
     if (!g) { toast("الهدية غير متاحة حالياً"); return false; }
-    var price = Math.max(0, Number(g.p) || 0), qty = Math.max(1, job.qty || 1), me = S.me.id, lucky = isLuckyGift(g);
+    var price = Math.max(0, Number(g.p) || 0), qty = Math.max(1, job.qty || 1), me = S.me.id, lucky = isLuckyGift(g), uq = job.combo ? Math.max(1, Number(job.cbBase) || 1) : qty; /* uq = كمية الإرسال الواحد (قيمة الهدية الظاهرة) — الكومبو بيجمّع ضغطات في طلب واحد */
     if (price * job.targets.length * qty > getTotalSpendableCoins()) { toast("رصيدك غير كافٍ لإرسال هذه الهدية — اشحن رصيدك أولاً 🪙"); return false; }
     if (!job.combo) { cbPending = 0; cbJob = null; } /* اختيار هدية جديدة = إلغاء أي ضغطات كومبو متراكمة للهدية القديمة */
     giftBusy = true;
@@ -7407,7 +7407,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (job.targets.length > 1) { try { S._walletWt = Date.now(); S.me.coins = Math.max(0, Number(S.me.coins || 0) - Math.min(Number(S.me.coins || 0), price * qty * job.targets.length)); renderTop(); } catch (e) { /* */ } } /* خصم الإجمالي (السعر × المستلمين × الكمية) يظهر فوراً */
       job.targets.forEach(function (t) {
         luckyFly({ from: me, to: t, e: g.e, img: g.image, gid: g.id, q: qty, all: job.targets.length > 1 ? 1 : 0 });
-        pre[t] = sendOneLucky(r, g, t, qty).catch(function () { return { ok: false, network: true, error: "لا يوجد اتصال بالإنترنت" }; });
+        pre[t] = sendOneLucky(r, g, t, qty, uq).catch(function () { return { ok: false, network: true, error: "لا يوجد اتصال بالإنترنت" }; });
       });
     }
     try {
@@ -7447,7 +7447,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
           sentTo.push(to);
           if (!lucky) broadcastGiftFx(r, g, to);
           /* هدايا الحظ: مفيش شريط "أرسل هدية" للخسارة أو المكسب الصغير — الشريط بس لمكسب ×5 فما فوق (بتصميم المستوى) */
-          if (!useLucky || (res && Number(res.tier) > 0)) pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > 0 ? res : null, okCount);
+          if (!useLucky || (res && Number(res.tier) > 0)) pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > 0 ? res : null, okCount, uq);
           bumpGiftStats(r.id, to, me, price * okCount);
         }
         if (failMsg && !lucky) break;
@@ -7463,7 +7463,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var tnow = Date.now();
       if (lkTier > 0 && lkPay > 0 && !(lkRef > 0)) {
         /* مكسب ×5 فما فوق: كارت بتصميم المستوى يظهر لكل اللي في الغرفة (تبويب الجميع + الهدايا) — المبلغ والمقاعد في الكارت */
-        lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, nm: S.me.name || "", text: "🍀 " + (S.me.name || "") + " ربح ×" + lkTier + " — " + fmtCoins(lkPay) + " 🪙", type: "gift", lw: 1, rid: r.id, tier: lkTier, win: lkPay, cost: price * qty, seats: job.targets.length });
+        lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, nm: S.me.name || "", text: "🍀 " + (S.me.name || "") + " ربح ×" + lkTier + " — " + fmtCoins(lkPay) + " 🪙", type: "gift", lw: 1, rid: r.id, tier: lkTier, win: lkPay, cost: price * uq, seats: job.targets.length });
       } else if (!job.combo || tnow - lastLuckyMsg > 2000) { lastLuckyMsg = tnow; pushRoomMsg(r, { uid: me, from: me, text: lmsg, type: "gift" }); }
       toast(lmsg);
       if (lkPay > 0 && !(lkRef > 0)) playWinSound();
@@ -7580,7 +7580,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var n = Math.min(cbPending, Math.max(1, Math.floor(100 / base)));
       cbPending -= n; CB.sent += n;
       var ok = false;
-      try { ok = await sendGiftAction(Object.assign({}, job, { qty: base * n, combo: true, cbN: CB.sent })); } catch (e) { ok = false; }
+      try { ok = await sendGiftAction(Object.assign({}, job, { qty: base * n, combo: true, cbN: CB.sent, cbBase: base })); } catch (e) { ok = false; }
       if (!ok) { cbPending = 0; comboHide(); }
     }
     cbPending = 0; cbSending = false;
