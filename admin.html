@@ -818,11 +818,13 @@ function changeId(uid){
 
 function rooms(){
   $("r-body").innerHTML=Object.keys(R).map(id=>{const r=R[id]||{};
-    return `<tr><td><b>${esc(r.name||id)}</b>${r.priv?' <span class="pill off">خاصة</span>':''}<div class="mut">${esc(id)}</div></td><td>${esc(nameOf(r.owner))}</td><td>${esc(r.seatCount||"-")}</td>
-    <td><div class="row"><button class="btn ghost sm" data-cup0="${esc(id)}">تصفير كاسها</button><button class="btn bad sm" data-delroom="${esc(id)}">حذف</button></div></td></tr>`}).join("")||`<tr><td colspan="4" class="mut">لا توجد غرف</td></tr>`;
+    const ph=r.roomPhoto&&/^https?:\/\//i.test(r.roomPhoto)?r.roomPhoto:"";
+    return `<tr><td>${ph?`<a href="${esc(ph)}" target="_blank" rel="noopener noreferrer"><img src="${esc(ph)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:46px;height:46px;border-radius:10px;object-fit:cover;vertical-align:middle;margin-left:8px"></a>`:""}<b>${esc(r.name||id)}</b>${r.priv?' <span class="pill off">خاصة</span>':''}<div class="mut">${esc(id)}</div></td><td>${esc(nameOf(r.owner))}</td><td>${esc(r.seatCount||"-")}</td>
+    <td><div class="row">${ph?`<button class="btn ghost sm" data-delphoto="${esc(id)}">🖼️ إزالة الصورة</button>`:""}<button class="btn ghost sm" data-cup0="${esc(id)}">تصفير كاسها</button><button class="btn bad sm" data-delroom="${esc(id)}">حذف</button></div></td></tr>`}).join("")||`<tr><td colspan="4" class="mut">لا توجد غرف</td></tr>`;
 }
 $("r-body").onclick=e=>{
-  const c=e.target.closest("[data-cup0]"),d=e.target.closest("[data-delroom]");
+  const c=e.target.closest("[data-cup0]"),d=e.target.closest("[data-delroom]"),ph=e.target.closest("[data-delphoto]");
+  if(ph&&confirm("إزالة صورة هذه الغرفة؟ (صاحب الغرفة يقدر يرفع صورة جديدة بعدها)"))run(async()=>{const id=ph.dataset.delphoto;await db.ref("rooms/"+id+"/roomPhoto").remove();await audit({action:"removeRoomPhoto",target:id});toast("تمت إزالة الصورة")});
   if(c&&confirm("تصفير كاس هذه الغرفة؟"))run(async()=>{await db.ref().update({["giftEvents/"+c.dataset.cup0]:null,["rooms/"+c.dataset.cup0+"/giftTotal"]:null,["rooms/"+c.dataset.cup0+"/seatHearts"]:null,["rooms/"+c.dataset.cup0+"/giftSenders"]:null});await audit({action:"resetRoomCup",target:c.dataset.cup0});toast("تم")});
   if(d&&confirm("حذف الغرفة نهائياً مع رسائلها وكاسها؟"))run(async()=>{const id=d.dataset.delroom,o=(R[id]||{}).owner;
     const up={["rooms/"+id]:null,["roomMessages/"+id]:null,["giftEvents/"+id]:null};if(o)up["userRoomIndex/"+o]=null;
