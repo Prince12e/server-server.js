@@ -3245,6 +3245,7 @@
     for (var i = 0; i < t.length; i++) t[i].classList.toggle("active", t[i].getAttribute(attr) === val);
   }
 
+  var rtLast = 0, rtTimer = 0;
   function renderTop() {
     if (!S) return;
     /* رصيد صندوق الهدايا يتحدث فوراً مع كل ربح أو خصم */
@@ -3252,6 +3253,10 @@
     if (cbBal) cbBal.textContent = "رصيدك: " + fmtCoins(getTotalSpendableCoins()) + " 🪙";
     var gxBal = $("gx-bal");
     if (gxBal) gxBal.innerHTML = "<span>" + fmtCoins(getTotalSpendableCoins()) + "</span> <i class='cn'></i>";
+    /* أثناء ضغطات الكومبو: التحديث الكامل (أفاتار/شارات/اجتماعي) مرة كل 400ms بدل كل ضغطة — الرصيد فوق بيتحدث فوراً */
+    var rtNow = Date.now();
+    if (CB && CB.job && rtNow - rtLast < 400) { if (!rtTimer) rtTimer = setTimeout(function () { rtTimer = 0; renderTop(); }, 400); return; }
+    rtLast = rtNow;
     setAvatarEl($("avatar-top"), S.me);
     var pill = $("session-mode-pill");
     if (pill) { var isG = !!(UI.isGuest || (UI.googleUser && UI.googleUser.isAnonymous)); pill.textContent = isG ? "زائر" : "عضو"; pill.classList.toggle("guest", isG); }
@@ -6652,7 +6657,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var st = document.createElement("style"); st.id = "rv-gb-style";
     st.textContent = "#rv-gb-layer{position:fixed;left:0;right:0;top:0;z-index:100000;pointer-events:none;display:flex;justify-content:center;padding-top:calc(env(safe-area-inset-top,0px) + 6px)}.rv-wb{position:relative;flex:none;width:min(98vw,460px);aspect-ratio:1100/339;background:url(./lucky-banner.webp) center/100% 100% no-repeat;container-type:inline-size;will-change:transform}.rv-wb .av{position:absolute;left:76.62%;top:23.04%;width:17.63%;height:57.23%;border-radius:50%;background:#2a0766 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:5cqw;z-index:-1}.rv-wb .tx{position:absolute;left:12.01%;top:36.90%;width:58.21%;height:36.60%;direction:rtl;display:flex;flex-direction:column;justify-content:center;text-align:center;color:#fff;font-weight:900;font-size:3.5cqw;line-height:1.35;text-shadow:0 1px 3px #000}.rv-wb .tx div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rv-wb b{color:#ffe27a}#rv-lp{position:fixed;left:50%;top:44%;z-index:9999;pointer-events:none;will-change:transform;width:min(48vw,204px,26.4vh);aspect-ratio:800/863;transform:translate(-50%,-50%);container-type:inline-size}#rv-lp .av{position:absolute;left:38.8%;top:5.5%;width:23.5%;height:21.8%;border-radius:50%;background:#2a0766 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:8cqw;z-index:1}#rv-lp .fr{position:absolute;inset:0;width:100%;height:100%;z-index:2;display:block}#rv-lp .bd{position:absolute;left:10%;top:49%;width:80%;height:36%;direction:rtl;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-weight:900;text-shadow:0 2px 4px #000;z-index:3}#rv-lp .h{color:#7dff8a;font-size:8cqw;line-height:1.1}#rv-lp .a{color:#ffe14d;font-size:13cqw;line-height:1.15}#rv-lp .s{font-size:4.6cqw;line-height:1.25}#rv-lp .tg{position:absolute;left:50%;top:89%;width:42%;transform:translateX(-50%);z-index:4;display:block}";
     document.head.appendChild(st);
-    ["./lucky-banner.webp", LP_FRAME_SRC, LP_TIGER_SRC].forEach(function (u) { new Image().src = u; });
+    ["./lucky-banner.webp", blobUrl(LP_FRAME_SRC), blobUrl(LP_TIGER_SRC)].forEach(function (u) { new Image().src = u; });
   }
   /* اختصار المبلغ: 1500 → 1.5K ، 2000000 → 2M */
   function l77Short(n) {
@@ -6724,8 +6729,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var st = document.createElement("style"); st.id = "rv-tb-style";
     st.textContent = "#rv-gb-layer .rv-tb{position:relative;flex:none;width:min(98vw,var(--w));aspect-ratio:var(--r);container-type:inline-size;direction:rtl;will-change:transform}" +
       "#rv-gb-layer .rv-tb .av{position:absolute;z-index:0;aspect-ratio:1/1;border-radius:50%;transform:translate(-50%,-50%);background:#2a0766 center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:5cqw}" +
-      "#rv-gb-layer .rv-tb .bg{position:absolute;inset:0;width:100%;height:100%;z-index:1;display:block;pointer-events:none;animation:rvTbGlow 1.6s ease-in-out infinite}" +
-      "@keyframes rvTbGlow{0%,100%{filter:drop-shadow(0 0 5px var(--gl))}50%{filter:drop-shadow(0 0 15px var(--gl))}}" +
+      "#rv-gb-layer .rv-tb .bg{position:absolute;inset:0;width:100%;height:100%;z-index:1;display:block;pointer-events:none;filter:drop-shadow(0 0 9px var(--gl))}" +
       "@keyframes rvTbPop{0%{transform:scale(.2) rotate(-14deg);opacity:0}60%{transform:scale(1.3) rotate(4deg);opacity:1}100%{transform:scale(1) rotate(0)}}" +
       "#rv-gb-layer .rv-tb .pl{position:absolute;z-index:2;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.4cqw;color:#fff;overflow:hidden;text-align:center}" +
       "#rv-gb-layer .rv-tb .nm{display:flex;align-items:baseline;justify-content:center;gap:1cqw;max-width:100%;font-weight:900;font-size:3.3cqw;line-height:1.2;text-shadow:0 1px 3px #000,0 0 6px #000}" +
@@ -6759,7 +6763,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var el = document.createElement("div"); el.className = "rv-tb t" + tier;
     el.style.cssText = "--w:" + g[8] + "px;--r:" + g[0] + ";--ac:" + c[0] + ";--gl:" + c[1] + ";--bx:" + c[2];
     el.innerHTML = '<div class="av" style="left:' + g[1] + '%;top:' + g[2] + '%;width:' + (g[3] * 1.05).toFixed(2) + '%">' + (ok ? "" : esc(initials(fn))) + '</div>' +
-      '<img class="bg" alt="" src="' + GB_TIER_IMG[tier] + '">' +
+      '<img class="bg" alt="" decoding="async" src="' + blobUrl(GB_TIER_IMG[tier]) + '">' +
       '<div class="pl" style="left:' + (g[4] + 1.2) + '%;width:' + (g[5] - g[4] - 2.4).toFixed(2) + '%;top:' + g[6] + '%;height:' + (g[7] - g[6]).toFixed(2) + '%">' +
       '<div class="nm"><b>' + esc(fn) + '</b><i>· ' + GB_TIER_LABEL[tier] + '</i></div>' +
       '<div class="rw"><div class="x">×' + tier + '</div><div class="am"><span class="co">★</span><span class="v">' + gbTierFmt(0) + '</span></div></div></div>';
@@ -6811,8 +6815,25 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   /* نافذة "هدية الحظ" في نص الشاشة: للفائز فقط */
   var lpTimer = 0;
+  /* data: URI كبير (~200KB) بيتحوّل لـ blob URL مرة واحدة ويتخبّأ — من غير ما المتصفح يعيد قراءته/فك تشفيره مع كل ضغطة كومبو */
+  var BLOB_URLS;
+  function blobUrl(src) {
+    if (!BLOB_URLS) BLOB_URLS = {};
+    var u = BLOB_URLS[src]; if (u) return u;
+    try {
+      var i0 = src.indexOf(","), mt = /^data:([^;,]+)/.exec(src), bin = atob(src.slice(i0 + 1)), n = bin.length, ar = new Uint8Array(n), k;
+      for (k = 0; k < n; k++) ar[k] = bin.charCodeAt(k);
+      u = URL.createObjectURL(new Blob([ar], { type: mt ? mt[1] : "image/webp" }));
+    } catch (e) { u = src; }
+    return (BLOB_URLS[src] = u);
+  }
+  var lpLastAt = 0, lpPend = null, lpPendTm = 0;
   function showLuckyPopup(res) {
     if (!res || !(Number(res.payout) > 0) || res.refunded > 0) return;
+    /* الكومبو السريع: نافذة جديدة كل 900ms بالكتير، وآخر نتيجة بتتعرض بعدها */
+    var tl = Date.now() - lpLastAt;
+    if (tl < 900) { lpPend = res; if (!lpPendTm) lpPendTm = setTimeout(function () { lpPendTm = 0; var r2 = lpPend; lpPend = null; if (r2) showLuckyPopup(r2); }, 900 - tl); return; }
+    lpLastAt = Date.now();
     if (bigFxBusy()) { setTimeout(function () { showLuckyPopup(res); }, 600); return; }
     ensureGiftBannerStyle();
     var old = $("rv-lp"); if (old) old.parentNode.removeChild(old);
@@ -6821,13 +6842,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var okPhoto = /^(https?:|data:image\/)/.test(photo) && !/['"()\\\s]/.test(photo);
     var el = document.createElement("div"); el.id = "rv-lp";
     el.innerHTML = '<div class="av">' + (okPhoto ? "" : esc(initials(me.name))) + '</div>' +
-      '<img class="fr" alt="" src="' + LP_FRAME_SRC + '">' +
+      '<img class="fr" alt="" decoding="async" src="' + blobUrl(LP_FRAME_SRC) + '">' +
       '<div class="bd"><div class="h">ربحت</div><div class="a">' + fmtCoins(Number(res.payout)) + ' 🪙</div>' +
       (Number(res.wins) > 0 ? '<div class="s">فوز ' + Number(res.wins) + ' مرات</div>' : '') +
       (Number(res.gross) > Number(res.payout) ? '<div class="s">الجايزة: ' + fmtCoins(Number(res.gross)) + ' — دخل محفظتك: ' + fmtCoins(Number(res.payout)) + '</div>' : '') +
       (res.cost != null ? '<div class="s">إجمالي الهدية: ' + fmtCoins(Number(res.cost)) + '</div>' : '') +
       '</div>' +
-      '<img class="tg" alt="" src="' + LP_TIGER_SRC + '">';
+      '<img class="tg" alt="" decoding="async" src="' + blobUrl(LP_TIGER_SRC) + '">';
     if (okPhoto) el.firstChild.style.backgroundImage = "url('" + photo + "')";
     document.body.appendChild(el);
     /* دخول من الشمال 0.6ث ← وقوف في نص الشاشة LP_HOLD_MS ← خروج من اليمين 0.6ث */
@@ -6860,7 +6881,20 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!ev.kind && Number(ev.tier) >= 100) gbQueue.unshift(ev); else gbQueue.push(ev);
     gbNext();
   }
+  /* تسخين صور شرائط المستويات في الخلفية (تحويل + فك تشفير مرة واحدة، صورة كل 400ms) عشان أول ظهور لأي مستوى (خصوصاً ×1000) ما يهنّجش */
+  var gbWarmed = false, GB_WARM = [];
+  function warmTierImgs() {
+    if (gbWarmed) return; gbWarmed = true;
+    var ks = Object.keys(GB_TIER_IMG), i = 0;
+    (function nx() {
+      if (i >= ks.length) return;
+      var im = new Image(); im.decoding = "async"; im.src = blobUrl(GB_TIER_IMG[ks[i++]]); GB_WARM.push(im);
+      try { if (im.decode) im.decode().catch(function () { /* */ }); } catch (e) { /* */ }
+      setTimeout(nx, 400);
+    })();
+  }
   function attachGiftBanner() {
+    setTimeout(warmTierImgs, 5000);
     offDb("giftBanner");
     if (!cloud.on || !cloud.db) return;
     var q = cloud.db.ref("giftBanners").limitToLast(10), ready = false, offset = 0;
@@ -7381,46 +7415,50 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
    * زر الكومبو 3D — بعد أي هدية حظ يظهر زر دائري، كل ضغطة = إرسال نفس الهدية لنفس الأشخاص
    * بيختفي لوحده بعد ٩ ثواني من آخر ضغطة أو لو خرجت من الغرفة
    * =================================================================== */
-  var CB = { job: null, count: 1, busy: false, iv: null, last: 0 }, CB_MS = 9000;
+  /* 🎯 كومبو خفيف وصغير (64px): مفيش تكرار لعناصر DOM مع كل ضغطة، والعدّاد التنازلي أنيميشن واحد بيتعاد من الصفر،
+     ومفيش ظلال ثقيلة. الضغطة بتحدّث نص العدّاد بس. */
+  var CB = { job: null, count: 1, busy: false, iv: null, last: 0, tm: 0, ring: null, beat: null }, CB_MS = 9000, CB_C = 182;
   function ensureComboStyle() {
     if ($("rv-cb-style")) return;
     var st = document.createElement("style"); st.id = "rv-cb-style";
     st.textContent =
-      "#rv-combo{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 158px);width:92px;height:92px;z-index:250;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:manipulation}" +
-      "#rv-combo .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible}" +
-      "#rv-combo .ring circle{fill:none;stroke-width:5;stroke-linecap:round}" +
-      "#rv-combo .ring .bg{stroke:rgba(255,255,255,.18)}" +
-      "#rv-combo .ring .pg{stroke:#ffd24a;stroke-dasharray:289;stroke-dashoffset:0;animation:rvCbRing " + CB_MS + "ms linear forwards}" +
-      "@keyframes rvCbRing{from{stroke-dashoffset:0}to{stroke-dashoffset:289}}" +
-      "#rv-combo .orb{position:absolute;inset:10px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;" +
-        "background:radial-gradient(circle at 34% 26%,#ffe1cf 0%,#ff7a45 20%,#e4161f 52%,#8c0610 100%);" +
-        "box-shadow:inset 0 -9px 14px rgba(70,0,0,.6),0 6px 0 #62040d;transition:transform .08s}" +
-      "#rv-combo:active .orb,#rv-combo.press .orb{transform:translateY(5px) scale(.97)}" +
-      "#rv-combo .orb:before{content:'';position:absolute;top:5px;left:15%;right:15%;height:36%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.75),rgba(255,255,255,0));pointer-events:none}" +
-      "#rv-combo .tt{position:relative;font-size:17px;font-weight:900;font-style:italic;color:#fff;letter-spacing:.3px;text-shadow:0 2px 0 #7a0710,0 0 10px rgba(255,255,255,.55)}" +
-      "#rv-combo .pr{position:relative;font-size:11px;font-weight:900;color:#ffe9a8;text-shadow:0 1px 2px rgba(0,0,0,.8)}" +
-      "#rv-combo .cnt{position:absolute;top:-8px;right:-4px;min-width:36px;padding:2px 7px;border-radius:14px;text-align:center;font-size:19px;font-weight:900;font-style:italic;color:#fff;background:linear-gradient(180deg,#ffd24a,#f08a00);-webkit-text-stroke:1px #8a3f00;text-shadow:0 2px 3px rgba(0,0,0,.5);box-shadow:0 3px 8px rgba(0,0,0,.5);display:none}" +
-      "#rv-combo.busy{opacity:.75}" +
-      "#rv-combo .bal{position:absolute;left:0;bottom:100%;margin-bottom:14px;white-space:nowrap;padding:3px 10px;border-radius:14px;background:rgba(10,6,30,.85);border:1px solid #ffd24a;color:#ffe9a8;font-size:13px;font-weight:900;pointer-events:none}" +
-      "@keyframes rvCbIn{0%{transform:scale(.2);opacity:0}60%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}" +
-      "@keyframes rvCbBeat{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}" +
-      "#rv-combo.in{animation:rvCbIn .45s cubic-bezier(.2,1.4,.4,1)}" +
-      "#rv-combo.beat .orb{animation:rvCbBeat .22s ease-out}";
+      "#rv-combo{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 158px);width:64px;height:64px;z-index:250;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none;touch-action:manipulation}" +
+      "#rv-combo .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}" +
+      "#rv-combo .ring circle{fill:none;stroke-width:3.5;stroke-linecap:round}" +
+      "#rv-combo .ring .bg{stroke:rgba(255,255,255,.22)}" +
+      "#rv-combo .ring .pg{stroke:#ffd24a;stroke-dasharray:" + CB_C + ";stroke-dashoffset:0}" +
+      "#rv-combo .orb{position:absolute;inset:7px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;" +
+        "background:linear-gradient(160deg,#ff6a45 0%,#d4121f 55%,#8c0610 100%);box-shadow:0 2px 6px rgba(0,0,0,.45);transition:transform .08s}" +
+      "#rv-combo .orb:before{content:'';position:absolute;top:0;left:0;right:0;height:46%;background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0));pointer-events:none}" +
+      "#rv-combo:active .orb{transform:scale(.94)}" +
+      "#rv-combo .tt{position:relative;font-size:8.5px;font-weight:900;letter-spacing:.7px;line-height:1;color:#ffe9a8;text-shadow:0 1px 1px rgba(0,0,0,.7)}" +
+      "#rv-combo .cn{position:relative;font-size:19px;font-weight:900;font-style:italic;line-height:1.05;color:#fff;text-shadow:0 1px 0 #7a0710;direction:ltr}" +
+      "#rv-combo[data-d=\"3\"] .cn{font-size:15px}#rv-combo[data-d=\"4\"] .cn{font-size:12px}" +
+      "#rv-combo .pr{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);white-space:nowrap;padding:1px 7px;border-radius:9px;background:rgba(10,6,30,.9);border:1px solid #ffd24a;color:#ffe9a8;font-size:9px;font-weight:900;line-height:1.3;pointer-events:none}" +
+      "#rv-combo .bal{position:absolute;left:0;bottom:100%;margin-bottom:8px;white-space:nowrap;padding:2px 9px;border-radius:12px;background:rgba(10,6,30,.85);border:1px solid #ffd24a;color:#ffe9a8;font-size:11px;font-weight:900;pointer-events:none}" +
+      "@keyframes rvCbIn{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}" +
+      "#rv-combo.in{animation:rvCbIn .3s ease-out}";
     document.head.appendChild(st);
   }
   function comboHide() {
     if (CB.iv) { clearInterval(CB.iv); CB.iv = null; }
+    clearTimeout(CB.tm); CB.tm = 0;
+    if (CB.ring) { try { CB.ring.cancel(); } catch (e) { /* */ } }
+    CB.ring = null; CB.beat = null;
     CB.job = null; CB.count = 1; CB.busy = false; cbPending = 0; cbJob = null;
     var el = $("rv-combo"); if (el && el.parentNode) el.parentNode.removeChild(el);
   }
+  /* العدّاد التنازلي: أنيميشن واحد بيتعاد من الأول (من غير ما نعمل clone للعنصر) + مؤقت الإخفاء */
   function comboRing(el) {
-    var pg = el.querySelector(".pg"); if (!pg) return;
-    var n = pg.cloneNode(true); pg.parentNode.replaceChild(n, pg); /* يعيد تشغيل العد التنازلي */
-    n.addEventListener("animationend", comboHide);
+    clearTimeout(CB.tm); CB.tm = setTimeout(comboHide, CB_MS + 50);
+    var pg = el.querySelector(".pg"); if (!pg || !pg.animate) return;
+    if (CB.ring) { try { CB.ring.currentTime = 0; CB.ring.play(); return; } catch (e) { CB.ring = null; } }
+    CB.ring = pg.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: CB_C }], { duration: CB_MS, easing: "linear", fill: "forwards" });
   }
   function comboDraw(el) {
-    var c = el.querySelector(".cnt"); if (!c) return;
-    if (CB.count > 1) { c.style.display = "block"; c.textContent = "x" + CB.count; } else c.style.display = "none";
+    var c = el.querySelector(".cn"); if (!c) return;
+    var t = "\u00d7" + CB.count;
+    if (c.textContent !== t) { c.textContent = t; el.setAttribute("data-d", String(Math.min(4, String(CB.count).length))); }
   }
   function comboShow(job, g) {
     if (!job || !job.roomId || !job.targets || !job.targets.length) return;
@@ -7431,15 +7469,16 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     CB.job = { roomId: job.roomId, giftId: job.giftId, targets: job.targets.slice(), qty: job.qty || 1 }; CB.count = 1;
     if (!el) {
       el = document.createElement("div"); el.id = "rv-combo"; el.setAttribute("role", "button"); el.setAttribute("aria-label", "إرسال نفس الهدية");
-      el.innerHTML = '<svg class="ring" viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="46"/><circle class="pg" cx="50" cy="50" r="46"/></svg>' +
-        '<div class="orb"><span class="tt">Combo</span><span class="pr"></span></div><span class="cnt"></span><span class="bal"></span>';
+      el.innerHTML = '<svg class="ring" viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="29"/><circle class="pg" cx="32" cy="32" r="29"/></svg>' +
+        '<div class="orb"><span class="tt">COMBO</span><span class="cn"></span></div><span class="pr"></span><span class="bal"></span>';
       document.body.appendChild(el);
       el.addEventListener("click", comboPress);
     }
     var pr = el.querySelector(".pr"); if (pr) pr.textContent = "🪙 " + fmtCoins(price);
-    comboDraw(el); comboRing(el); renderTop();
-    if (fresh) { el.classList.add("in"); setTimeout(function () { el.classList.remove("in"); }, 520); }
-    if (!CB.iv) CB.iv = setInterval(function () { if (!CB.job || UI.roomId !== CB.job.roomId) comboHide(); }, 400);
+    var bl = el.querySelector(".bal"); if (bl) bl.textContent = "رصيدك: " + fmtCoins(getTotalSpendableCoins()) + " 🪙";
+    comboDraw(el); comboRing(el);
+    if (fresh) { el.classList.add("in"); setTimeout(function () { el.classList.remove("in"); }, 340); }
+    if (!CB.iv) CB.iv = setInterval(function () { if (!CB.job || UI.roomId !== CB.job.roomId) comboHide(); }, 1000);
   }
   /* الضغطة تتسجل فوراً، والضغطات المتراكمة تتبعت مع بعض في طلب واحد */
   var cbPending = 0, cbSending = false, cbJob = null;
@@ -7452,7 +7491,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (cbJob && (cbJob.giftId !== CB.job.giftId || String(cbJob.targets) !== String(CB.job.targets))) cbPending = 0;
     cbJob = CB.job; cbPending++;
     CB.count++; comboDraw(el); comboRing(el);
-    var orb = el.querySelector(".orb"); if (orb && orb.animate) orb.animate([{ transform: "scale(1)" }, { transform: "scale(1.07)" }, { transform: "scale(1)" }], { duration: 200, easing: "ease-out" });
+    var orb = el.querySelector(".orb");
+    if (orb && orb.animate) {
+      if (CB.beat) { try { CB.beat.currentTime = 0; CB.beat.play(); } catch (e) { CB.beat = null; } }
+      if (!CB.beat) CB.beat = orb.animate([{ transform: "scale(1)" }, { transform: "scale(1.08)" }, { transform: "scale(1)" }], { duration: 160, easing: "ease-out" });
+    }
     comboFlush();
   }
   async function comboFlush() {
