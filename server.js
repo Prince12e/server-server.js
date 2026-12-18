@@ -383,6 +383,36 @@ function rollLuckMult(odds, tot) {
   for (const o of odds) { a += o.pct; if (x < a) return o.mult; }
   return odds[odds.length - 1].mult;
 }
+/* =====================================================================
+   🎯 نظام الشرائح (Tiers) — عائد مستهدف (Target RTP) مش حد أقصى
+   - المضاعفات (×0.2 … ×1000) من سعر الهدية، وجايزة الرمية = السعر × المضاعف بالكامل في المحفظة.
+   - ضربات صغيرة كتير (المحفظة بتتحرك باستمرار) + ضربات كبيرة نادرة (×5 ×10 ×20 ×30 ×50 ×100 ×1000) بشريط.
+   - احتمال الفوز W بيتحسب تلقائياً = (العائد المستهدف ÷ متوسط المضاعف عند الفوز) → العائد على المدى الطويل = الهدف بالظبط.
+   - ضابط تكيّفي: لو الدفع الفعلي أقل/أعلى من الهدف لهدية معينة، W بيتعدّل بنسبة بسيطة عشان يرجع للهدف.
+   - الإعدادات (app_settings): luckyMode ("tiers" افتراضي | "legacy" للنظام القديم)، luckyTargetRtp، luckyTiers، luckyBannerMinMult، luckyMaxWinChance
+   ===================================================================== */
+const DEFAULT_LUCK_TIERS = [
+  { m: 0.3, w: 22 }, { m: 0.5, w: 18 }, { m: 1, w: 14 }, { m: 1.5, w: 8 }, { m: 2, w: 6 }, { m: 3, w: 4 },
+  { m: 5, w: 6 }, { m: 10, w: 2.6 }, { m: 20, w: 1 }, { m: 30, w: 0.45 }, { m: 50, w: 0.15 }, { m: 100, w: 0.1 }, { m: 1000, w: 0.005 },
+];
+const LUCK_BADGES = [1000, 100, 50, 30, 20, 10, 5];
+const luckTierLabel = (mult) => { for (const b of LUCK_BADGES) if (mult >= b) return b; return 0; };
+function cleanTiers(raw) {
+  const arr = raw ? (Array.isArray(raw) ? raw : Object.values(raw)) : [];
+  let t = arr.map((o) => ({ m: Number(o && o.m), w: Number(o && o.w) })).filter((o) => Number.isFinite(o.m) && o.m > 0 && Number.isFinite(o.w) && o.w > 0);
+  if (!t.length) t = DEFAULT_LUCK_TIERS;
+  const tot = t.reduce((a, o) => a + o.w, 0);
+  const em = t.reduce((a, o) => a + o.m * o.w, 0) / tot; /* متوسط المضاعف عند الفوز */
+  return { tiers: t, odds: t.map((o) => ({ mult: o.m, pct: o.w })), tot, em };
+}
+/* احتمال الفوز اللازم للوصول للعائد المستهدف + تعديل تكيّفي من إحصائيات الهدية الفعلية */
+function luckWinChance(targetPct, em, st, price, maxW) {
+  let W = (targetPct / 100) / em;
+  const sin = Number(st && st.in) || 0, sout = Number(st && st.out) || 0;
+  const expected = sin * targetPct / 100;
+  const adj = clamp((expected - sout) / Math.max(expected, price * 2000), -0.12, 0.3);
+  return clamp(W * (1 + adj), 0.02, maxW);
+}
 async function cleanOldGiftBanners() {
   try {
     const snap = await db.ref("giftBanners").orderByKey().limitToFirst(30).once("value");
@@ -421,13 +451,14 @@ app.post("/luckySend", auth, async (req, res) => {
 
     const { odds, tot, rtp } = cleanLuckOdds(g);
     const maxRtp = clamp(Number(await getSetting("luckyMaxRtp", 95)) || 95, 1, 1000);
-    if (!odds.length || Math.abs(tot - 100) > 0.01) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ لازم مجموعه 100%" });
+    const tiersMode = String(await getSetting("luckyMode", "tiers")) !== "legacy";
+    if (!tiersMode && (!odds.length || Math.abs(tot - 100) > 0.01)) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ لازم مجموعه 100%" });
     /* 🎛️ وضع التحكم الكامل: لو luckyTargetRtp > 0 الأدمن بيحدد بنفسه العائد الفعلي للاعب % ونسبة الفوز %، والسيرفر بيظبط حجم الجوائز تلقائياً من جدول المضاعفات */
     const tgtRaw = Number(await getSetting("luckyTargetRtp", 95)) || 0; /* مش مكتوب = 95% (المحفظة بتاخد الجايزة كاملة). اكتب 0 صراحةً للنظام القديم */
     const ctl = tgtRaw > 0;
     const posOdds = odds.filter((o) => o.mult > 0), posTot = posOdds.reduce((a, o) => a + o.pct, 0);
-    if (ctl && !posOdds.length) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ ليس فيه أي جائزة" });
-    if (!ctl && rtp > maxRtp + 1e-9) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "عائد هذه الهدية أعلى من الحد الآمن (" + maxRtp + "%)" });
+    if (!tiersMode && ctl && !posOdds.length) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ ليس فيه أي جائزة" });
+    if (!tiersMode && !ctl && rtp > maxRtp + 1e-9) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "عائد هذه الهدية أعلى من الحد الآمن (" + maxRtp + "%)" });
 
     const toExists = (await db.ref("publicProfiles/" + to).once("value")).exists() || (await db.ref("economy/wallets/" + to).once("value")).exists();
     if (!toExists) return bail(404, { ok: false, error: "المستلم غير موجود" });
@@ -446,8 +477,18 @@ app.post("/luckySend", auth, async (req, res) => {
     /* ✅ سعر الهدية ثابت: بيتخصم كامل مع كل رمية (فاز أو خسر) ومبيترجعش أبداً. المحفظة بتاخد الجايزة بس كما هي. */
     const stakeBack = false;
     /* 🎯 زيادة بسيطة في الجوايز (luckyBoost، افتراضي 1.1 = +10%) من غير ما العائد يعدي 97% */
-    let grossOf, netOf, rolls;
-    if (ctl) {
+    let grossOf, netOf, rolls, capOdds = odds;
+    if (tiersMode) {
+      const T = clamp(Number(await getSetting("luckyTargetRtp", 95)) || 95, 1, Math.max(1, maxRtp));
+      const maxW = clamp(Number(await getSetting("luckyMaxWinChance", 0.85)) || 0.85, 0.1, 0.95);
+      const ct = cleanTiers(await getSetting("luckyTiers", null));
+      const st = (await db.ref("luckyStats/" + giftId).once("value")).val() || {};
+      const W = luckWinChance(T, ct.em, st, price, maxW);
+      capOdds = ct.odds;
+      grossOf = (m) => Math.floor(price * m);
+      netOf = grossOf;
+      rolls = Array.from({ length: qty }, () => (secureRand() < W ? rollLuckMult(ct.odds, ct.tot) : 0));
+    } else if (ctl) {
       /* العائد الفعلي = luckyTargetRtp % من إجمالي المدفوع على المدى الطويل، واحتمال الفوز = luckyWinChance % لكل رمية.
          حجم الجايزة = السعر × المضاعف × k  حيث k = (العائد ÷ 100) ÷ (احتمال الفوز × متوسط المضاعف عند الفوز). المحفظة بتاخد الجايزة كاملة. */
       const eff = clamp(tgtRaw, 1, Math.max(1, maxRtp));
@@ -469,6 +510,7 @@ app.post("/luckySend", auth, async (req, res) => {
     }
 
     let outcome = null;
+    const noCap = tiersMode && !(Number(await getSetting("luckyTiersCap", 0)) > 0); /* الشرائح: بدون سقف صندوق/يومي إلا لو luckyTiersCap > 0 */
     const tr = await db.ref("luckyStats/" + giftId).transaction((cur) => {
       const s = Object.assign({ in: 0, out: 0, plays: 0, wins: 0, maxWin: 0 }, cur || {});
       let net = dayNet0, payout = 0, back = 0, wins = 0, capped = false, wanted = 0, best = 0, gross = 0;
@@ -476,10 +518,10 @@ app.post("/luckySend", auth, async (req, res) => {
       for (const m of rolls) {
         s.in += price; s.plays += 1; net -= price;
         let prize = netOf(m); wanted += prize; let full = grossOf(m);
-        const room = Math.min(Math.floor(s.in * poolCap / 100 + reserve - s.out), dailyCap > 0 ? Math.floor(dailyCap - net) : Infinity);
+        const room = noCap ? Infinity : Math.min(Math.floor(s.in * poolCap / 100 + reserve - s.out), dailyCap > 0 ? Math.floor(dailyCap - net) : Infinity);
         if (prize > 0 && prize + sb > room) {
           capped = true;
-          const alt = odds.map((o) => ({ n: netOf(o.mult), g: grossOf(o.mult) })).filter((x) => x.n > 0 && x.n + sb <= room && x.n <= prize).sort((a, z) => z.n - a.n)[0];
+          const alt = capOdds.map((o) => ({ n: netOf(o.mult), g: grossOf(o.mult) })).filter((x) => x.n > 0 && x.n + sb <= room && x.n <= prize).sort((a, z) => z.n - a.n)[0];
           prize = alt ? alt.n : 0; full = alt ? alt.g : 0;
         }
         if (prize > 0) gross += full;
@@ -524,13 +566,15 @@ app.post("/luckySend", auth, async (req, res) => {
       db.ref("users/" + from + "/xp").transaction((x) => (Number(x) || 0) + Math.floor(total / 10)),
       db.ref("publicProfiles/" + from + "/xp").transaction((x) => (Number(x) || 0) + Math.floor(total / 10)),
       db.ref("users/" + to + "/receivedGiftLog").push({ from, fromName: String(fromName), giftId, giftName: String(g.n || g.name || "هدية"), e: String(g.e || g.emoji || "🍀"), count: qty, price, t: admin.database.ServerValue.TIMESTAMP }),
-      db.ref("economy/transactions").push({ type: "luckyGift", from, to, roomId, giftId, price, qty, payout: outcome.payout, stakeBack: outcome.back, wins: outcome.wins, capped: outcome.capped, diamonds, rtp, t: admin.database.ServerValue.TIMESTAMP }),
+      db.ref("economy/transactions").push({ type: "luckyGift", from, to, roomId, giftId, price, qty, payout: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), stakeBack: outcome.back, wins: outcome.wins, capped: outcome.capped, diamonds, rtp, t: admin.database.ServerValue.TIMESTAMP }),
       ...rankBumpAll({ roomId, from, to, room: total, charm: total, wealth: Math.floor(total / 10) }),
     ].filter(Boolean));
 
     try {
       const minP = Math.max(0, Number(await getSetting("giftBannerMin", 0)) || 0);
-      if (outcome.payout > total && price >= minP) {
+      const bannerMinMult = Math.max(0, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
+      const showBanner = tiersMode ? (outcome.best >= price * bannerMinMult && outcome.best > 0) : (outcome.payout > total && price >= minP);
+      if (showBanner) {
         const [fp, tp] = await Promise.all([db.ref("publicProfiles/" + from).once("value"), db.ref("publicProfiles/" + to).once("value")]);
         const F = fp.val() || {}, T = tp.val() || {};
         await cleanOldGiftBanners();
@@ -538,13 +582,13 @@ app.post("/luckySend", auth, async (req, res) => {
         await bref.set({
           from, to, roomId, fromName: String(F.name || fromName || ""), fromSid: String(F.specialId || ""), fromPhoto: String(F.photo || ""),
           toName: String(T.name || ""), toSid: String(T.specialId || ""), giftId, n: String(g.n || g.name || "هدية"), e: String(g.e || g.emoji || "🍀"),
-          img: String(g.gifUrl || g.image || ""), p: price, win: outcome.payout, mult, wins: outcome.wins, qty, t: admin.database.ServerValue.TIMESTAMP,
+          img: String(g.gifUrl || g.image || ""), p: price, win: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), mult, wins: outcome.wins, qty, t: admin.database.ServerValue.TIMESTAMP,
         });
         setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
       }
     } catch (be) { console.error("[luckySend] banner", be); }
 
-    const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, gross: outcome.gross, stakeBack: outcome.back, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
+    const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), gross: outcome.gross, stakeBack: outcome.back, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
     await txRef.set({ status: "done", result, t: Date.now() }).catch(() => {});
     return res.json(result);
   } catch (e) {
