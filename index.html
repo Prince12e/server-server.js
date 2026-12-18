@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="REAL VOICE" />
   <link rel="manifest" href="./manifest.json" />
+  <link rel="preload" as="script" href="./script.js?v=157" />
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 
@@ -1887,20 +1888,42 @@ html,body{overscroll-behavior-y:auto}
     /* حماية: لو script.js ما اشتغلش خلال 7 ثواني نعرض السبب بدل التحميل اللانهائي */
     window.__rvErr = "";
     window.addEventListener("error", function (e) {
-      window.__rvErr += (e.message || "خطأ") + " @" + String(e.filename || "").split("/").pop() + ":" + (e.lineno || 0) + "\n";
+      window.__rvErr += (e.message || "خطأ") + "\n";
     });
-    setTimeout(function () {
-      if (window.__RV_BOOTED) return;
-      var cut = !window.__RV_SCRIPT_END && /end of input|Unexpected end/i.test(window.__rvErr);
-      var sp = document.getElementById("splash-screen");
-      if (!sp) return;
-      sp.innerHTML = '<div style="max-width:340px;padding:20px;text-align:center;color:#fff;line-height:1.8">' +
-        '<div style="font-size:42px">⚠️</div><b>تعذر تشغيل التطبيق</b>' +
-        '<p style="font-size:13px;color:#cbd5e1">' + (cut ? 'ملف <b>script.js</b> على GitHub <b>مقطوع</b> (اترفع ناقص). احذفه وارفعه من جديد كملف كامل عبر Add file ← Upload files، ولا تلصقه نصاً.' : 'ملف <b>script.js</b> لم يتحمل أو هو نسخة قديمة. ارفع النسخة الجديدة بجانب index.html بنفس الاسم، ثم افتح الموقع بعد مسح الكاش.') + '</p>' +
-        '<pre style="direction:ltr;text-align:left;white-space:pre-wrap;font-size:11px;background:#1e293b;border-radius:10px;padding:8px;color:#fca5a5">' +
-        (window.__rvErr || "لا توجد أخطاء مسجلة — غالباً script.js غير موجود في نفس المجلد") + '</pre>' +
-        '<button onclick="location.reload()" style="padding:10px 18px;border:0;border-radius:12px;background:var(--brand);color:#fff;font-weight:800">إعادة المحاولة</button></div>';
-    }, 7000);
+    /* مراقب التحميل: أول فتح بيحمّل ملفات كبيرة، فمنقول "فشل" بدري. نستنى لحد 60 ثانية، ولو الكاش تالف نمسحه ونعيد مرة واحدة تلقائياً */
+    (function () {
+      var t0 = Date.now(), hinted = false;
+      function splash() { return document.getElementById("splash-screen"); }
+      function healAndReload() {
+        try { if (sessionStorage.getItem("rv_healed")) return false; sessionStorage.setItem("rv_healed", "1"); } catch (e) { return false; }
+        var done = function () { location.reload(); };
+        var p = [];
+        try { if (window.caches) p.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e) { /* */ }
+        try { if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e) { /* */ }
+        Promise.all(p).then(done, done); setTimeout(done, 2500);
+        return true;
+      }
+      function fail(slow) {
+        var sp = splash(); if (!sp) return;
+        sp.innerHTML = '<div style="max-width:340px;padding:20px;text-align:center;color:#fff;line-height:1.8">' +
+          '<div style="font-size:42px">⚠️</div><b>تعذر تشغيل التطبيق</b>' +
+          '<p style="font-size:13px;color:#cbd5e1">' + (slow ? 'الاتصال بالإنترنت بطيء أو انقطع أثناء التحميل. تأكد من الشبكة ثم أعد المحاولة.' : 'حصلت مشكلة أثناء التحميل. اضغط إعادة المحاولة.') + '</p>' +
+          '<button id="rv-retry" style="padding:10px 18px;border:0;border-radius:12px;background:var(--brand);color:#fff;font-weight:800">إعادة المحاولة</button></div>';
+        var bt = document.getElementById("rv-retry");
+        if (bt) bt.onclick = function () { try { sessionStorage.removeItem("rv_healed"); } catch (e) { /* */ } if (!healAndReload()) location.reload(); };
+      }
+      var iv = setInterval(function () {
+        if (window.__RV_BOOTED) { clearInterval(iv); try { sessionStorage.removeItem("rv_healed"); } catch (e) { /* */ } return; }
+        var el = (Date.now() - t0) / 1000;
+        var syntaxBroken = !window.__RV_SCRIPT_END && /end of input|Unexpected|SyntaxError/i.test(window.__rvErr || "");
+        if (syntaxBroken) { clearInterval(iv); if (!healAndReload()) fail(false); return; }
+        if (el > 10 && !hinted) {
+          hinted = true; var sp = splash();
+          if (sp && !window.__RV_BOOTED) { var h = document.createElement("div"); h.style.cssText = "position:absolute;left:0;right:0;bottom:12%;text-align:center;color:#cbd5e1;font-size:13px;padding:0 24px"; h.textContent = "جاري التحميل… أول مرة بياخد وقت أطول شوية"; sp.appendChild(h); }
+        }
+        if (el > 60) { clearInterval(iv); if (!healAndReload()) fail(true); }
+      }, 1000);
+    })();
   </script>
 <style id="rv-v2-style">
 /* ===== حسابي (تصميم جديد) ===== */
