@@ -7609,7 +7609,26 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
    * =================================================================== */
   /* 🎯 كومبو خفيف وصغير (64px): مفيش تكرار لعناصر DOM مع كل ضغطة، والعدّاد التنازلي أنيميشن واحد بيتعاد من الصفر،
      ومفيش ظلال ثقيلة. الضغطة بتحدّث نص العدّاد بس. */
-  var CB = { job: null, count: 1, sent: 1, busy: false, iv: null, last: 0, tm: 0, ring: null, beat: null }, CB_MS = 9000, CB_C = 182;
+  var CB = { job: null, count: 1, sent: 1, busy: false, iv: null, last: 0, tm: 0, ring: null, beat: null, step: 1, unit: 0 }, CB_MS = 9000, CB_C = 182;
+  /* كومبو احترافي: خطوات الإرسال + معالم شريط العدّ (كل خطوة تتخصم من المحفظة والسيرفر هو اللي بيتحقق) */
+  var CB_STEPS = [1, 5, 10, 20, 30, 50, 100, 1000], CB_MILES = [5, 10, 20, 30, 50, 100, 1000];
+  var CB_PANEL_CSS =
+    "#rv-combo .cbx{position:absolute;left:0;bottom:calc(100% + 38px);width:236px;padding:6px 8px 7px;border-radius:14px;background:rgba(10,6,30,.88);border:1px solid rgba(255,210,74,.55);box-shadow:0 4px 14px rgba(0,0,0,.45);direction:ltr;cursor:default}" +
+    "#rv-combo .cbt{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:900;color:#ffe9a8;margin-bottom:4px}" +
+    "#rv-combo .cbt b{font-size:13px;color:#fff}" +
+    "#rv-combo .cbbar{position:relative;height:9px;border-radius:6px;background:rgba(255,255,255,.16);overflow:hidden}" +
+    "#rv-combo .cbf{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:6px;background:linear-gradient(90deg,#5eead4,#a855f7,#ffd24a);transition:width .25s ease-out}" +
+    "#rv-combo .cbk{position:absolute;top:0;bottom:0;width:1px;background:rgba(10,6,30,.85)}" +
+    "#rv-combo .cbl{display:flex;margin-top:2px}" +
+    "#rv-combo .cbl span{flex:1;text-align:right;font-size:8px;font-weight:900;color:rgba(255,255,255,.45)}" +
+    "#rv-combo .cbl span.ok{color:#ffd24a}" +
+    "#rv-combo .cbch{display:flex;gap:3px;margin-top:5px}" +
+    "#rv-combo .cbch button{flex:1;min-width:0;height:22px;padding:0;border-radius:8px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.08);color:#fff;font-size:10px;font-weight:900;cursor:pointer;touch-action:manipulation}" +
+    "#rv-combo .cbch button.on{background:linear-gradient(150deg,#a855f7,#2563eb);border-color:#ffd24a;color:#fff}" +
+    "#rv-combo .cbch button.off{opacity:.35}" +
+    "@keyframes rvCbHit{0%{box-shadow:0 0 0 0 rgba(255,210,74,.9)}100%{box-shadow:0 0 0 14px rgba(255,210,74,0)}}" +
+    "#rv-combo .cbx.hit{animation:rvCbHit .6s ease-out}" +
+    "#rv-combo .cbx.hit .cbf{filter:brightness(1.5)}";
   function ensureComboStyle() {
     if ($("rv-cb-style")) return;
     var st = document.createElement("style"); st.id = "rv-cb-style";
@@ -7629,9 +7648,62 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       "#rv-combo[data-d=\"3\"] .cn{font-size:14px}#rv-combo[data-d=\"4\"] .cn{font-size:11px}" +
       "#rv-combo .pr{position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);white-space:nowrap;padding:1px 7px;border-radius:9px;background:rgba(10,6,30,.9);border:1px solid #ffd24a;color:#ffe9a8;font-size:9px;font-weight:900;line-height:1.3;pointer-events:none}" +
       "#rv-combo .bal{position:absolute;left:0;bottom:100%;margin-bottom:8px;white-space:nowrap;padding:2px 9px;border-radius:12px;background:rgba(10,6,30,.85);border:1px solid #ffd24a;color:#ffe9a8;font-size:11px;font-weight:900;pointer-events:none}" +
-      "@keyframes rvCbIn{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}" +
+      CB_PANEL_CSS + "@keyframes rvCbIn{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}" +
       "#rv-combo.in{animation:rvCbIn .3s ease-out}";
     document.head.appendChild(st);
+  }
+  function comboExpire() { if (cbSending || cbPending > 0) { clearTimeout(CB.tm); CB.tm = setTimeout(comboExpire, 1500); return; } comboHide(); }
+  /* ---- لوحة الكومبو: عدّاد + شريط معالم + خطوات الإرسال + الرصيد ---- */
+  function comboBuildPanel(el) {
+    if (el.querySelector(".cbx")) return;
+    var x = document.createElement("div"); x.className = "cbx";
+    var ticks = "", labs = "", chips = "", i;
+    for (i = 0; i < CB_MILES.length; i++) {
+      if (i < CB_MILES.length - 1) ticks += '<i class="cbk" style="left:' + ((i + 1) / CB_MILES.length * 100).toFixed(3) + '%"></i>';
+      labs += "<span>" + (CB_MILES[i] >= 1000 ? "1K" : CB_MILES[i]) + "</span>";
+    }
+    for (i = 0; i < CB_STEPS.length; i++) chips += '<button type="button" data-s="' + CB_STEPS[i] + '">' + (CB_STEPS[i] >= 1000 ? "1K" : "\u00d7" + CB_STEPS[i]) + "</button>";
+    x.innerHTML = '<div class="cbt"><b class="cbc"></b><span class="cbn"></span></div><div class="cbbar"><i class="cbf"></i>' + ticks + '</div><div class="cbl">' + labs + '</div><div class="cbch">' + chips + "</div>";
+    x.addEventListener("click", function (e) {
+      e.stopPropagation();
+      var b = e.target && e.target.closest ? e.target.closest("button[data-s]") : null; if (!b) return;
+      var st = Number(b.getAttribute("data-s")) || 1;
+      if (CB.unit * st > getTotalSpendableCoins() - cbPending * CB.unit) { toast("رصيدك لا يكفي لهذه الخطوة"); return; }
+      CB.step = st; comboPanel(el);
+    });
+    el.appendChild(x);
+  }
+  function comboFillPct(c) {
+    var n = CB_MILES.length, prev = 0, i;
+    for (i = 0; i < n; i++) {
+      if (c < CB_MILES[i]) return ((i + (c - prev) / (CB_MILES[i] - prev)) / n) * 100;
+      prev = CB_MILES[i];
+    }
+    return 100;
+  }
+  function comboPanel(el) {
+    if (!el) return;
+    var x = el.querySelector(".cbx"); if (!x) return;
+    var bal = getTotalSpendableCoins() - cbPending * CB.unit, c = CB.count, i;
+    var cc = x.querySelector(".cbc"); if (cc) cc.textContent = "COMBO \u00d7" + c;
+    var nx = 0; for (i = 0; i < CB_MILES.length; i++) if (CB_MILES[i] > c) { nx = CB_MILES[i]; break; }
+    var cn = x.querySelector(".cbn"); if (cn) cn.textContent = nx ? "الهدف \u00d7" + (nx >= 1000 ? "1K" : nx) : "MAX \uD83D\uDD25";
+    var f = x.querySelector(".cbf"); if (f) f.style.width = comboFillPct(c).toFixed(2) + "%";
+    var ls = x.querySelectorAll(".cbl span"); for (i = 0; i < ls.length; i++) ls[i].classList.toggle("ok", c >= CB_MILES[i]);
+    var bs = x.querySelectorAll(".cbch button");
+    for (i = 0; i < bs.length; i++) {
+      var st = Number(bs[i].getAttribute("data-s")) || 1;
+      bs[i].classList.toggle("on", st === CB.step);
+      bs[i].classList.toggle("off", CB.unit * st > bal);
+    }
+    var pr = el.querySelector(".pr"); if (pr) pr.textContent = "\uD83E\uDE99 " + fmtCoins(CB.unit * CB.step);
+    var bl = el.querySelector(".bal"); if (bl) bl.textContent = "رصيدك: " + fmtCoins(Math.max(0, bal)) + " \uD83E\uDE99";
+  }
+  function comboMile(el, prev, now) {
+    var hit = false; for (var i = 0; i < CB_MILES.length; i++) if (prev < CB_MILES[i] && now >= CB_MILES[i]) hit = true;
+    if (!hit) return;
+    var x = el.querySelector(".cbx"); if (x) { x.classList.remove("hit"); void x.offsetWidth; x.classList.add("hit"); setTimeout(function () { x.classList.remove("hit"); }, 700); }
+    if (global.navigator && navigator.vibrate) { try { navigator.vibrate([30, 40, 30]); } catch (e) { /* */ } }
   }
   function comboHide() {
     if (CB.iv) { clearInterval(CB.iv); CB.iv = null; }
@@ -7643,12 +7715,13 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   /* العدّاد التنازلي: أنيميشن واحد بيتعاد من الأول (من غير ما نعمل clone للعنصر) + مؤقت الإخفاء */
   function comboRing(el) {
-    clearTimeout(CB.tm); CB.tm = setTimeout(comboHide, CB_MS + 50);
+    clearTimeout(CB.tm); CB.tm = setTimeout(comboExpire, CB_MS + 50);
     var pg = el.querySelector(".pg"); if (!pg || !pg.animate) return;
     if (CB.ring) { try { CB.ring.currentTime = 0; CB.ring.play(); return; } catch (e) { CB.ring = null; } }
     CB.ring = pg.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: CB_C }], { duration: CB_MS, easing: "linear", fill: "forwards" });
   }
   function comboDraw(el) {
+    try { comboPanel(el); } catch (e) { /* */ }
     var c = el.querySelector(".cn"); if (!c) return;
     var t = "\u00d7" + CB.count;
     if (c.textContent !== t) { c.textContent = t; el.setAttribute("data-d", String(Math.min(4, String(CB.count).length))); }
@@ -7659,12 +7732,14 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     var price = Math.max(0, Number(g && g.p) || 0) * job.targets.length * Math.max(1, job.qty || 1);
     var el = $("rv-combo"), fresh = !el;
     cbPending = 0; cbJob = null;
+    CB.unit = price; if (CB.step > 1 && price * CB.step > getTotalSpendableCoins()) CB.step = 1;
     CB.job = { roomId: job.roomId, giftId: job.giftId, targets: job.targets.slice(), qty: job.qty || 1 }; CB.count = 1; CB.sent = 1;
     if (!el) {
       el = document.createElement("div"); el.id = "rv-combo"; el.setAttribute("role", "button"); el.setAttribute("aria-label", "إرسال نفس الهدية");
       el.innerHTML = '<svg class="ring" viewBox="0 0 64 64"><circle class="bg" cx="32" cy="32" r="29"/><circle class="pg" cx="32" cy="32" r="29"/></svg>' +
         '<div class="orb"><i class="gi"></i><span class="cn"></span></div><span class="pr"></span><span class="bal"></span>';
       document.body.appendChild(el);
+      comboBuildPanel(el);
       el.addEventListener("click", comboPress);
     }
     var pr = el.querySelector(".pr"); if (pr) pr.textContent = "🪙 " + fmtCoins(price);
@@ -7691,8 +7766,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     try { var dk2 = $("room-dock-input"); if (dk2) dk2.style.display = "none"; } catch (e) { /* */ }
     if (global.navigator && navigator.vibrate) { try { navigator.vibrate(18); } catch (e) { /* */ } }
     if (cbJob && (cbJob.giftId !== CB.job.giftId || String(cbJob.targets) !== String(CB.job.targets))) cbPending = 0;
-    cbJob = CB.job; cbPending++;
-    CB.count++; comboDraw(el); comboRing(el);
+    var stp = Math.max(1, CB.step || 1);
+    if (CB.unit * stp > getTotalSpendableCoins() - cbPending * CB.unit) { toast("رصيدك لا يكفي لهذا الكومبو"); comboPanel(el); return; }
+    cbJob = CB.job; cbPending += stp;
+    var prevC = CB.count; CB.count += stp; comboDraw(el); comboRing(el); comboMile(el, prevC, CB.count);
     var orb = el.querySelector(".orb");
     if (orb && orb.animate) {
       if (CB.beat) { try { CB.beat.currentTime = 0; CB.beat.play(); } catch (e) { CB.beat = null; } }
@@ -7711,7 +7788,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       cbPending -= n; CB.sent += n;
       var ok = false;
       try { ok = await sendGiftAction(Object.assign({}, job, { qty: base * n, combo: true, cbN: CB.sent, cbBase: base })); } catch (e) { ok = false; }
-      if (!ok) { cbPending = 0; comboHide(); }
+      if (!ok) { cbPending = 0; comboHide(); } else { try { comboPanel($("rv-combo")); } catch (e) { /* */ } }
     }
     cbPending = 0; cbSending = false;
   }
