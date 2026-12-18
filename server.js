@@ -289,6 +289,13 @@ app.post("/sendGift", auth, async (req, res) => {
 
     const g = (await db.ref("gifts/" + giftId).once("value")).val();
     if (!g || g.active === false) return res.status(404).json({ ok: false, error: "الهدية غير متاحة" });
+    const isCbGift = String(g.cat || g.category || "") === "CB";
+    if (isCbGift) {
+      const pr = (await db.ref("cbPairs/" + from).once("value")).val();
+      if (pr !== to) return res.status(403).json({ ok: false, error: "هدية CB بتتبعت لشريكك بس" });
+      const pk = [from, to].sort().join("__");
+      db.ref("cbDays/" + pk).transaction((v) => (Number(v) || 0) + 1).catch(() => {});
+    }
     const price = Math.floor(Number(g.p != null ? g.p : g.price));
     if (!Number.isFinite(price) || price <= 0) { console.error("[sendGift] سعر غير صالح للهدية " + giftId, g); return res.status(400).json({ ok: false, error: "سعر الهدية غير صالح" }); }
     const isLuckyG = g.type === "lucky" || !!(g.luck && g.luck.enabled);
@@ -2964,6 +2971,105 @@ app.post("/admin/badgeSet", auth, adminOnly, async (req, res) => {
     audit({ action: t ? "badgeSet" : "badgeRemove", adminUid: req.uid, targetUid: u.uid, note: String(t) });
     res.json({ ok: true, uid: u.uid, type: t });
   } catch (e) { console.error("[badgeSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+
+/* ---------- 💞 نظام CB: ارتباط بين شخصين (لشخص واحد بس) ----------
+   - المرسل بيدفع 5000 عملة قبل ما الطلب يتبعت. الرفض بيرجّع الـ 5000، والقبول بيربطهم.
+   - الطلب بيتبعت كرسالة خاصة في dms (نفس مكان الرسايل)، وكل البيانات دي للسيرفر بس (الرولز مقفولة). */
+const CB_PRICE = 5000;
+async function cbPartner(uid) { return (await db.ref("cbPairs/" + uid).once("value")).val() || null; }
+app.post("/cb/request", auth, async (req, res) => {
+  let parts = null;
+  try {
+    const me = req.uid;
+    const target = await findUserByAny(req.body && req.body.user);
+    if (!target) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const to = target.uid;
+    if (to === me) return res.status(400).json({ ok: false, error: "مينفعش ترتبط بنفسك" });
+    if ((await cbPartner(me)) || (await cbPartner(to))) return res.status(409).json({ ok: false, error: "أحد الطرفين مرتبط بالفعل" });
+    if ((await db.ref("cbOut/" + me).once("value")).exists()) return res.status(409).json({ ok: false, error: "عندك طلب مستني رد" });
+    if ((await db.ref("cbIn/" + to).once("value")).exists()) return res.status(409).json({ ok: false, error: "الشخص ده عنده طلب مستني رد" });
+    const sp = await spend(me, CB_PRICE);
+    if (!sp.ok) return res.status(402).json({ ok: false, code: "LOW", error: "رصيدك مش كفاية (5000 عملة)" });
+    parts = { main: sp.main, bonus: sp.bonus };
+    const reqRef = db.ref("cbReq").push();
+    const rid = reqRef.key;
+    await reqRef.set({ from: me, to, status: "pending", t: Date.now(), paid: CB_PRICE, parts });
+    await db.ref("cbOut/" + me).set(rid);
+    await db.ref("cbIn/" + to).set(rid);
+    const tid = [me, to].sort().join("__");
+    const key = db.ref("dms/" + tid).push().key;
+    await db.ref("dms/" + tid + "/" + key).set({ from: me, to, text: "💞 طلب ارتباط CB — افتح صفحة CB عشان توافق أو ترفض", cbReq: rid, t: Date.now() });
+    const who = (await userBrief(me).catch(() => ({ name: "" }))).name || "حد";
+    pushToUser(to, "💞 طلب ارتباط CB", who + " عايز يرتبط بيك").catch(() => {});
+    res.json({ ok: true, reqId: rid, balance: sp.wallet.balance });
+  } catch (e) {
+    console.error("[cb/request]", e);
+    if (parts) { try { await refund(req.uid, parts); } catch (e2) { console.error("[cb/request] refund", e2.message); } }
+    res.status(500).json({ ok: false, error: "تعذر إرسال الطلب، اترد رصيدك" });
+  }
+});
+app.post("/cb/respond", auth, async (req, res) => {
+  try {
+    const me = req.uid, rid = String((req.body && req.body.reqId) || ""), accept = !!(req.body && req.body.accept);
+    if (!rid) return res.status(400).json({ ok: false, error: "طلب غير صالح" });
+    const r = (await db.ref("cbReq/" + rid).once("value")).val();
+    if (!r || r.status !== "pending" || r.to !== me) return res.status(404).json({ ok: false, error: "الطلب ده مش موجود أو اتعالج" });
+    const brief = await userBrief(me).catch(() => ({ name: "" }));
+    if (accept) {
+      if ((await cbPartner(me)) || (await cbPartner(r.from))) return res.status(409).json({ ok: false, error: "أحد الطرفين مرتبط بالفعل" });
+      await db.ref("cbPairs/" + me).set(r.from);
+      await db.ref("cbPairs/" + r.from).set(me);
+      await db.ref("cbReq/" + rid + "/status").set("accepted");
+      await db.ref("cbStats/pairs").transaction((v) => (Number(v) || 0) + 1);
+      pushToUser(r.from, "💞 اتقبل طلب الارتباط", (brief.name || "") + " وافق عليك").catch(() => {});
+    } else {
+      await db.ref("cbReq/" + rid + "/status").set("rejected");
+      await refund(r.from, r.parts || { main: 0, bonus: 0 });
+      pushToUser(r.from, "💔 الطلب اترفض", "اتردّلك الـ 5000 عملة").catch(() => {});
+    }
+    await db.ref("cbOut/" + r.from).remove();
+    await db.ref("cbIn/" + me).remove();
+    res.json({ ok: true, accepted: accept });
+  } catch (e) { console.error("[cb/respond]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ الرد" }); }
+});
+app.post("/cb/cancel", auth, async (req, res) => {
+  try {
+    const me = req.uid;
+    const rid = (await db.ref("cbOut/" + me).once("value")).val();
+    if (!rid) return res.status(404).json({ ok: false, error: "مفيش طلب مستني" });
+    const r = (await db.ref("cbReq/" + rid).once("value")).val();
+    if (!r || r.status !== "pending") return res.status(409).json({ ok: false, error: "الطلب اتعالج بالفعل" });
+    await db.ref("cbReq/" + rid + "/status").set("cancelled");
+    await refund(me, r.parts || { main: 0, bonus: 0 });
+    await db.ref("cbOut/" + me).remove();
+    await db.ref("cbIn/" + r.to).remove();
+    res.json({ ok: true });
+  } catch (e) { console.error("[cb/cancel]", e); res.status(500).json({ ok: false, error: "تعذر إلغاء الطلب" }); }
+});
+app.post("/cb/unlink", auth, async (req, res) => {
+  try {
+    const me = req.uid, p = await cbPartner(me);
+    if (!p) return res.status(404).json({ ok: false, error: "مش مرتبط بحد" });
+    await db.ref("cbPairs/" + me).remove();
+    await db.ref("cbPairs/" + p).remove();
+    await db.ref("cbStats/pairs").transaction((v) => Math.max(0, (Number(v) || 0) - 1));
+    res.json({ ok: true });
+  } catch (e) { console.error("[cb/unlink]", e); res.status(500).json({ ok: false, error: "تعذر فك الارتباط" }); }
+});
+app.post("/cb/state", auth, async (req, res) => {
+  try {
+    const me = req.uid;
+    const pUid = await cbPartner(me);
+    const partner = pUid ? { uid: pUid, ...(await userBrief(pUid).catch(() => ({ name: "", photo: "" }))) } : null;
+    const outId = (await db.ref("cbOut/" + me).once("value")).val();
+    const inId = (await db.ref("cbIn/" + me).once("value")).val();
+    const incoming = inId ? { reqId: inId, ...(await userBrief((await db.ref("cbReq/" + inId + "/from").once("value")).val()).catch(() => ({ name: "", photo: "" }))) } : null;
+    const total = Number((await db.ref("cbStats/pairs").once("value")).val()) || 0;
+    const pk = pUid ? [me, pUid].sort().join("__") : "";
+    const days = pk ? (Number((await db.ref("cbDays/" + pk).once("value")).val()) || 0) : 0;
+    res.json({ ok: true, partner, outgoing: !!outId, incoming, total, price: CB_PRICE, days });
+  } catch (e) { console.error("[cb/state]", e); res.status(500).json({ ok: false, error: "تعذر تحميل CB" }); }
 });
 
 app.use((req, res) => res.status(404).json({ ok: false, error: "المسار غير موجود: " + req.method + " " + req.path }));

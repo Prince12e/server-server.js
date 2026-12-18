@@ -129,7 +129,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         </div>
         <div class="row">
           <label class="grow">نوع الهدية<select id="g-type"><option value="normal">🎁 هدية عادية</option><option value="lucky">🍀 هدية حظ</option></select></label>
-          <label style="width:130px">القسم في الصندوق<select id="g-cat"><option value="">عادة</option><option>هدايا</option><option>فعالية</option><option>مشاهير</option><option>VIP</option></select></label>
+          <label style="width:130px">القسم في الصندوق<select id="g-cat"><option value="">عادة</option><option>هدايا</option><option>فعالية</option><option>مشاهير</option><option>VIP</option><option>CB</option></select></label>
           <label id="g-recv-wrap" style="width:170px">يصل للمستلم % من السعر<input id="g-recv" type="number" min="0" max="100" value="100" /></label>
         </div>
         <div class="mut" id="g-recv-note" style="margin:2px 0 8px">مثال: هدية سعرها 100 و النسبة 100% → المستلم ياخد 100 في حسابه.</div>
@@ -935,7 +935,7 @@ $("g-save").onclick=()=>{
 $("g-lists").onclick=e=>{
   const ed=e.target.closest("[data-ge]"),de=e.target.closest("[data-gd]"),qs=e.target.closest("[data-gq]");
   if(qs){const k=qs.dataset.gq,tr=qs.closest("tr"),pr=Math.max(0,Math.floor(Number(tr.querySelector(".gi-p").value)||0)),rEl=tr.querySelector(".gi-r"),up={price:pr};if(rEl)up.recvPct=Math.min(100,Math.max(0,Number(rEl.value)||0));run(async()=>{await db.ref("gifts/"+k).update(up);await audit({action:"quickEditGift",target:k,note:JSON.stringify(up)});toast("تم الحفظ ✅")});return}
-  if(ed){const g=G[ed.dataset.ge]||{};editId=ed.dataset.ge;$("g-name").value=g.name||g.n||"";$("g-emoji").value=g.emoji||g.e||"";$("g-price").value=g.price!=null?g.price:g.p;$("g-img").value=g.image||g.gifUrl||"";$("g-order").value=g.order||0;$("g-active").checked=g.active!==false;$("g-type").value=g.type||((g.luck&&g.luck.enabled)?"lucky":"normal");$("g-recv").value=g.recvPct!=null?g.recvPct:100;$("g-sound").value=g.sound||"";sounds();$("g-full").checked=g.full!==false;{const c=g.cat||g.category||"";$("g-cat").value=["هدايا","فعالية","مشاهير","VIP"].includes(c)?c:""}lkFill(g.luck);gType();$("g-title").textContent="✏️ تعديل هدية";scrollTo({top:0,behavior:"smooth"})}
+  if(ed){const g=G[ed.dataset.ge]||{};editId=ed.dataset.ge;$("g-name").value=g.name||g.n||"";$("g-emoji").value=g.emoji||g.e||"";$("g-price").value=g.price!=null?g.price:g.p;$("g-img").value=g.image||g.gifUrl||"";$("g-order").value=g.order||0;$("g-active").checked=g.active!==false;$("g-type").value=g.type||((g.luck&&g.luck.enabled)?"lucky":"normal");$("g-recv").value=g.recvPct!=null?g.recvPct:100;$("g-sound").value=g.sound||"";sounds();$("g-full").checked=g.full!==false;{const c=g.cat||g.category||"";$("g-cat").value=["هدايا","فعالية","مشاهير","VIP","CB"].includes(c)?c:""}lkFill(g.luck);gType();$("g-title").textContent="✏️ تعديل هدية";scrollTo({top:0,behavior:"smooth"})}
   if(de&&confirm("حذف الهدية؟"))run(async()=>{await db.ref("gifts/"+de.dataset.gd).remove();await audit({action:"deleteGift",target:de.dataset.gd});toast("تم الحذف")});
 };
 
