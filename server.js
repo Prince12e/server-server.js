@@ -392,14 +392,19 @@ app.post("/luckySend", auth, async (req, res) => {
     ]);
     const g = gSnap.val();
     if (!g || g.active === false) return bail(404, { ok: false, error: "الهدية غير متاحة" });
-    if (enSnap.val() !== true || gEnSnap.val() === false || !(g.type === "lucky" || (g.luck && g.luck.enabled))) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "نظام هدايا الحظ متوقف مؤقتاً" });
+    if (enSnap.val() === false || gEnSnap.val() === false || !(g.type === "lucky" || (g.luck && g.luck.enabled))) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "نظام هدايا الحظ متوقف مؤقتاً" });
     const price = Math.floor(Number(g.p != null ? g.p : g.price));
     if (!Number.isFinite(price) || price <= 0) return bail(400, { ok: false, error: "سعر الهدية غير صالح" });
 
     const { odds, tot, rtp } = cleanLuckOdds(g);
     const maxRtp = clamp(Number(await getSetting("luckyMaxRtp", 95)) || 95, 1, 1000);
     if (!odds.length || Math.abs(tot - 100) > 0.01) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ لازم مجموعه 100%" });
-    if (rtp > maxRtp + 1e-9) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "عائد هذه الهدية أعلى من الحد الآمن (" + maxRtp + "%)" });
+    /* 🎛️ وضع التحكم الكامل: لو luckyTargetRtp > 0 الأدمن بيحدد بنفسه العائد الفعلي للاعب % ونسبة الفوز %، والسيرفر بيظبط حجم الجوائز تلقائياً من جدول المضاعفات */
+    const tgtRaw = Number(await getSetting("luckyTargetRtp", 70)) || 0; /* مش مكتوب = 70% (المحفظة بتاخد الجايزة كاملة). اكتب 0 صراحةً للنظام القديم */
+    const ctl = tgtRaw > 0;
+    const posOdds = odds.filter((o) => o.mult > 0), posTot = posOdds.reduce((a, o) => a + o.pct, 0);
+    if (ctl && !posOdds.length) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "جدول الحظ ليس فيه أي جائزة" });
+    if (!ctl && rtp > maxRtp + 1e-9) return bail(403, { ok: false, code: "FEATURE_DISABLED", error: "عائد هذه الهدية أعلى من الحد الآمن (" + maxRtp + "%)" });
 
     const toExists = (await db.ref("publicProfiles/" + to).once("value")).exists() || (await db.ref("economy/wallets/" + to).once("value")).exists();
     if (!toExists) return bail(404, { ok: false, error: "المستلم غير موجود" });
@@ -418,15 +423,27 @@ app.post("/luckySend", auth, async (req, res) => {
     /* ✅ سعر الهدية ثابت: بيتخصم كامل مع كل رمية (فاز أو خسر) ومبيترجعش أبداً. المحفظة بتاخد الجايزة بس كما هي. */
     const stakeBack = false;
     /* 🎯 زيادة بسيطة في الجوايز (luckyBoost، افتراضي 1.1 = +10%) من غير ما العائد يعدي 97% */
-    const wantBoost = clamp(Number(await getSetting("luckyBoost", 1.1)) || 1.1, 1, 1.5);
-    const boost = rtp > 0 ? Math.max(1, Math.min(wantBoost, 97 / rtp)) : 1;
-    /* 🎲 مش كل ضربة بتكسب (luckyHitChance) — والمحفظة بتاخد نسبة من الجايزة (luckyWalletShare) */
-    const hit = clamp(Number(await getSetting("luckyHitChance", 0.6)) || 0.6, 0.05, 1);
-    const share = clamp(Number(await getSetting("luckyWalletShare", 0.5)) || 0.5, 0.01, 1);
-    const isHit = secureRand() < hit;
-    const grossOf = (m) => Math.floor(price * m * boost / hit);
-    const netOf = (m) => Math.floor(grossOf(m) * share);
-    const rolls = Array.from({ length: qty }, () => isHit ? rollLuckMult(odds, tot) : 0); /* السحب بيتم مرة واحدة قبل الـ transaction */
+    let grossOf, netOf, rolls;
+    if (ctl) {
+      /* العائد الفعلي = luckyTargetRtp % من إجمالي المدفوع على المدى الطويل، واحتمال الفوز = luckyWinChance % لكل رمية.
+         حجم الجايزة = السعر × المضاعف × k  حيث k = (العائد ÷ 100) ÷ (احتمال الفوز × متوسط المضاعف عند الفوز). المحفظة بتاخد الجايزة كاملة. */
+      const eff = clamp(tgtRaw, 1, Math.max(1, maxRtp));
+      const w = clamp((Number(await getSetting("luckyWinChance", 40)) || 40) / 100, 0.01, 1);
+      const em = posOdds.reduce((a, o) => a + o.mult * o.pct, 0) / posTot;
+      const k = (eff / 100) / (w * em);
+      grossOf = (m) => Math.floor(price * m * k);
+      netOf = grossOf;
+      rolls = Array.from({ length: qty }, () => (secureRand() < w ? rollLuckMult(posOdds, posTot) : 0));
+    } else {
+      const wantBoost = clamp(Number(await getSetting("luckyBoost", 1.1)) || 1.1, 1, 1.5);
+      const boost = rtp > 0 ? Math.max(1, Math.min(wantBoost, 97 / rtp)) : 1;
+      /* 🎲 مش كل ضربة بتكسب (luckyHitChance) — والمحفظة بتاخد نسبة من الجايزة (luckyWalletShare) */
+      const hit = clamp(Number(await getSetting("luckyHitChance", 0.6)) || 0.6, 0.05, 1);
+      const share = clamp(Number(await getSetting("luckyWalletShare", 0.5)) || 0.5, 0.01, 1);
+      grossOf = (m) => Math.floor(price * m * boost / hit);
+      netOf = (m) => Math.floor(grossOf(m) * share);
+      rolls = Array.from({ length: qty }, () => (secureRand() < hit ? rollLuckMult(odds, tot) : 0)); /* كل رمية لها سحبتها (قبل كانت سحبة واحدة للكمية كلها) */
+    }
 
     let outcome = null;
     const tr = await db.ref("luckyStats/" + giftId).transaction((cur) => {

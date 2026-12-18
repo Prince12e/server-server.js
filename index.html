@@ -3471,6 +3471,16 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 @keyframes rvxFade{from{opacity:0}to{opacity:1}}
 @keyframes rvxPop{from{opacity:0;transform:scale(.88) translateY(10px)}to{opacity:1;transform:none}}
 </style>
+<style id="rv-seat-frame">
+/* ===== مقعد صاحب إطار: نخفي المقعد (قبة المايك + الدايرة + الحلقة) وراه، والإطار يلزق على حواف الصورة ===== */
+#room-view #room-seats .seat.has-frame::before{display:none!important}
+#room-view #room-seats .seat.has-frame .seat-orb,
+#room-view #room-seats .seat.occ.has-frame .seat-orb,
+#room-view #room-seats .seat.speak.has-frame .seat-orb,
+#room-view #room-seats .seat.host.has-frame .seat-orb{background:transparent!important;box-shadow:none!important;border:0!important}
+#room-view #room-seats .seat.has-frame .seat-orb:not(#_):not(#_):not(#_)>.avatar-photo{width:calc(var(--fo)*var(--fh)*106%)!important;height:calc(var(--fo)*var(--fh)*106%)!important}
+#room-view #room-seats .seat.speak.has-frame .seat-orb>.avatar-photo{box-shadow:0 0 0 2px #7ff0ff,0 0 12px rgba(34,211,238,.9)!important}
+</style>
 <style id="rv-compact-room">
 /* ===== تصغير أيقونات الغرفة ===== */
 #room-view #room-seats{--A:clamp(46px,14vw,60px)!important}

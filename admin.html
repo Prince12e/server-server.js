@@ -629,7 +629,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         🎛️ <b>التحكم في المكسب والخسارة:</b> اكتب العائد المستهدف ونسبة الفوز، والسيرفر بيظبط حجم الجوائز تلقائياً من جدول كل هدية. العائد = اللي بيرجع للاعبين من كل 100 بيدفعوها (باقيها ربحك). مثال: عائد 70% = ربحك 30%. سيبه <b>0</b> لو عايز النظام القديم.
       </div>
       <div class="row">
-        <label class="grow">العائد المستهدف للاعبين % (0 = النظام القديم)<input id="lk-tgt" type="number" min="0" max="100" step="0.5" value="0"></label>
+        <label class="grow">العائد المستهدف للاعبين % (0 = النظام القديم)<input id="lk-tgt" type="number" min="0" max="100" step="0.5" value="70"></label>
         <label class="grow">نسبة الفوز % (كل رمية)<input id="lk-win" type="number" min="1" max="100" step="1" value="40"></label>
       </div>
       <div class="mut" id="lk-hint" style="margin:6px 0 10px"></div>
@@ -858,7 +858,7 @@ function gifts(){
 
 /* ===== 🍀 تحكم الحظ ===== */
 let LKS={},LKST={};
-function lkPanelFill(){const g=LKS.general||{};$("lk-on").checked=LKS.enabled===true;$("lk-maxrtp").value=SET.luckyMaxRtp!=null?SET.luckyMaxRtp:95;$("lk-pool").value=SET.luckyPoolCapPct!=null?SET.luckyPoolCapPct:100;$("lk-res").value=SET.luckyReserve!=null?SET.luckyReserve:2000;$("lk-day").value=SET.luckyDailyNetCap!=null?SET.luckyDailyNetCap:500000;$("lk-tgt").value=SET.luckyTargetRtp!=null?SET.luckyTargetRtp:0;$("lk-win").value=SET.luckyWinChance!=null?SET.luckyWinChance:40;lkHint()}
+function lkPanelFill(){const g=LKS.general||{};$("lk-on").checked=LKS.enabled!==false;$("lk-maxrtp").value=SET.luckyMaxRtp!=null?SET.luckyMaxRtp:95;$("lk-pool").value=SET.luckyPoolCapPct!=null?SET.luckyPoolCapPct:100;$("lk-res").value=SET.luckyReserve!=null?SET.luckyReserve:2000;$("lk-day").value=SET.luckyDailyNetCap!=null?SET.luckyDailyNetCap:500000;$("lk-tgt").value=SET.luckyTargetRtp!=null?SET.luckyTargetRtp:70;$("lk-win").value=SET.luckyWinChance!=null?SET.luckyWinChance:40;lkHint()}
 function lkHint(){const t=Number($("lk-tgt").value)||0,w=Number($("lk-win").value)||0;$("lk-hint").textContent=t>0?("الوضع الجديد شغال: اللاعبين بياخدوا "+t+"% ومنصتك بتكسب "+(100-t).toFixed(1).replace(".0","")+"% — واحتمال الفوز "+w+"% لكل رمية. المتوسط على آلاف الرميات (الرميات القليلة بتتذبذب)."):"النظام القديم شغال (عائد الجدول × زيادة × نسبة المحفظة). اكتب عائداً مستهدفاً لتفعيل التحكم الكامل."}
 ["lk-tgt","lk-win"].forEach(i=>{const e=$(i);if(e)e.oninput=lkHint})
 function lkStatsRender(){const ks=Object.keys(LKST);$("lk-stats").innerHTML=ks.map(k=>{const s=LKST[k]||{},g=G[k]||{},i=Number(s.in||0),o=Number(s.out||0),pl=Number(s.plays||0);

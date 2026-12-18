@@ -3269,24 +3269,12 @@
   }
 
   function roomCardHTML(r) {
-    /* 🛡️ الأدمن بس: زرار إزالة صورة الغرفة من الكارت مباشرة */
-    var rm = (S && S.me && S.me.isAdmin && r.roomPhoto)
-      ? '<button type="button" data-rmph="' + esc(r.id) + '" title="إزالة صورة الغرفة" style="position:absolute;top:6px;left:6px;z-index:8;border:0;border-radius:10px;padding:5px 9px;background:rgba(220,38,38,.92);color:#fff;font-weight:900;font-size:12px;line-height:1">🖼️✕</button>'
-      : "";
-    return '<div class="room-sq" data-room="' + esc(r.id) + '">' + roomSqMediaHTML(r, count(r)) + rm +
+    return '<div class="room-sq" data-room="' + esc(r.id) + '">' + roomSqMediaHTML(r, count(r)) +
       '<div class="room-sq-name">' + esc(r.name || "\u063a\u0631\u0641\u0629") + "</div></div>";
   }
   function bindRoomCards(box) {
     var cs = box.querySelectorAll("[data-room]");
     for (var i = 0; i < cs.length; i++) cs[i].onclick = function () { openRoom(this.getAttribute("data-room")); };
-    var rms = box.querySelectorAll("[data-rmph]");
-    for (var j = 0; j < rms.length; j++) rms[j].onclick = function (ev) {
-      ev.stopPropagation(); ev.preventDefault();
-      var rid = this.getAttribute("data-rmph");
-      if (!rid || !S.me || !S.me.isAdmin) return;
-      if (!confirm("إزالة صورة هذه الغرفة؟ صاحب الغرفة يقدر يرفع صورة جديدة بعدها.")) return;
-      cloud.db.ref("rooms/" + rid + "/roomPhoto").remove().then(function () { try { toast("تمت إزالة صورة الغرفة"); } catch (e) { /* */ } }).catch(function () { try { toast("تعذر إزالة الصورة"); } catch (e) { /* */ } });
-    };
   }
   function fillRooms(boxId, list) {
     var box = $(boxId);
@@ -5809,7 +5797,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var hasFrame = !!(u && u.activeProfileFrame && u.activeProfileFrame.imageUrl && (!Number(u.activeProfileFrame.expiresAt) || Number(u.activeProfileFrame.expiresAt) > Date.now()));
       var speaking = false;
       var hearts = Number((r.seatHearts && s.uid && r.seatHearts[s.uid]) || 0);
-      return '<div class="seat' + (u ? ' occ' : '') + (speaking ? ' speak' : '') + (s.locked ? ' locked' : '') + (i === 0 ? ' host' : '') + '" data-seat="' + i + '" data-uid="' + esc(s.uid || '') + '"><div class="seat-orb' + (u ? "" : " empty") + (hasFrame ? " has-profile-frame" : "") + '">' + inner + "</div>" + ((s.uid && (s.muted || s.selfMuted || (s.uid === S.me.id && UI.micMuted))) ? '<span class="seat-mutebadge">\ud83d\udd07</span>' : "") +
+      return '<div class="seat' + (u ? ' occ' : '') + (speaking ? ' speak' : '') + (s.locked ? ' locked' : '') + (i === 0 ? ' host' : '') + (hasFrame ? ' has-frame' : '') + '" data-seat="' + i + '" data-uid="' + esc(s.uid || '') + '"><div class="seat-orb' + (u ? "" : " empty") + (hasFrame ? " has-profile-frame" : "") + '">' + inner + "</div>" + ((s.uid && (s.muted || s.selfMuted || (s.uid === S.me.id && UI.micMuted))) ? '<span class="seat-mutebadge">\ud83d\udd07</span>' : "") +
         '<div class="seat-name">' + (u ? esc(u.name) : "No." + (i + 1)) + '</div><div class="seat-heart">' + fmtCoins(hearts) + ' <i>\ud83d\udc97</i></div></div>';
     }).join("");
     if (seatsGrid && seatsGrid.__rvHtml !== seatsHtml) { seatsGrid.innerHTML = seatsHtml; seatsGrid.__rvHtml = seatsHtml; }
@@ -7479,7 +7467,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function startAdminConfigListeners() {
     onDb("app", cloud.db.ref("luckySettings"), "value", function (snap) {
       var v = snap.val() || {};
-      LUCKY.enabled = v.enabled === true; LUCKY.gifts = v.gifts || {}; LUCKY.general = v.general || null;
+      LUCKY.enabled = v.enabled !== false; LUCKY.gifts = v.gifts || {}; LUCKY.general = v.general || null;
     });
     onDb("app", cloud.db.ref("appConfig/theme"), "value", function (snap) {
       var t = snap.val() || null;
