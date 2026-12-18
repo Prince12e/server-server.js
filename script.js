@@ -6182,9 +6182,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (!layer) { layer = document.createElement("div"); layer.id = "rv-gfx-layer"; layer.className = "rv-gfx-layer"; document.body.appendChild(layer); }
     var fit = ev.fs === 0 ? "contain" : GIFT_FULL_FIT;
     var wrap = document.createElement("div"); wrap.className = "gfull";
-    wrap.innerHTML = '<div class="gf-bg"></div><div class="gf-main bleed gf-vid"><video playsinline webkit-playsinline preload="auto" disablepictureinpicture controlslist="nodownload nofullscreen noremoteplayback" style="width:100%;height:100%;object-fit:' + fit + ';opacity:1;background:transparent"></video></div>';
+    wrap.innerHTML = '<div class="gf-bg"></div><div class="gf-main bleed gf-vid"><video playsinline webkit-playsinline preload="auto" disablepictureinpicture controlslist="nodownload nofullscreen noremoteplayback" poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" style="width:100%;height:100%;object-fit:' + fit + ';opacity:1;background:transparent"></video></div>';
+    wrap.style.opacity = "0"; wrap.style.visibility = "hidden"; /* مخفية لحد ما الفيديو يشتغل فعلاً — مفيش زرار play ولا شاشة رمادي */
     layer.appendChild(wrap);
-    var v = wrap.querySelector("video"), done = false, aud = null, muted = !!(UI && UI.roomSpeakerMuted);
+    var v = wrap.querySelector("video"), done = false, aud = null, shown = false, muted = !!(UI && UI.roomSpeakerMuted);
     function end() {
       if (done) return; done = true; gfUntil = 0;
       try { v.pause(); } catch (e) { /* */ }
@@ -6198,12 +6199,19 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }
     v.onended = fadeOut;
     v.onerror = function () { end(); };
-    setTimeout(fadeOut, MAX_MS);
+    function reveal() {
+      if (shown || done) return; shown = true;
+      wrap.style.visibility = "visible"; wrap.style.opacity = "1";
+      if (wrap.animate) wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, fill: "both" });
+      setTimeout(fadeOut, MAX_MS);
+    }
+    v.addEventListener("playing", function () { if (v.currentTime > 0 || v.readyState >= 3) reveal(); });
+    v.addEventListener("timeupdate", function () { if (v.currentTime > 0.05) reveal(); });
+    setTimeout(function () { if (!shown) end(); }, 8000); /* لو الفيديو ماشتغلش في 8 ثواني نلغيه بدل ما يفضل ظاهر ناقص */
     v.addEventListener("loadedmetadata", function () {
       var d = Number(v.duration);
       if (d > 0 && isFinite(d)) { var ms = Math.min(MAX_MS, Math.ceil(d * 1000) + 400); gfUntil = Date.now() + ms; }
     });
-    if (wrap.animate) wrap.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, fill: "both" });
     /* الصوت: (1) صوت مخصص للهدية لو متحدد (2) صوت الفيديو نفسه (3) لو المتصفح منع الصوت: نشغّل الفيديو صامت + نفس الصوت كـ mp3 منفصل */
     var customSnd = ev.snd && /^https:\/\//.test(String(ev.snd));
     v.muted = muted || !!customSnd;
@@ -6457,7 +6465,19 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     setTimeout(function () { playGiftFx(ev); }, d);
   }
   var gfxSeen = {}, gfxSeenN = 0;
+  var gVidPre = {};
+  function preloadGiftVideos() {
+    try {
+      var list = (S && S.boxGifts) || [], n = 0;
+      list.forEach(function (g) {
+        if (n >= 8 || !g || !g.image || !efIsVid(g.image) || gVidPre[g.image] || g.type === "lucky") return;
+        gVidPre[g.image] = 1; n++;
+        var v = document.createElement("video"); v.preload = "auto"; v.muted = true; v.setAttribute("playsinline", ""); v.src = g.image; v.load();
+      });
+    } catch (e) { /* */ }
+  }
   function attachGiftFx(id) {
+    preloadGiftVideos();
     offDb("giftFx"); gfxSeen = {}; gfxSeenN = 0;
     if (!cloud.on || !cloud.db) return;
     var q = roomRef(id).child("giftFx").limitToLast(30), ready = false;
