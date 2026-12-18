@@ -84,8 +84,20 @@ function patchWallet(w, patch) {
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 
 /* ---------- إعدادات من app_settings (تتعدل من لوحة التحكم) ---------- */
+const SETTING_CACHE = new Map(); /* key → { t, p } — إعدادات لوحة التحكم بتتحدّث خلال 5 ثواني بالكتير */
+const SETTING_TTL_MS = 5000;
 async function getSetting(key, def) {
-  try { const v = (await db.ref("app_settings/" + key).once("value")).val(); return v == null ? def : v; } catch (e) { return def; }
+  try {
+    const now = Date.now();
+    let c = SETTING_CACHE.get(key);
+    if (!c || now - c.t > SETTING_TTL_MS) {
+      c = { t: now, p: db.ref("app_settings/" + key).once("value").then((s) => s.val()) };
+      SETTING_CACHE.set(key, c);
+      c.p.catch(() => { if (SETTING_CACHE.get(key) === c) SETTING_CACHE.delete(key); });
+    }
+    const v = await c.p;
+    return v == null ? def : v;
+  } catch (e) { return def; }
 }
 const DEFAULT_PACKAGES = [
   { id: "p50", coins: 50000, price: 50 }, { id: "p100", coins: 100000, price: 100 },
@@ -401,7 +413,7 @@ function rollLuckMult(odds, tot) {
 const DEFAULT_LUCK_TIERS = [
   { m: 0.3, w: 22 }, { m: 0.5, w: 18 }, { m: 1, w: 14 }, { m: 1.5, w: 8 }, { m: 2, w: 6 }, { m: 3, w: 4 },
   /* أوزان الضربات الكبيرة موزعة عشان كل المستويات (×5 … ×1000) تظهر — قبل كده ×5 كان بياخد ~80% من الضربات الكبيرة. العائد الكلي مضبوط تلقائياً في luckRollsTiered */
-  { m: 5, w: 55 }, { m: 10, w: 22 }, { m: 20, w: 11 }, { m: 30, w: 6 }, { m: 50, w: 3.5 }, { m: 100, w: 2.2 }, { m: 1000, w: 0.1 },
+  { m: 5, w: 62 }, { m: 10, w: 20 }, { m: 20, w: 9 }, { m: 30, w: 4.5 }, { m: 50, w: 2.5 }, { m: 100, w: 1.5 }, { m: 1000, w: 0.08 },
 ];
 const LUCK_BADGES = [1000, 100, 50, 30, 20, 10, 5];
 const luckTierLabel = (mult) => { for (const b of LUCK_BADGES) if (mult >= b) return b; return 0; };
@@ -518,7 +530,7 @@ app.post("/luckySend", auth, async (req, res) => {
       const ct = cleanTiers(await getSetting("luckyTiers", null));
       const st = (await db.ref("luckyStats/" + giftId).once("value")).val() || {};
       const bigFrom = Math.max(1, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
-      const bigShare = clamp(Number(await getSetting("luckyBigShare", 0.65)) || 0.65, 0.05, 0.95);
+      const bigShare = clamp(Number(await getSetting("luckyBigShare", 0.8)) || 0.8, 0.05, 0.95);
       const seats = clamp(Math.floor(Number(b.seats) || 1), 1, 20);
       const lr = luckRollsTiered(ct.tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats);
       capOdds = ct.odds;
@@ -585,16 +597,19 @@ app.post("/luckySend", auth, async (req, res) => {
       }
     }
     credited = true; /* من هنا الفلوس اتحركت — مفيش رد */
-    /* الرصيد الحقيقي الحالي (بعد أي طلب متوازي لمستلم تاني) بدل لقطة الخصم الجزئية */
-    try { wallet = readWallet((await db.ref("economy/wallets/" + from).once("value")).val()); } catch (_) {}
+    /* الرصيد الحقيقي الحالي + ماس المستلم + اسم المرسل: بالتوازي بدل واحد ورا التاني (أسرع) */
+    const [wSnap, hc, fromNameV] = await Promise.all([
+      db.ref("economy/wallets/" + from).once("value").catch(() => null),
+      /* هدايا الحظ: المستلم ياخد ماس = 10% من قيمة الهدية (تتغير من app_settings/luckyDiamondPct) */
+      haCredit(to, total, "lucky", from).catch(() => ({ d: 0, pct: 0 })),
+      db.ref("publicProfiles/" + from + "/name").once("value").then((x) => x.val() || "").catch(() => ""),
+    ]);
+    try { if (wSnap) wallet = readWallet(wSnap.val()); } catch (_) {}
     const wt = Date.now(); /* ترتيب زمني للرصيد: الكلاينت يتجاهل أي رد أقدم */
-
-    /* هدايا الحظ: المستلم ياخد ماس = 10% من قيمة الهدية (تتغير من app_settings/luckyDiamondPct) */
-    const hc = await haCredit(to, total, "lucky", from).catch(() => ({ d: 0, pct: 0 }));
     const diamonds = hc.d, pct = hc.pct;
-    const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
+    const fromName = fromNameV;
     const mult = tiersMode ? evMult : (price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0);
-    await Promise.allSettled([
+    const bookkeeping = Promise.allSettled([
       dayRef.transaction((d) => { const o = Object.assign({ in: 0, out: 0 }, d || {}); o.in += total; o.out += credit; return o; }),
       db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
       db.ref("publicProfiles/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
@@ -607,14 +622,13 @@ app.post("/luckySend", auth, async (req, res) => {
       ...rankBumpAll({ roomId, from, to, room: total, charm: total, wealth: Math.floor(total / 10) }),
     ].filter(Boolean));
 
-    try {
+    const bannerTask = (async () => { try {
       const minP = Math.max(0, Number(await getSetting("giftBannerMin", 0)) || 0);
       const bannerMinMult = Math.max(0, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
       const showBanner = tiersMode ? (evMult >= bannerMinMult && outcome.best > 0) : (outcome.payout > total && price >= minP);
       if (showBanner) {
-        const [fp, tp] = await Promise.all([db.ref("publicProfiles/" + from).once("value"), db.ref("publicProfiles/" + to).once("value")]);
+        const [fp, tp] = await Promise.all([db.ref("publicProfiles/" + from).once("value"), db.ref("publicProfiles/" + to).once("value"), cleanOldGiftBanners()]);
         const F = fp.val() || {}, T = tp.val() || {};
-        await cleanOldGiftBanners();
         const bref = db.ref("giftBanners").push();
         await bref.set({
           from, to, roomId, fromName: String(F.name || fromName || ""), fromSid: String(F.specialId || ""), fromPhoto: String(F.photo || ""),
@@ -623,7 +637,8 @@ app.post("/luckySend", auth, async (req, res) => {
         });
         setTimeout(() => { bref.remove().catch(() => {}); }, 60000);
       }
-    } catch (be) { console.error("[luckySend] banner", be); }
+    } catch (be) { console.error("[luckySend] banner", be); } })();
+    await Promise.all([bookkeeping, bannerTask]); /* الاتنين بالتوازي — الرد بيستنى الشريط عشان Vercel بيوقف أي شغل بعد الرد */
 
     const result = { ok: true, wt, balance: wallet.balance, senderBonusBalance: wallet.senderBonusBalance, payout: outcome.payout, best: outcome.best, tier: luckTierLabel(mult), gross: outcome.gross, stakeBack: outcome.back, mult, wins: outcome.wins, plays: qty, refunded: 0, capped: outcome.capped, wanted: outcome.wanted, diamonds, giftId, price };
     await txRef.set({ status: "done", result, t: Date.now() }).catch(() => {});
