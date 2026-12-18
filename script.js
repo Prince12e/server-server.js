@@ -7343,7 +7343,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         if (okCount > 0) {
           sentTo.push(to);
           if (!lucky) broadcastGiftFx(r, g, to);
-          pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > 0 ? res : null, okCount);
+          /* هدايا الحظ: مفيش شريط "أرسل هدية" للخسارة أو المكسب الصغير — الشريط بس لمكسب ×5 فما فوق (بتصميم المستوى) */
+          if (!useLucky || (res && Number(res.tier) > 0)) pushGiftBanner(g, to, r.id, useLucky && Number(res.payout) > 0 ? res : null, okCount);
           bumpGiftStats(r.id, to, me, price * okCount);
         }
         if (failMsg && !lucky) break;

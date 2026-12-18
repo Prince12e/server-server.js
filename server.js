@@ -393,7 +393,7 @@ function rollLuckMult(odds, tot) {
    ===================================================================== */
 const DEFAULT_LUCK_TIERS = [
   { m: 0.3, w: 22 }, { m: 0.5, w: 18 }, { m: 1, w: 14 }, { m: 1.5, w: 8 }, { m: 2, w: 6 }, { m: 3, w: 4 },
-  { m: 5, w: 6 }, { m: 10, w: 2.6 }, { m: 20, w: 1 }, { m: 30, w: 0.45 }, { m: 50, w: 0.15 }, { m: 100, w: 0.1 }, { m: 1000, w: 0.005 },
+  { m: 5, w: 30 }, { m: 10, w: 5 }, { m: 20, w: 1.6 }, { m: 30, w: 0.6 }, { m: 50, w: 0.2 }, { m: 100, w: 0.08 }, { m: 1000, w: 0.0008 },
 ];
 const LUCK_BADGES = [1000, 100, 50, 30, 20, 10, 5];
 const luckTierLabel = (mult) => { for (const b of LUCK_BADGES) if (mult >= b) return b; return 0; };
@@ -412,6 +412,29 @@ function luckWinChance(targetPct, em, st, price, maxW) {
   const expected = sin * targetPct / 100;
   const adj = clamp((expected - sout) / Math.max(expected, price * 2000), -0.12, 0.3);
   return clamp(W * (1 + adj), 0.02, maxW);
+}
+/* 🎯 نتيجة الإرسال الكامل (مهما كانت الكمية/الكومبو) عشوائية: يا خسارة، يا مكسب صغير، يا ضربة كبيرة (×5 فما فوق).
+   - الجايزة = إجمالي الهدية (السعر × الكمية) × المضاعف، بتدخل المحفظة كاملة وبتظهر في الشريط لو ضربة كبيرة.
+   - bigShare = نسبة العائد اللي بتيجي من الضربات الكبيرة (luckyBigShare، افتراضي 65%) والباقي من المكاسب الصغيرة.
+   - الاحتمالات محسوبة عشان العائد الكلي = العائد المستهدف بالظبط، وفيه ضابط تكيّفي خفيف. */
+function luckRollsTiered(tiers, T, st, price, qty, bigFrom, maxW, bigShare) {
+  const small = tiers.filter((o) => o.m < bigFrom), big = tiers.filter((o) => o.m >= bigFrom);
+  const smallTot = small.reduce((a, o) => a + o.w, 0), bigTot = big.reduce((a, o) => a + o.w, 0);
+  const Es = smallTot > 0 ? small.reduce((a, o) => a + o.m * o.w, 0) / smallTot : 0;
+  const Eb = bigTot > 0 ? big.reduce((a, o) => a + o.m * o.w, 0) / bigTot : 0;
+  const sin = Number(st && st.in) || 0, sout = Number(st && st.out) || 0, tf = T / 100;
+  const expected = sin * tf;
+  const f = 1 + clamp((expected - sout) / Math.max(expected, price * 2000), -0.12, 0.3);
+  const shB = Eb > 0 ? (Es > 0 ? bigShare : 1) : 0;
+  const q = Eb > 0 ? clamp(tf * shB / Eb * f, 0, 0.6) : 0; /* احتمال ضربة كبيرة للإرسال */
+  const ps = Es > 0 ? clamp(tf * (1 - shB) / Es * f, 0, Math.min(maxW, 1 - q)) : 0; /* احتمال مكسب صغير للإرسال */
+  const rolls = Array.from({ length: qty }, () => 0);
+  let ev = 0;
+  const u = secureRand();
+  if (u < q) ev = rollLuckMult(big.map((o) => ({ mult: o.m, pct: o.w })), bigTot);
+  else if (u < q + ps) ev = rollLuckMult(small.map((o) => ({ mult: o.m, pct: o.w })), smallTot);
+  if (ev > 0) rolls[qty - 1] = ev * qty;
+  return { rolls, ev, q, ps };
 }
 async function cleanOldGiftBanners() {
   try {
@@ -477,17 +500,19 @@ app.post("/luckySend", auth, async (req, res) => {
     /* ✅ سعر الهدية ثابت: بيتخصم كامل مع كل رمية (فاز أو خسر) ومبيترجعش أبداً. المحفظة بتاخد الجايزة بس كما هي. */
     const stakeBack = false;
     /* 🎯 زيادة بسيطة في الجوايز (luckyBoost، افتراضي 1.1 = +10%) من غير ما العائد يعدي 97% */
-    let grossOf, netOf, rolls, capOdds = odds;
+    let grossOf, netOf, rolls, capOdds = odds, evMult = 0;
     if (tiersMode) {
       const T = clamp(Number(await getSetting("luckyTargetRtp", 95)) || 95, 1, Math.max(1, maxRtp));
       const maxW = clamp(Number(await getSetting("luckyMaxWinChance", 0.85)) || 0.85, 0.1, 0.95);
       const ct = cleanTiers(await getSetting("luckyTiers", null));
       const st = (await db.ref("luckyStats/" + giftId).once("value")).val() || {};
-      const W = luckWinChance(T, ct.em, st, price, maxW);
+      const bigFrom = Math.max(1, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
+      const bigShare = clamp(Number(await getSetting("luckyBigShare", 0.65)) || 0.65, 0.05, 0.95);
+      const lr = luckRollsTiered(ct.tiers, T, st, price, qty, bigFrom, maxW, bigShare);
       capOdds = ct.odds;
       grossOf = (m) => Math.floor(price * m);
       netOf = grossOf;
-      rolls = Array.from({ length: qty }, () => (secureRand() < W ? rollLuckMult(ct.odds, ct.tot) : 0));
+      rolls = lr.rolls; evMult = lr.ev;
     } else if (ctl) {
       /* العائد الفعلي = luckyTargetRtp % من إجمالي المدفوع على المدى الطويل، واحتمال الفوز = luckyWinChance % لكل رمية.
          حجم الجايزة = السعر × المضاعف × k  حيث k = (العائد ÷ 100) ÷ (احتمال الفوز × متوسط المضاعف عند الفوز). المحفظة بتاخد الجايزة كاملة. */
@@ -556,7 +581,7 @@ app.post("/luckySend", auth, async (req, res) => {
     const hc = await haCredit(to, total, "lucky", from).catch(() => ({ d: 0, pct: 0 }));
     const diamonds = hc.d, pct = hc.pct;
     const fromName = (await db.ref("publicProfiles/" + from + "/name").once("value")).val() || "";
-    const mult = price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0;
+    const mult = tiersMode ? evMult : (price > 0 ? Math.round(outcome.best / price * 100) / 100 : 0);
     await Promise.allSettled([
       dayRef.transaction((d) => { const o = Object.assign({ in: 0, out: 0 }, d || {}); o.in += total; o.out += credit; return o; }),
       db.ref("users/" + to + "/receivedGifts/" + giftId).transaction((x) => ((x && typeof x === "object") ? Number(x.count || 0) : Number(x || 0)) + qty),
@@ -573,7 +598,7 @@ app.post("/luckySend", auth, async (req, res) => {
     try {
       const minP = Math.max(0, Number(await getSetting("giftBannerMin", 0)) || 0);
       const bannerMinMult = Math.max(0, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
-      const showBanner = tiersMode ? (outcome.best >= price * bannerMinMult && outcome.best > 0) : (outcome.payout > total && price >= minP);
+      const showBanner = tiersMode ? (evMult >= bannerMinMult && outcome.best > 0) : (outcome.payout > total && price >= minP);
       if (showBanner) {
         const [fp, tp] = await Promise.all([db.ref("publicProfiles/" + from).once("value"), db.ref("publicProfiles/" + to).once("value")]);
         const F = fp.val() || {}, T = tp.val() || {};
