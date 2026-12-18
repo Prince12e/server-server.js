@@ -625,6 +625,14 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <label class="grow">احتياطي البداية 🪙<input id="lk-res" type="number" min="0" value="2000"></label>
         <label class="grow">سقف صافي ربح اللاعب يومياً 🪙 (0 = بدون)<input id="lk-day" type="number" min="0" value="500000"></label>
       </div>
+      <div class="mut" style="padding:10px 12px;margin:10px 0;border:1px solid var(--line);border-radius:10px;background:var(--panel2);line-height:1.8">
+        🎛️ <b>التحكم في المكسب والخسارة:</b> اكتب العائد المستهدف ونسبة الفوز، والسيرفر بيظبط حجم الجوائز تلقائياً من جدول كل هدية. العائد = اللي بيرجع للاعبين من كل 100 بيدفعوها (باقيها ربحك). مثال: عائد 70% = ربحك 30%. سيبه <b>0</b> لو عايز النظام القديم.
+      </div>
+      <div class="row">
+        <label class="grow">العائد المستهدف للاعبين % (0 = النظام القديم)<input id="lk-tgt" type="number" min="0" max="100" step="0.5" value="0"></label>
+        <label class="grow">نسبة الفوز % (كل رمية)<input id="lk-win" type="number" min="1" max="100" step="1" value="40"></label>
+      </div>
+      <div class="mut" id="lk-hint" style="margin:6px 0 10px"></div>
       <div class="row"><button class="btn ok" id="lk-save" type="button">💾 حفظ إعدادات الحظ</button></div>
       <h3 style="margin:16px 0 6px">📊 حسابات هدايا الحظ</h3>
       <div class="scroll"><table><thead><tr><th>الهدية</th><th>الإيراد 🪙</th><th>الجوائز 🪙</th><th>ربح المنصة 🪙</th><th>العائد الفعلي</th><th>الرميات</th><th>الفوز %</th><th>أكبر جايزة</th></tr></thead><tbody id="lk-stats"></tbody></table></div>
@@ -850,15 +858,18 @@ function gifts(){
 
 /* ===== 🍀 تحكم الحظ ===== */
 let LKS={},LKST={};
-function lkPanelFill(){const g=LKS.general||{};$("lk-on").checked=LKS.enabled===true;$("lk-maxrtp").value=SET.luckyMaxRtp!=null?SET.luckyMaxRtp:95;$("lk-pool").value=SET.luckyPoolCapPct!=null?SET.luckyPoolCapPct:100;$("lk-res").value=SET.luckyReserve!=null?SET.luckyReserve:2000;$("lk-day").value=SET.luckyDailyNetCap!=null?SET.luckyDailyNetCap:500000}
+function lkPanelFill(){const g=LKS.general||{};$("lk-on").checked=LKS.enabled===true;$("lk-maxrtp").value=SET.luckyMaxRtp!=null?SET.luckyMaxRtp:95;$("lk-pool").value=SET.luckyPoolCapPct!=null?SET.luckyPoolCapPct:100;$("lk-res").value=SET.luckyReserve!=null?SET.luckyReserve:2000;$("lk-day").value=SET.luckyDailyNetCap!=null?SET.luckyDailyNetCap:500000;$("lk-tgt").value=SET.luckyTargetRtp!=null?SET.luckyTargetRtp:0;$("lk-win").value=SET.luckyWinChance!=null?SET.luckyWinChance:40;lkHint()}
+function lkHint(){const t=Number($("lk-tgt").value)||0,w=Number($("lk-win").value)||0;$("lk-hint").textContent=t>0?("الوضع الجديد شغال: اللاعبين بياخدوا "+t+"% ومنصتك بتكسب "+(100-t).toFixed(1).replace(".0","")+"% — واحتمال الفوز "+w+"% لكل رمية. المتوسط على آلاف الرميات (الرميات القليلة بتتذبذب)."):"النظام القديم شغال (عائد الجدول × زيادة × نسبة المحفظة). اكتب عائداً مستهدفاً لتفعيل التحكم الكامل."}
+["lk-tgt","lk-win"].forEach(i=>{const e=$(i);if(e)e.oninput=lkHint})
 function lkStatsRender(){const ks=Object.keys(LKST);$("lk-stats").innerHTML=ks.map(k=>{const s=LKST[k]||{},g=G[k]||{},i=Number(s.in||0),o=Number(s.out||0),pl=Number(s.plays||0);
   return `<tr><td><b>${esc(g.name||g.n||k)}</b></td><td>${num(i)}</td><td>${num(o)}</td><td><b style="color:${i-o>=0?"#4ade80":"#f87171"}">${num(i-o)}</b></td><td>${i?(o/i*100).toFixed(1):"0"}%</td><td>${num(pl)}</td><td>${pl?(Number(s.wins||0)/pl*100).toFixed(1):"0"}%</td><td>${num(s.maxWin||0)}</td></tr>`}).join("")||`<tr><td colspan="8" class="mut">لا توجد رميات بعد</td></tr>`}
 function lkListen(){db.ref("luckySettings").on("value",s=>{LKS=s.val()||{};lkPanelFill()},()=>{});
   db.ref("luckyStats").on("value",s=>{LKST=s.val()||{};lkStatsRender()},()=>toast("تعذر قراءة luckyStats — انشر القواعد الجديدة"))}
-$("lk-save").onclick=()=>{const mr=Number($("lk-maxrtp").value),pc=Number($("lk-pool").value),rs=Number($("lk-res").value),dc=Number($("lk-day").value);
+$("lk-save").onclick=()=>{const mr=Number($("lk-maxrtp").value),pc=Number($("lk-pool").value),rs=Number($("lk-res").value),dc=Number($("lk-day").value),tg=Number($("lk-tgt").value)||0,wn=Number($("lk-win").value)||0;
+  if(tg<0||tg>mr)return toast("العائد المستهدف لازم بين 0 و أقصى RTP ("+mr+")");if(tg>0&&!(wn>=1&&wn<=100))return toast("نسبة الفوز لازم بين 1 و 100");
   if(!(mr>0&&mr<=100))return toast("أقصى RTP لازم بين 1 و 100");if(!(pc>=0)||!(rs>=0)||!(dc>=0))return toast("اكتب أرقام صحيحة");
-  run(async()=>{await db.ref().update({"luckySettings/enabled":$("lk-on").checked,"app_settings/luckyMaxRtp":mr,"app_settings/luckyPoolCapPct":pc,"app_settings/luckyReserve":rs,"app_settings/luckyDailyNetCap":dc});
-    await audit({action:"luckySettings",note:"on="+$("lk-on").checked+" maxRtp="+mr+" pool="+pc+" reserve="+rs+" dayCap="+dc});toast("تم حفظ إعدادات الحظ ✅")})};
+  run(async()=>{await db.ref().update({"luckySettings/enabled":$("lk-on").checked,"app_settings/luckyMaxRtp":mr,"app_settings/luckyPoolCapPct":pc,"app_settings/luckyReserve":rs,"app_settings/luckyDailyNetCap":dc,"app_settings/luckyTargetRtp":tg,"app_settings/luckyWinChance":wn||40});
+    await audit({action:"luckySettings",note:"on="+$("lk-on").checked+" maxRtp="+mr+" pool="+pc+" reserve="+rs+" dayCap="+dc+" targetRtp="+tg+" win="+wn});toast("تم حفظ إعدادات الحظ ✅")})};
 const LK_DEF=[
  {mult:0,pct:36.046},{mult:0.3,pct:20},{mult:0.5,pct:18},{mult:1,pct:14},
  {mult:2,pct:6.5},{mult:3,pct:3},{mult:5,pct:1.6},{mult:10,pct:0.7},
