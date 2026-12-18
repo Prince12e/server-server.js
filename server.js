@@ -413,7 +413,7 @@ function rollLuckMult(odds, tot) {
 const DEFAULT_LUCK_TIERS = [
   { m: 0.3, w: 22 }, { m: 0.5, w: 18 }, { m: 1, w: 14 }, { m: 1.5, w: 8 }, { m: 2, w: 6 }, { m: 3, w: 4 },
   /* أوزان الضربات الكبيرة موزعة عشان كل المستويات (×5 … ×1000) تظهر — قبل كده ×5 كان بياخد ~80% من الضربات الكبيرة. العائد الكلي مضبوط تلقائياً في luckRollsTiered */
-  { m: 5, w: 58 }, { m: 10, w: 23 }, { m: 20, w: 10.5 }, { m: 30, w: 5.5 }, { m: 50, w: 3 }, { m: 100, w: 1.8 }, { m: 1000, w: 0.08 },
+  { m: 5, w: 28 }, { m: 10, w: 23 }, { m: 20, w: 17 }, { m: 30, w: 13 }, { m: 50, w: 9 }, { m: 100, w: 6 }, { m: 1000, w: 1.5 },
 ];
 const LUCK_BADGES = [1000, 100, 50, 30, 20, 10, 5];
 const luckTierLabel = (mult) => { for (const b of LUCK_BADGES) if (mult >= b) return b; return 0; };

@@ -2308,7 +2308,16 @@
           else if (kk && kk !== UI.kickSeen) kicked = true;
         }
         if (kicked) toast("تم طردك من الغرفة");
-        if (!cur || kicked || (Array.isArray(cur.bans) && cur.bans.indexOf(S.me.id) >= 0) || isBlockedEitherWay(cur.owner)) {
+        /* لو الغرفة اختفت من لقطة واحدة (شبكة/تحديث ضخم) ما نطلعش اليوزر — لازم تغيب 3 لقطات ورا بعض (+ مرور 6 ثواني) */
+        if (cur) UI.roomMiss = 0;
+        var gone = false;
+        if (!cur && !kicked) {
+          UI.roomMiss = (UI.roomMiss || 0) + 1; UI.roomMissAt = UI.roomMissAt || Date.now();
+          gone = UI.roomMiss >= 3 && Date.now() - UI.roomMissAt > 6000;
+          if (!gone) return;
+        } else { UI.roomMissAt = 0; }
+        if (gone || kicked || (cur && ((Array.isArray(cur.bans) && cur.bans.indexOf(S.me.id) >= 0) || isBlockedEitherWay(cur.owner)))) {
+          UI.roomMiss = 0; UI.roomMissAt = 0;
           leaveRoom(true);
         } else {
           syncMicHardwareState();
@@ -8819,6 +8828,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     }).catch(function () { /* */ });
     navigator.serviceWorker.addEventListener("controllerchange", function () {
       if (!hadController || global.__rvReloading) return;
+      /* ما نعملش ريلود وانت في روم/لعبة — بيطلّعك ويرجّعك روم تاني. التحديث بيتطبق لما تخرج من الروم */
+      if (UI.roomId || UI.floatingRoomId) {
+        var rt = setInterval(function () { if (!UI.roomId && !UI.floatingRoomId && !global.__rvReloading) { clearInterval(rt); global.__rvReloading = true; location.reload(); } }, 3000);
+        return;
+      }
       global.__rvReloading = true; location.reload();
     });
   }
