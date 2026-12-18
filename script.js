@@ -1853,7 +1853,8 @@
         return S.me.specialId;
       }
 
-      var profilesSnap = await cloud.db.ref("publicProfiles").once("value");
+      /* بدل تحميل كل publicProfiles: استعلام مفهرس (specialId عليه indexOn) بآخر 30 قيمة بس */
+      var profilesSnap = await cloud.db.ref("publicProfiles").orderByChild("specialId").limitToLast(30).once("value");
       var allProfiles = profilesSnap.val() || {};
       var maxExistingNum = CONFIG.initialSpecialIdNumber - 1;
       var usedIdsSet = {};
@@ -2423,8 +2424,9 @@
       });
       if (S.me.name && String(S.me.name).trim()) setOnboardDoneForUser(myId, false, true);
     } catch (e) { /* */ }
-    await ensureSequentialSpecialId(myId);
+    /* سرعة الفتح: نشغّل مستمعي الغرف فوراً، وتخصيص الـ ID يتم في الخلفية (كان بيحمّل كل البروفايلات قبل ما الغرف تظهر) */
     attachRealtimeListeners(myId);
+    ensureSequentialSpecialId(myId).then(function () { try { saveLocal(); scheduleRenderAll(); } catch (e) { /* */ } }).catch(function () { /* */ });
   }
 
 
