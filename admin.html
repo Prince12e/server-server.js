@@ -419,6 +419,12 @@
       <div class="card"><h3>🌳 الهيكل الإداري</h3>
         <div id="gm-tree" style="line-height:2"></div>
       </div>
+      <div class="card"><h3>🏅 إرسال شارة لمستخدم (Super Admin / Agency / Host)</h3>
+        <div class="row"><label class="grow">ID المستخدم<input id="rb-user" type="text" inputmode="numeric" /></label>
+          <label>الشارة<select id="rb-key"><option value="sa">🛡️ Super Admin</option><option value="ag">🏢 Agency</option><option value="host">🎙️ Host</option></select></label></div>
+        <div class="row mt10"><button class="btn ok" id="rb-on" type="button">🎁 إرسال الشارة</button> <button class="btn bad" id="rb-off" type="button">🚫 سحب الشارة</button></div>
+        <div class="mut" style="margin-top:6px">المستخدم بيوصله رسالة تهنئة تلقائي، والشارة بتظهر في بروفايله وبتفضل حتى لو دوره الفعلي اتغيّر.</div>
+      </div>
       <div class="card"><h3>📊 تقرير الهيكل المرتب <button class="btn sm" type="button" id="org-refresh">↻ تحديث</button> <button class="btn sm" type="button" id="org-sync">🏅 مزامنة الشارات القديمة</button></h3>
         <div class="mut" style="margin-bottom:8px">مدير عام ← سوبر أدمن ← BD ← الوكالات. اضغط على أي سطر عشان تفتحه. "المتبقي" = تارجت الشهر المطلوب (شروط الوكالة) ناقص اللي اتحقق.</div>
         <div id="org-box">اضغط تحديث…</div>
@@ -752,7 +758,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="./roomframes.js?v=4"></script>
-<script src="./admin.js?v=3"></script>
+<script src="./admin.js?v=4"></script>
 <script src="./admin-ui.js?v=1"></script>
 </body>
 </html>

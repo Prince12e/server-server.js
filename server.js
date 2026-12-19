@@ -1487,8 +1487,8 @@ const ROLE_CONGRATS = {
 };
 async function syncRoleBadges(uid) {
   try {
-    const [sa, ag, hm, prev] = await Promise.all([db.ref("superAdmins/" + uid).once("value"), db.ref("hostAgencies/" + uid + "/active").once("value"), db.ref("hostMembers/" + uid).once("value"), db.ref("roleBadges/" + uid).once("value")]);
-    const now = { sa: sa.val() === true, ag: ag.val() === true, host: hm.exists() }, old = prev.val() || {};
+    const [sa, ag, hm, prev, man] = await Promise.all([db.ref("superAdmins/" + uid).once("value"), db.ref("hostAgencies/" + uid + "/active").once("value"), db.ref("hostMembers/" + uid).once("value"), db.ref("roleBadges/" + uid).once("value"), db.ref("roleBadgeGrants/" + uid).once("value")]);
+    const g = man.val() || {}, now = { sa: sa.val() === true || g.sa === true, ag: ag.val() === true || g.ag === true, host: hm.exists() || g.host === true }, old = prev.val() || {};
     await db.ref("roleBadges/" + uid).set(now.sa || now.ag || now.host ? now : null);
     for (const k of Object.keys(ROLE_CONGRATS)) {
       if (!now[k] || old[k] === true) continue;
@@ -2611,13 +2611,26 @@ app.post("/admin/orgReport", auth, adminOnly, async (_req, res) => {
     res.json({ ok: true, month: haMonth(), gms, freeSas: free, orphanBds: orphan, all: d.stat(Object.values(d.ag).filter((x) => x.openedBy)) });
   } catch (e) { console.error("[orgReport]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
+/* 🏅 الأدمن يبعت / يشيل شارة (Super Admin | Agency | Host) يدوي لأي مستخدم — بتفضل حتى لو الدور الفعلي اتغيّر */
+app.post("/admin/roleBadgeSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user), k = String((req.body && req.body.key) || "");
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if (!ROLE_CONGRATS[k]) return res.status(400).json({ ok: false, error: "نوع الشارة غلط" });
+    const active = !(req.body && req.body.active === false);
+    await db.ref("roleBadgeGrants/" + u.uid + "/" + k).set(active ? true : null);
+    await syncRoleBadges(u.uid);
+    audit({ action: active ? "roleBadgeGrant" : "roleBadgeRevoke", adminUid: req.uid, targetUid: u.uid, note: k });
+    res.json({ ok: true, uid: u.uid, key: k, active, badges: (await db.ref("roleBadges/" + u.uid).once("value")).val() || {} });
+  } catch (e) { console.error("[roleBadgeSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
 /* مزامنة الشارات للي كانوا سوبر أدمن / وكلاء / مضيفين قبل التحديث (من غير رسائل تهنئة قديمة مكررة) */
 app.post("/admin/syncRoleBadges", auth, adminOnly, async (_req, res) => {
   try {
-    const [a, b, c] = await Promise.all(["superAdmins", "hostAgencies", "hostMembers"].map((p) => db.ref(p).once("value")));
-    const ids = new Set([].concat(Object.keys(a.val() || {}), Object.keys(b.val() || {}), Object.keys(c.val() || {})));
+    const [a, b, c, m] = await Promise.all(["superAdmins", "hostAgencies", "hostMembers", "roleBadgeGrants"].map((p) => db.ref(p).once("value")));
+    const ids = new Set([].concat(Object.keys(a.val() || {}), Object.keys(b.val() || {}), Object.keys(c.val() || {}), Object.keys(m.val() || {})));
     const upd = {};
-    for (const u of ids) { const sa = (a.val() || {})[u] === true, ag = ((b.val() || {})[u] || {}).active === true, host = !!(c.val() || {})[u]; if (sa || ag || host) upd["roleBadges/" + u] = { sa, ag, host }; }
+    for (const u of ids) { const g = (m.val() || {})[u] || {}, sa = (a.val() || {})[u] === true || g.sa === true, ag = ((b.val() || {})[u] || {}).active === true || g.ag === true, host = !!(c.val() || {})[u] || g.host === true; if (sa || ag || host) upd["roleBadges/" + u] = { sa, ag, host }; }
     await db.ref().update(upd);
     res.json({ ok: true, count: Object.keys(upd).length });
   } catch (e) { console.error("[syncRoleBadges]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }

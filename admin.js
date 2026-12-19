@@ -896,6 +896,10 @@ async function mgLoad(){
     if(no){const reason=prompt("سبب الرفض (اختياري)");if(reason===null)return;act("/admin/gmDecide",{id:no.dataset.gmNo,approve:false,reason:reason.trim()},"تم رفض الطلب");}
   };
   $("org-refresh").onclick=orgLoad;
+  const rb=async on=>{const user=$("rb-user").value.trim();if(!user)return toast("اكتب ID المستخدم");
+    if(!on&&!confirm("سحب الشارة من المستخدم؟"))return;
+    try{await callApi("/admin/roleBadgeSet",{user,key:$("rb-key").value,active:on});toast(on?"تم إرسال الشارة ✅":"تم سحب الشارة")}catch(e){toast(e.message||"تعذر التنفيذ")}};
+  $("rb-on").onclick=()=>rb(true);$("rb-off").onclick=()=>rb(false);
   $("org-sync").onclick=async()=>{try{const d=await callApi("/admin/syncRoleBadges");toast("تمت مزامنة الشارات ✅ ("+d.count+")")}catch(e){toast(e.message||"تعذر التنفيذ")}};
   $("gmbd-on").onclick=()=>{if(!v("gmbd-user")||!v("gmbd-sa"))return toast("اكتب ID الـ BD وID السوبر أدمن");act("/admin/bdSet",{user:v("gmbd-user"),sa:v("gmbd-sa"),active:true},"تم تعيين الـ BD ✅")};
   $("gmbd-off").onclick=()=>{if(!v("gmbd-user"))return toast("اكتب ID الـ BD");if(confirm("إزالة شارة BD؟"))act("/admin/bdSet",{user:v("gmbd-user"),active:false},"تم إزالة الـ BD")};
