@@ -2072,7 +2072,7 @@
     try {
       var existingSnap = await cloud.db.ref("users/" + userId + "/specialId").once("value");
       var existingVal = existingSnap.val();
-      if (typeof existingVal === "string" && /^\d{7}$/.test(existingVal.trim()) && Number(existingVal.trim()) >= CONFIG.initialSpecialIdNumber) {
+      if (typeof existingVal === "string" && /^\d{3,10}$/.test(existingVal.trim())) { /* يقبل الـ IDs المميزة اللي الأدمن بيحددها */
         S.me.specialId = existingVal.trim();
         await cloud.db.ref("publicProfiles/" + userId + "/specialId").set(S.me.specialId);
         return S.me.specialId;
@@ -2385,7 +2385,9 @@
     try {
       var pubRef = cloud.db.ref("publicProfiles/" + myId);
       pubRef.child("online").onDisconnect().set(false);
-      pubRef.update({ online: true, specialId: S.me.specialId || "" }).catch(function () { /* */ });
+      pubRef.update({ online: true }).catch(function () { /* */ });
+      /* مانكتبش ID قديم من الكاش فوق ID مميز غيّره الأدمن: بنكتبه بس لو فاضي */
+      pubRef.child("specialId").once("value").then(function (sv) { if (!sv.val() && S.me.specialId) pubRef.child("specialId").set(S.me.specialId); }).catch(function () { /* */ });
       var uRef = cloud.db.ref("users/" + myId);
       uRef.child("online").onDisconnect().set(false);
       uRef.update({ online: true }).catch(function () { /* */ });
@@ -2443,7 +2445,7 @@
       S.me.isSuperAdmin = priv.isSuperAdmin === true;
       S.me.isGM = priv.isGM === true;
       if (typeof priv.verified === "boolean") S.me.verified = priv.verified;
-      if (typeof priv.specialId === "string" && /^\d{7}$/.test(priv.specialId.trim()) && Number(priv.specialId.trim()) >= CONFIG.initialSpecialIdNumber) {
+      if (typeof priv.specialId === "string" && /^\d{3,10}$/.test(priv.specialId.trim())) {
         S.me.specialId = priv.specialId.trim();
       }
       if (priv.receivedGifts && typeof priv.receivedGifts === "object") S.me.receivedGifts = Object.assign({}, priv.receivedGifts);
@@ -3785,7 +3787,7 @@ var RVB = (function () {
     ".pf2 .pf2-b.rvh,.up-badges .rvh{background:none!important;box-shadow:none!important;padding:0!important;border:0!important}" +
     ".rvb-bd{height:30px;width:auto;flex:none;vertical-align:middle}.pv-hb:has(>.rvb-bd){background:none!important;border:0!important;box-shadow:none!important;padding:0!important}" +
     ".rvb-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}" +
-    ".rvb-img{height:var(--h,28px);width:auto;flex:none;vertical-align:middle}.rvb-img.s{--h:22px}.rvb-img.l{--h:36px}.pv-hb:has(>.rvb-img){background:none!important;border:0!important;box-shadow:none!important;padding:0!important}";
+    ".rvb-img{height:var(--h,38px);width:auto;flex:none;vertical-align:middle}.rvb-img.s{--h:26px}.rvb-img.h{--h:38px}.rvb-img.l{--h:48px}.pv-hb:has(>.rvb-img){background:none!important;border:0!important;box-shadow:none!important;padding:0!important}";
   function ensure() {
     try {
       if (document.getElementById("rvb-css")) return;
@@ -4025,7 +4027,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       "#up-page .up-g{background:linear-gradient(160deg,rgba(139,92,246,.35),rgba(30,8,80,.6));border:1px solid rgba(196,160,255,.3)}#up-page .up-g .n{color:#ede9fe}",
       ".pv-bar{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;gap:10px;padding:12px 14px calc(14px + var(--safe-bot,0px));background:linear-gradient(180deg,rgba(11,5,25,0),rgba(11,5,25,.96) 40%)}",
       ".pv-btn{flex:1;height:52px;border:0;border-radius:26px;font:inherit;font-size:16px;font-weight:900;display:flex;align-items:center;justify-content:center;gap:8px;color:#fff;box-shadow:0 10px 20px rgba(0,0,0,.45),inset 0 2px 0 rgba(255,255,255,.4),inset 0 -5px 10px rgba(0,0,0,.25);transition:transform .12s}.pv-btn:active{transform:translateY(2px) scale(.98)}",
-      ".pv-badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:40px;margin-top:6px;direction:rtl}",
+      ".pv-badges{display:flex;gap:6px;flex-wrap:wrap;align-items:center;min-height:40px;margin-top:6px;direction:rtl}.pv-badges .rv-ub-w{margin-inline-start:auto}.pv-badges .rv-ub{zoom:.78}",
       "#up-page{background:#fff!important}.pv-sheet{background:#fff;border-top:0;box-shadow:0 -8px 24px rgba(91,33,182,.2)}",
       ".pv-stats{background:linear-gradient(160deg,#f6f1ff,#e9deff);border:1px solid #d6c2ff;box-shadow:none}.pv-st{border-left-color:#d6c2ff}.pv-st b{color:#2e1065;text-shadow:none}.pv-st span{color:#7c6aa6}",
       ".pv-bio{color:#5b4b80}.pv-h{color:#2e1065}.pv-h span{color:#7c3aed}.pv-empty{color:#8b76b8}.pv-car{background:#f6f1ff;border-color:#d6c2ff;box-shadow:none}.pv-car b{color:#2e1065}",
@@ -4066,7 +4068,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (agb && !badgeHidden(id, "agent")) bdg += RVB.agent(agb);
     if (gmBadgeOf(id) && !badgeHidden(id, "gm")) bdg += RVB.gm();
     if (bdBadgeOf(id) && !badgeHidden(id, "bd")) bdg += RVB.bd();
-    bdg += roleBadgesHTML(id, "s", false);
+    bdg += roleBadgesHTML(id, "h", false);
     if (u.isAdmin && !badgeHidden(id, "admin")) bdg += RVB.admin();
     if (ubh) bdg += "<span class='rv-ub-w'>" + ubh + "</span>";
     var flag = u.country && u.country !== "WW" ? "<span class='pv-pill'>" + flagEmoji(u.country) + "</span>" : "";

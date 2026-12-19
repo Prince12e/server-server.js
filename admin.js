@@ -52,17 +52,20 @@ let started=false;
 function start(){
   if(started)return;started=true;
   const on=(p,cb)=>db.ref(p).on("value",s=>cb(s.val()),()=>toast("تعذر القراءة من "+p));
-  on("publicProfiles",v=>{P=v||{};users();stats();entUsers();entUi()});
-  on("economy/wallets",v=>{W=v||{};users();stats()});
-  on("rooms",v=>{R=v||{};rooms();stats()});
-  on("gifts",v=>{G=v||{};gifts();stats()});
-  on("giftSounds",v=>{SN=v||{};sounds();entSoundPick();seSoundPick()});
-  on("profileFrames/catalog",v=>{FR=v||{};frameUsers();frameRows();storeRows()});
+  /* ⚡ منع التهنيج: البيانات الكبيرة (مستخدمين/محافظ/غرف) بتتحمّل كل فترة وبس والصفحة ظاهرة، والصغيرة بتتجمّع (debounce) بدل إعادة رسم مع كل تغيير */
+  const poll=(p,cb,ms)=>{const go=async()=>{if(document.hidden)return;try{cb((await db.ref(p).once("value")).val())}catch(e){toast("تعذر القراءة من "+p)}};go();setInterval(go,ms);document.addEventListener("visibilitychange",()=>{if(!document.hidden)go()})};
+  const onD=(p,cb,ms)=>{let first=true,t;db.ref(p).on("value",s=>{const v=s.val();if(first){first=false;cb(v);return}clearTimeout(t);t=setTimeout(()=>cb(v),ms||1000)},()=>toast("تعذر القراءة من "+p))};
+  poll("publicProfiles",v=>{P=v||{};users();stats();entUsers();entUi()},45000);
+  poll("economy/wallets",v=>{W=v||{};users();stats()},45000);
+  poll("rooms",v=>{R=v||{};rooms();stats()},30000);
+  onD("gifts",v=>{G=v||{};gifts();stats()});
+  onD("giftSounds",v=>{SN=v||{};sounds();entSoundPick();seSoundPick()});
+  onD("profileFrames/catalog",v=>{FR=v||{};frameUsers();frameRows();storeRows()});
   on("appConfig/theme",v=>{TH=v||{};themeFill()});
-  on("banners",v=>{B=Array.isArray(v)?v.filter(Boolean):Object.values(v||{});banners()});
-  on("app_settings",v=>{SET=v||{};lkPanelFill();fillSettings();fillTopupSettings();entUi();ckFill();if(typeof emoRows==="function")emoRows()});
-  on("topups",v=>{TP=v||{};topupRows()});
-  on("reports",v=>{RP=v||{};reports();stats()});
+  onD("banners",v=>{B=Array.isArray(v)?v.filter(Boolean):Object.values(v||{});banners()});
+  onD("app_settings",v=>{SET=v||{};lkPanelFill();fillSettings();fillTopupSettings();entUi();ckFill();if(typeof emoRows==="function")emoRows()});
+  onD("topups",v=>{TP=v||{};topupRows()});
+  onD("reports",v=>{RP=v||{};reports();stats()});
   lkListen();
   db.ref("adminAuditLogs").limitToLast(60).on("value",s=>{
     const a=Object.values(s.val()||{}).sort((x,y)=>(y.createdAt||0)-(x.createdAt||0));
@@ -104,7 +107,7 @@ function coins(uid,sign){
       const cur=(w&&typeof w==="object")?w:{balance:Number(w||0)};const nb=Number(cur.balance!=null?cur.balance:(cur.coins||0))+sign*amt;
       if(nb<0)return;if(nb>MAXC){over=true;return}return Object.assign({},cur,{balance:nb})});
     if(!r.committed)return toast(over?"الحد الأقصى للرصيد 1,000,000,000,000,000 — فوقه الأرقام بتفقد دقتها":"الرصيد لا يكفي للخصم");
-    const nb=r.snapshot.val().balance;await audit({action:sign>0?"grantCoins":"deductCoins",targetUid:uid,delta:sign*amt,newBalance:nb});
+    const nb=r.snapshot.val().balance;W[uid]=Object.assign({},(W[uid]&&typeof W[uid]==="object")?W[uid]:{},{balance:nb});users();stats();await audit({action:sign>0?"grantCoins":"deductCoins",targetUid:uid,delta:sign*amt,newBalance:nb});
     if(sign>0)db.ref("systemMessages/"+uid).push({type:"topup",title:"تم شحن رصيدك 💰",body:"تم إضافة "+num(amt)+" عملة إلى حسابك. رصيدك الحالي "+num(nb)+" عملة.",createdAt:Date.now()}).catch(e=>toast("⚠️ العملات اتضافت لكن الإشعار فشل: "+(e&&e.code||e.message)+" — انشر القواعد الجديدة"));
     if(sign>0)callApi("/admin/pushSend",{uid:uid,title:"تم شحن رصيدك 💰",body:"تم شحن "+num(amt)+" عملة في حسابك 🎉 رصيدك الحالي "+num(nb)+" عملة. استمتع بوقتك في REAL VOICE 💜"}).catch(()=>{});
     $("c_"+uid).value="";toast("تم — الرصيد الجديد "+num(nb));
@@ -119,7 +122,7 @@ function changeId(uid){
 }
 
 function rooms(){
-  $("r-body").innerHTML=Object.keys(R).map(id=>{const r=R[id]||{};
+  $("r-body").innerHTML=Object.keys(R).slice(0,150).map(id=>{const r=R[id]||{};
     const ph=r.roomPhoto&&/^https?:\/\//i.test(r.roomPhoto)?r.roomPhoto:"";
     return `<tr><td>${ph?`<a href="${esc(ph)}" target="_blank" rel="noopener noreferrer"><img src="${esc(ph)}" alt="" loading="lazy" referrerpolicy="no-referrer" style="width:46px;height:46px;border-radius:10px;object-fit:cover;vertical-align:middle;margin-left:8px"></a>`:""}<b>${esc(r.name||id)}</b>${r.priv?' <span class="pill off">خاصة</span>':''}<div class="mut">${esc(id)}</div></td><td>${esc(nameOf(r.owner))}</td><td>${esc(r.seatCount||"-")}</td>
     <td><div class="row">${ph?`<button class="btn ghost sm" data-delphoto="${esc(id)}">🖼️ إزالة الصورة</button>`:""}<button class="btn ghost sm" data-cup0="${esc(id)}">تصفير كاسها</button><button class="btn bad sm" data-delroom="${esc(id)}">حذف</button></div></td></tr>`}).join("")||`<tr><td colspan="4" class="mut">لا توجد غرف</td></tr>`;
@@ -899,6 +902,10 @@ async function mgLoad(){
   const rb=async on=>{const user=$("rb-user").value.trim();if(!user)return toast("اكتب ID المستخدم");
     if(!on&&!confirm("سحب الشارة من المستخدم؟"))return;
     try{await callApi("/admin/roleBadgeSet",{user,key:$("rb-key").value,active:on});toast(on?"تم إرسال الشارة ✅":"تم سحب الشارة")}catch(e){toast(e.message||"تعذر التنفيذ")}};
+  $("sid-go").onclick=async()=>{const user=$("sid-user").value.trim(),newId=$("sid-new").value.trim();
+    if(!user||!newId)return toast("اكتب ID المستخدم والـ ID الجديد");
+    if(!confirm("تغيير الـ ID إلى "+newId+"؟"))return;
+    try{const d=await callApi("/admin/specialIdSet",{user,newId});toast("تم ✅ "+(d.old||"—")+" ← "+d.id);$("sid-user").value=d.id;$("sid-new").value=""}catch(e){toast(e.message||"تعذر التنفيذ")}};
   $("rb-on").onclick=()=>rb(true);$("rb-off").onclick=()=>rb(false);
   $("org-sync").onclick=async()=>{try{const d=await callApi("/admin/syncRoleBadges");toast("تمت مزامنة الشارات ✅ ("+d.count+")")}catch(e){toast(e.message||"تعذر التنفيذ")}};
   $("gmbd-on").onclick=()=>{if(!v("gmbd-user")||!v("gmbd-sa"))return toast("اكتب ID الـ BD وID السوبر أدمن");act("/admin/bdSet",{user:v("gmbd-user"),sa:v("gmbd-sa"),active:true},"تم تعيين الـ BD ✅")};

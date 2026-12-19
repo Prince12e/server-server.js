@@ -2611,6 +2611,23 @@ app.post("/admin/orgReport", auth, adminOnly, async (_req, res) => {
     res.json({ ok: true, month: haMonth(), gms, freeSas: free, orphanBds: orphan, all: d.stat(Object.values(d.ag).filter((x) => x.openedBy)) });
   } catch (e) { console.error("[orgReport]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
+/* 🔢 ID مميز: الأدمن يختار أرقام (3–10) لأي مستخدم (موظفين/سوبر أدمن…) وبيتغيّر في كل البروفايلات */
+app.post("/admin/specialIdSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user), nid = String((req.body && req.body.newId) || "").trim();
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if (!/^\d{3,10}$/.test(nid)) return res.status(400).json({ ok: false, error: "الـ ID لازم يكون أرقام بس (من 3 لـ 10 أرقام)" });
+    for (const node of ["users", "publicProfiles"]) for (const v of [nid, Number(nid)]) {
+      const hit = (await db.ref(node).orderByChild("specialId").equalTo(v).limitToFirst(3).once("value")).val() || {};
+      const other = Object.keys(hit).find((k) => k !== u.uid);
+      if (other) return res.status(400).json({ ok: false, error: "الـ ID ده مستخدم عند: " + ((hit[other] && hit[other].name) || other) });
+    }
+    const old = (await userBrief(u.uid)).specialId;
+    await db.ref().update({ ["users/" + u.uid + "/specialId"]: nid, ["publicProfiles/" + u.uid + "/specialId"]: nid });
+    audit({ action: "specialIdSet", adminUid: req.uid, targetUid: u.uid, oldValue: old, newValue: nid });
+    res.json({ ok: true, uid: u.uid, old, id: nid });
+  } catch (e) { console.error("[specialIdSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
 /* 🏅 الأدمن يبعت / يشيل شارة (Super Admin | Agency | Host) يدوي لأي مستخدم — بتفضل حتى لو الدور الفعلي اتغيّر */
 app.post("/admin/roleBadgeSet", auth, adminOnly, async (req, res) => {
   try {
