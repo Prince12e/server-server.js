@@ -437,26 +437,53 @@ function luckWinChance(targetPct, em, st, price, maxW) {
    - الجايزة = إجمالي الهدية (السعر × الكمية) × المضاعف، بتدخل المحفظة كاملة وبتظهر في الشريط لو ضربة كبيرة.
    - bigShare = نسبة العائد اللي بتيجي من الضربات الكبيرة (luckyBigShare، افتراضي 65%) والباقي من المكاسب الصغيرة.
    - الاحتمالات محسوبة عشان العائد الكلي = العائد المستهدف بالظبط، وفيه ضابط تكيّفي خفيف. */
-function luckRollsTiered(tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats) {
+/* 🎯 تكرار الشرايط حسب سعر الهدية: هدية رخيصة (≤100) = ضربات ×5/×10/×20 كتير، هدية غالية (≥1000) = ضربات أقل وأكبر. العائد الكلي (RTP) ثابت. */
+function luckFreqK(price) { const lp = Math.log10(Math.max(1, Number(price) || 1)); return clamp(0.6 * (3 - lp), 0, 0.6); }
+function luckRollsTiered(tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats, freqK) {
   seats = Math.max(1, Math.floor(Number(seats) || 1));
-  const small = tiers.filter((o) => o.m < bigFrom), big = tiers.filter((o) => o.m >= bigFrom);
-  const smallTot = small.reduce((a, o) => a + o.w, 0), bigTot = big.reduce((a, o) => a + o.w, 0);
+  const kk = Number(freqK) > 0 ? Number(freqK) : 0;
+  const bigRaw = tiers.filter((o) => o.m >= bigFrom), m0 = bigRaw.length ? Math.min(...bigRaw.map((x) => x.m)) : 1;
+  if (kk > 0) tiers = tiers.map((o) => o.m >= bigFrom ? { m: o.m, w: o.w * Math.pow(m0 / o.m, kk) } : o);
+  const small = tiers.filter((o) => o.m < bigFrom);
+  let big = tiers.filter((o) => o.m >= bigFrom);
+  const smallTot = small.reduce((a, o) => a + o.w, 0);
   const Es = smallTot > 0 ? small.reduce((a, o) => a + o.m * o.w, 0) / smallTot : 0;
-  const Eb = bigTot > 0 ? big.reduce((a, o) => a + o.m * o.w, 0) / bigTot : 0;
   const sin = Number(st && st.in) || 0, sout = Number(st && st.out) || 0, tf = T / 100;
   const expected = sin * tf;
   const f = 1 + clamp((expected - sout) / Math.max(expected, price * 2000), -0.12, 0.3);
-  const shB = Eb > 0 ? (Es > 0 ? bigShare : 1) : 0;
-  const q = Eb > 0 ? clamp(tf * shB / Eb * f, 0, 0.6) : 0; /* احتمال ضربة كبيرة للإرسال */
-  const ps = Es > 0 ? clamp(tf * (1 - shB) / Es * f, 0, Math.min(maxW, 1 - q)) : 0; /* احتمال مكسب صغير للإرسال */
+  const calc = () => {
+    const bigTot = big.reduce((a, o) => a + o.w, 0), Eb = bigTot > 0 ? big.reduce((a, o) => a + o.m * o.w, 0) / bigTot : 0;
+    const shB = Eb > 0 ? (Es > 0 ? bigShare : 1) : 0;
+    const q = Eb > 0 ? clamp(tf * shB / Eb * f, 0, 0.6) : 0; /* احتمال ضربة كبيرة للإرسال */
+    return { bigTot, Eb, shB, q };
+  };
+  let c = calc();
+  /* 🐉 الهدايا الرخيصة: أعلى مستوى (×1000) يطلع تقريباً مرة كل ~2000 ضغطة (من غير ما العائد الكلي يتغير — q بيتظبط تلقائياً) */
+  if (kk > 0 && big.length > 1 && c.q > 0) {
+    const top = big.reduce((x, o) => (o.m > x.m ? o : x), big[0]), others = big.filter((o) => o !== top), ot = others.reduce((a, o) => a + o.w, 0);
+    const pTop = (1 / 2000) * Math.min(1, kk / 0.6);
+    let fs = 0.01;
+    for (let i = 0; i < 5; i++) {
+      big = others.concat([{ m: top.m, w: fs / (1 - fs) * ot }]);
+      c = calc();
+      fs = clamp(pTop / Math.max(c.q, 1e-6), 0.0005, 0.2);
+    }
+    big = others.concat([{ m: top.m, w: fs / (1 - fs) * ot }]);
+    c = calc();
+  }
+  const bigTot = c.bigTot, q = c.q;
+  const ps = Es > 0 ? clamp(tf * (1 - c.shB) / Es * f, 0, Math.min(maxW, 1 - q)) : 0; /* احتمال مكسب صغير للإرسال */
   /* 🪑 المقاعد: كل مقعد بيبعت طلب لوحده، فاحتمال الفوز لكل طلب بيتقسم على عدد المقاعد والجايزة بتتضرب فيه = المضاعف على إجمالي كل المقاعد.
      العائد الكلي (RTP) بيفضل زي ما هو بالظبط (احتمال ÷ N × جايزة × N). */
-  const rolls = Array.from({ length: qty }, () => 0);
+  /* كل قطعة في الكمية ليها رمية مستقلة (الكومبو بيجمّع ضغطات في طلب واحد، فلازم كل ضغطة تاخد فرصتها) — الجايزة = المضاعف × المقاعد */
+  const rolls = Array.from({ length: qty }, () => 0), bigOdds = big.map((o) => ({ mult: o.m, pct: o.w })), smallOdds = small.map((o) => ({ mult: o.m, pct: o.w }));
   let ev = 0;
-  const u = secureRand();
-  if (u < q / seats) ev = rollLuckMult(big.map((o) => ({ mult: o.m, pct: o.w })), bigTot);
-  else if (u < (q + ps) / seats) ev = rollLuckMult(small.map((o) => ({ mult: o.m, pct: o.w })), smallTot);
-  if (ev > 0) rolls[qty - 1] = ev * qty * seats;
+  for (let i = 0; i < qty; i++) {
+    const u = secureRand(); let m = 0;
+    if (u < q / seats) m = rollLuckMult(bigOdds, bigTot);
+    else if (u < (q + ps) / seats) m = rollLuckMult(smallOdds, smallTot);
+    if (m > 0) { rolls[i] = m * seats; if (m > ev) ev = m; }
+  }
   return { rolls, ev, q, ps };
 }
 async function cleanOldGiftBanners() {
@@ -492,7 +519,7 @@ app.post("/luckySend", auth, async (req, res) => {
     const dayP = dayRef.once("value"), statsP = db.ref("luckyStats/" + giftId).once("value");
     const toP = Promise.all([db.ref("publicProfiles/" + to).once("value"), db.ref("economy/wallets/" + to).once("value")]);
     dayP.catch(() => {}); statsP.catch(() => {}); toP.catch(() => {});
-    ["luckyMaxRtp", "luckyMode", "luckyTargetRtp", "luckyPoolCapPct", "luckyReserve", "luckyDailyNetCap", "luckyMaxWinChance", "luckyTiers", "luckyBannerMinMult", "luckyBigShare", "luckyTiersCap", "giftBannerMin"].forEach((k) => { getSetting(k, null); });
+    ["luckyMaxRtp", "luckyMode", "luckyTargetRtp", "luckyPoolCapPct", "luckyReserve", "luckyDailyNetCap", "luckyMaxWinChance", "luckyTiers", "luckyBannerMinMult", "luckyBigShare", "luckyTiersCap", "giftBannerMin", "luckyFreqByPrice"].forEach((k) => { getSetting(k, null); });
 
     const [gSnap, enSnap, gEnSnap] = await Promise.all([
       db.ref("gifts/" + giftId).once("value"), db.ref("luckySettings/enabled").once("value"), db.ref("luckySettings/gifts/" + giftId + "/enabled").once("value"),
@@ -538,7 +565,8 @@ app.post("/luckySend", auth, async (req, res) => {
       const bigFrom = Math.max(1, Number(await getSetting("luckyBannerMinMult", 5)) || 5);
       const bigShare = clamp(Number(await getSetting("luckyBigShare", 0.95)) || 0.95, 0.05, 0.95); /* 0.95: أغلب العائد من ضربات ×5 فما فوق (أكتر تكرار لـ ×5 ×10 ×20 ×30 ×50 ×100 ×1000) */
       const seats = clamp(Math.floor(Number(b.seats) || 1), 1, 20);
-      const lr = luckRollsTiered(ct.tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats);
+      const freqK = Number(await getSetting("luckyFreqByPrice", 1)) > 0 ? luckFreqK(price) : 0;
+      const lr = luckRollsTiered(ct.tiers, T, st, price, qty, bigFrom, maxW, bigShare, seats, freqK);
       capOdds = ct.odds;
       grossOf = (m) => Math.floor(price * m);
       netOf = grossOf;

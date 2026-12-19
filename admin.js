@@ -96,11 +96,14 @@ $("u-body").onclick=e=>{
 };
 function coins(uid,sign){
   const amt=Math.floor(Number($("c_"+uid).value||0));if(!(amt>0))return toast("اكتب مبلغاً صحيحاً");
+  const MAXC=1e15; /* فوق ~9e15 الأرقام بتفقد دقتها والأرباح بتضيع في التقريب */
   run(async()=>{
+    let over=false;
     const r=await db.ref("economy/wallets/"+uid).transaction(w=>{
+      over=false;
       const cur=(w&&typeof w==="object")?w:{balance:Number(w||0)};const nb=Number(cur.balance!=null?cur.balance:(cur.coins||0))+sign*amt;
-      if(nb<0)return;return Object.assign({},cur,{balance:nb})});
-    if(!r.committed)return toast("الرصيد لا يكفي للخصم");
+      if(nb<0)return;if(nb>MAXC){over=true;return}return Object.assign({},cur,{balance:nb})});
+    if(!r.committed)return toast(over?"الحد الأقصى للرصيد 1,000,000,000,000,000 — فوقه الأرقام بتفقد دقتها":"الرصيد لا يكفي للخصم");
     const nb=r.snapshot.val().balance;await audit({action:sign>0?"grantCoins":"deductCoins",targetUid:uid,delta:sign*amt,newBalance:nb});
     if(sign>0)db.ref("systemMessages/"+uid).push({type:"topup",title:"تم شحن رصيدك 💰",body:"تم إضافة "+num(amt)+" عملة إلى حسابك. رصيدك الحالي "+num(nb)+" عملة.",createdAt:Date.now()}).catch(e=>toast("⚠️ العملات اتضافت لكن الإشعار فشل: "+(e&&e.code||e.message)+" — انشر القواعد الجديدة"));
     if(sign>0)callApi("/admin/pushSend",{uid:uid,title:"تم شحن رصيدك 💰",body:"تم شحن "+num(amt)+" عملة في حسابك 🎉 رصيدك الحالي "+num(nb)+" عملة. استمتع بوقتك في REAL VOICE 💜"}).catch(()=>{});
