@@ -1575,7 +1575,7 @@ app.post("/hostAgency/me", auth, async (req, res) => {
     }
     if (!owner && !mem.exists()) {
       const oi = (await db.ref("hostOwnerInvites/" + uid).once("value")).val() || {};
-      out.ownerInvites = await Promise.all(Object.keys(oi).map(async (f) => Object.assign({}, await userBrief(f), { uid: f, t: Number(oi[f].t) || 0 })));
+      out.ownerInvites = await Promise.all(Object.keys(oi).map(async (f) => Object.assign({}, await userBrief(f), { uid: f, t: Number(oi[f].t) || 0, roleLabel: OWNER_ROLE_LABEL[oi[f].role] || "BD" })));
       const ap = (await db.ref("hostApply/" + uid).once("value")).val() || {};
       out.applications = await Promise.all(Object.keys(ap).map(async (a2) => Object.assign({}, await haCard(a2), { t: ap[a2].t || 0 })));
     }
@@ -1759,6 +1759,24 @@ function bdOnly(req, res, next) {
   db.ref("bdBadges/" + req.uid).once("value").then((s) => bdActive(s.val()) ? next() : res.status(403).json({ ok: false, error: "لموظفي BD فقط" }))
     .catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
 }
+/* ---- دعوة فتح وكالة مضيفين (موحّدة): مدير عام / سوبر أدمن / BD ← المستخدم يقبل أو يرفض من رسائل النظام ---- */
+const OWNER_ROLE_LABEL = { gm: "المدير العام", sa: "السوبر أدمن", bd: "موظف BD" };
+async function haSendOwnerInvite(fromUid, role, toUid, opts) {
+  opts = opts || {};
+  const now = Date.now(), from = await userBrief(fromUid), label = OWNER_ROLE_LABEL[role] || "الإدارة";
+  const rec = { t: now, role, name: String(opts.name || "").slice(0, 40) };
+  if (opts.credit) { rec.credit = opts.credit; rec.creditRole = opts.creditRole || "bd"; }
+  await db.ref().update({ ["hostOwnerInvites/" + toUid + "/" + fromUid]: rec, ["hostOwnerInvitesBy/" + fromUid + "/" + toUid]: now });
+  await db.ref("systemMessages/" + toUid + "/haOwn_" + fromUid).set({ type: "agencyOwnerInvite", from: fromUid, role, title: "دعوة من " + label + " لفتح وكالة مضيفين 🏢",
+    body: label + " " + (from.name || "") + (from.specialId ? " (ID: " + from.specialId + ")" : "") + " بعتلك دعوة لفتح وكالة مضيفين. تقبل الدعوة ولا ترفضها؟", createdAt: now }).catch(() => {});
+  pushToUser(toUid, "دعوة من " + label + " لفتح وكالة مضيفين 🏢", "افتح رسائل النظام واقبل الدعوة أو ارفضها.");
+}
+async function haOwnerInviteExists(toUid, fromUid) { return (await db.ref("hostOwnerInvites/" + toUid + "/" + fromUid).once("value")).exists(); }
+async function haOwnerInviteValid(from, role) {
+  if (role === "gm") return isGmUid(from);
+  if (role === "sa") return isSuperAdminUid(from);
+  return bdActive((await db.ref("bdBadges/" + from).once("value")).val());
+}
 /* ---- سوبر أدمن ---- */
 app.post("/superadmin/agencies", auth, superAdminOnly, async (req, res) => {
   try {
@@ -1789,10 +1807,12 @@ app.post("/superadmin/agencyOpen", auth, superAdminOnly, async (req, res) => {
     if (active) {
       if (was) return res.status(400).json({ ok: false, error: "الوكالة مفعّلة بالفعل للمستخدم ده" });
       if ((await db.ref("hostMembers/" + u.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة تانية" });
+      if (u.uid === req.uid) return res.status(400).json({ ok: false, error: "مينفعش تدعو نفسك" });
+      if (await haOwnerInviteExists(u.uid, req.uid)) return res.status(400).json({ ok: false, error: "الدعوة اتبعتت للمستخدم ده قبل كده وبانتظار رده" });
       const keep = prev && prev.openedBy && prev.openedBy !== req.uid && mine.has(prev.openedBy); /* إعادة تفعيل وكالة BD في فريقه: النسبة تفضل للـ BD */
-      agencyId = await haOpenOwner(u.uid, name, keep ? prev.openedBy : req.uid, keep ? (prev.openedByRole || "bd") : "sa");
-      db.ref("systemMessages/" + u.uid).push({ type: "agencyInvite", title: "تم فتح وكالة مضيفين لك 🏢", body: "افتح (وكالتي) من حسابك، كمّل بيانات الوكالة واكتب شروطها، وادعي المضيفين.", createdAt: Date.now() }).catch(() => {});
-      pushToUser(u.uid, "تم فتح وكالة مضيفين لك 🏢", "افتح (وكالتي) وكمّل البيانات واكتب شروط الوكالة.");
+      await haSendOwnerInvite(req.uid, "sa", u.uid, { name, credit: keep ? prev.openedBy : "", creditRole: keep ? (prev.openedByRole || "bd") : "" });
+      audit({ action: "saAgencyInvite", adminUid: req.uid, targetUid: u.uid });
+      return res.json({ ok: true, uid: u.uid, active: true, invited: true, agencyId: 0 });
     } else {
       await db.ref("hostAgencies/" + u.uid + "/active").set(false); await haSyncRole(u.uid);
     }
@@ -1823,10 +1843,8 @@ app.post("/bd/agencyInvite", auth, bdOnly, async (req, res) => {
     if (u.uid === req.uid) return res.status(400).json({ ok: false, error: "مينفعش تدعو نفسك" });
     if ((await db.ref("hostAgencies/" + u.uid + "/active").once("value")).val() === true) return res.status(400).json({ ok: false, error: "المستخدم ده عنده وكالة بالفعل" });
     if ((await db.ref("hostMembers/" + u.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة" });
-    const now = Date.now();
-    await db.ref().update({ ["hostOwnerInvites/" + u.uid + "/" + req.uid]: { t: now }, ["hostOwnerInvitesBy/" + req.uid + "/" + u.uid]: now });
-    db.ref("systemMessages/" + u.uid).push({ type: "agencyInvite", title: "دعوة لفتح وكالة مضيفين 🏢", body: "وصلتك دعوة لفتح وكالة مضيفين. افتح (وكالتي) واقبل الدعوة.", createdAt: now }).catch(() => {});
-    pushToUser(u.uid, "دعوة لفتح وكالة مضيفين 🏢", "وصلتك دعوة لفتح وكالة. افتح (وكالتي) واقبلها.");
+    if (await haOwnerInviteExists(u.uid, req.uid)) return res.status(400).json({ ok: false, error: "الدعوة اتبعتت للمستخدم ده قبل كده وبانتظار رده" });
+    await haSendOwnerInvite(req.uid, "bd", u.uid);
     audit({ action: "bdAgencyInvite", adminUid: req.uid, targetUid: u.uid });
     res.json({ ok: true, to: await userBrief(u.uid) });
   } catch (e) { console.error("[bdAgencyInvite]", e); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
@@ -1835,19 +1853,29 @@ app.post("/bd/agencyInvite", auth, bdOnly, async (req, res) => {
 app.post("/hostAgency/respondOwner", auth, async (req, res) => {
   try {
     const from = cleanKey(req.body && req.body.from), accept = !!(req.body && req.body.accept);
-    if (!(await db.ref("hostOwnerInvites/" + req.uid + "/" + from).once("value")).exists()) return res.status(404).json({ ok: false, error: "الدعوة مش موجودة" });
+    const inv = from ? (await db.ref("hostOwnerInvites/" + req.uid + "/" + from).once("value")).val() : null;
+    if (!inv) return res.status(404).json({ ok: false, error: "الدعوة مش موجودة" });
+    const role = OWNER_ROLE_LABEL[inv.role] ? inv.role : "bd";
+    const closeMsg = (f, state) => db.ref("systemMessages/" + req.uid + "/haOwn_" + f).once("value").then((m) => m.exists() ? m.ref.update({ done: state }) : null).catch(() => {});
     const clear = async () => {
       const all = (await db.ref("hostOwnerInvites/" + req.uid).once("value")).val() || {}, up = { ["hostOwnerInvites/" + req.uid]: null };
       Object.keys(all).forEach((f) => { up["hostOwnerInvitesBy/" + f + "/" + req.uid] = null; });
       await db.ref().update(up);
+      await Promise.all(Object.keys(all).filter((f) => f !== from).map((f) => closeMsg(f, "closed")));
     };
-    if (!accept) { await db.ref().update({ ["hostOwnerInvites/" + req.uid + "/" + from]: null, ["hostOwnerInvitesBy/" + from + "/" + req.uid]: null }); return res.json({ ok: true }); }
+    if (!accept) {
+      await db.ref().update({ ["hostOwnerInvites/" + req.uid + "/" + from]: null, ["hostOwnerInvitesBy/" + from + "/" + req.uid]: null });
+      await closeMsg(from, "rejected");
+      pushToUser(from, "تم رفض دعوتك", "المستخدم رفض دعوة فتح الوكالة.");
+      return res.json({ ok: true });
+    }
     if ((await db.ref("hostMembers/" + req.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "إنت مضيف في وكالة — اخرج منها الأول" });
-    if (!bdActive((await db.ref("bdBadges/" + from).once("value")).val()) && !(await isSuperAdminUid(from))) { await clear(); return res.status(400).json({ ok: false, error: "الدعوة لم تعد صالحة" }); }
-    if ((await db.ref("hostAgencies/" + req.uid + "/active").once("value")).val() !== true) await haOpenOwner(req.uid, "", from, "bd");
+    if (!(await haOwnerInviteValid(from, role))) { await clear(); await closeMsg(from, "closed"); return res.status(400).json({ ok: false, error: "الدعوة لم تعد صالحة" }); }
+    if ((await db.ref("hostAgencies/" + req.uid + "/active").once("value")).val() !== true) await haOpenOwner(req.uid, inv.name || "", inv.credit || from, inv.credit ? (inv.creditRole || "bd") : role);
+    await closeMsg(from, "accepted");
     await clear();
     pushToUser(from, "تم قبول دعوتك 🏢", "المستخدم قبل دعوة فتح الوكالة.");
-    audit({ action: "hostOwnerAccept", adminUid: from, targetUid: req.uid });
+    audit({ action: "hostOwnerAccept", adminUid: from, targetUid: req.uid, note: "role=" + role });
     res.json({ ok: true });
   } catch (e) { console.error("[respondOwner]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
 });
@@ -2261,7 +2289,18 @@ app.post("/admin/superAdminStockMerge", auth, adminOnly, async (req, res) => {
     res.json({ ok: true, count });
   } catch (e) { console.error("[saStockMerge]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
 });
-/* سحب إطار/دخولية أرسلها سوبر أدمن من حساب المستخدم */
+/* كل الإطارات/الدخوليات اللي اتبعتت من لوحة (gm مدير عام | sa سوبر أدمن | bd موظف BD) — الأدمن يسحبها من المستخدم */
+app.post("/admin/staffGrants", auth, adminOnly, async (req, res) => {
+  try {
+    const role = ["gm", "sa", "bd"].includes(req.body && req.body.role) ? req.body.role : "sa";
+    const all = (await db.ref("superAdminGrants").orderByChild("t").limitToLast(400).once("value")).val() || {};
+    const roleOf = (id, g) => id.indexOf("bd_") === 0 ? "bd" : (g.gm === true ? "gm" : "sa");
+    const ids = Object.keys(all).filter((id) => all[id] && roleOf(id, all[id]) === role).sort((x, y) => (all[y].t || 0) - (all[x].t || 0)).slice(0, 120);
+    const grants = await Promise.all(ids.map(async (id) => { const g = all[id]; return Object.assign({ id }, g, { toUser: await userBrief(g.to), byUser: g.sa ? await userBrief(g.sa) : null }); }));
+    res.json({ ok: true, role, grants });
+  } catch (e) { console.error("[staffGrants]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+/* سحب إطار/دخولية أرسلها سوبر أدمن / مدير عام / BD من حساب المستخدم */
 app.post("/admin/superAdminRevoke", auth, adminOnly, async (req, res) => {
   try {
     const id = cleanKey(String((req.body && req.body.grantId) || ""));
@@ -2443,14 +2482,14 @@ app.post("/admin/gmDecide", auth, adminOnly, async (req, res) => {
         pushToUser(r.target, "تم تفعيلك وكيل شحن 💳", coins ? "اتضاف لرصيد الوكالة " + coins + " عملة." : "افتح حسابك ← وكيل الشحن.");
       } else if (r.kind === "hostAgency") {
         if ((await db.ref("hostMembers/" + r.target).once("value")).exists()) { await ref.update({ status: "pending" }); return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة تانية" }); }
-        agencyId = await haOpenOwner(r.target, r.name || "", r.by, "gm");
-        db.ref("systemMessages/" + r.target).push({ type: "agencyInvite", title: "تم فتح وكالة مضيفين لك 🏢", body: "افتح (وكالتي) من حسابك، كمّل بيانات الوكالة واكتب شروطها، وادعي المضيفين.", createdAt: now }).catch(() => {});
-        pushToUser(r.target, "تم فتح وكالة مضيفين لك 🏢", "افتح (وكالتي) وكمّل البيانات واكتب شروط الوكالة.");
+        if ((await db.ref("hostAgencies/" + r.target + "/active").once("value")).val() === true) { await ref.update({ status: "pending" }); return res.status(400).json({ ok: false, error: "المستخدم ده عنده وكالة مضيفين بالفعل" }); }
+        /* بعد موافقة المالك: بتتبعت دعوة للمستخدم في رسائل النظام، والوكالة بتتفتح لما يقبلها */
+        await haSendOwnerInvite(r.by, "gm", r.target, { name: r.name || "" });
       } else { await ref.update({ status: "pending" }); return res.status(400).json({ ok: false, error: "نوع الطلب غير معروف" }); }
     } catch (e) { await ref.update({ status: "pending" }).catch(() => {}); throw e; }
     await ref.update({ status: "approved", decidedAt: now, decidedBy: req.uid, coins, agencyId, reason });
     await release();
-    pushToUser(r.by, "تمت الموافقة على طلب " + label + " ✅", coins ? "اتنزّل " + coins + " عملة." : "الطلب اتنفذ.");
+    pushToUser(r.by, "تمت الموافقة على طلب " + label + " ✅", coins ? "اتنزّل " + coins + " عملة." : (r.kind === "hostAgency" ? "اتبعتت دعوة للمستخدم — الوكالة بتتفتح أول ما يقبلها." : "الطلب اتنفذ."));
     audit({ action: "gmApprove", adminUid: req.uid, targetUid: r.target, note: label + (coins ? " + " + coins + " عملة" : "") });
     res.json({ ok: true, status: "approved", coins, agencyId });
   } catch (e) { console.error("[gmDecide]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
@@ -2534,7 +2573,7 @@ app.post("/gm/lookup", auth, gmOnly, async (req, res) => {
     const u = await findUserByAny(req.body && req.body.to);
     if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
     const [ag, ha, hm] = await Promise.all([db.ref("agents/" + u.uid + "/active").once("value"), db.ref("hostAgencies/" + u.uid + "/active").once("value"), db.ref("hostMembers/" + u.uid).once("value")]);
-    res.json({ ok: true, user: Object.assign(await userBrief(u.uid), { isAgent: ag.val() === true, hasAgency: ha.val() === true, isHost: hm.exists() }) });
+    res.json({ ok: true, user: Object.assign(await userBrief(u.uid), { isAgent: ag.val() === true, hasAgency: ha.val() === true, isHost: hm.exists(), isSuperAdmin: await isSuperAdminUid(u.uid), isBD: bdActive((await db.ref("bdBadges/" + u.uid).once("value")).val()) }) });
   } catch (e) { res.status(500).json({ ok: false, error: "تعذر البحث" }); }
 });
 async function gmSend(req, res, type) {
@@ -2587,6 +2626,41 @@ app.post("/gm/requestHostAgency", auth, gmOnly, async (req, res) => {
     if ((await db.ref("hostMembers/" + u.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة تانية" });
     await gmMakeRequest(req, res, "hostAgency", u.uid, { name: gmClean(req.body && req.body.name, 40) });
   } catch (e) { console.error("[gmRequestHost]", e); if (!res.headersSent) res.status(500).json({ ok: false, error: "تعذر إرسال الطلب" }); }
+});
+/* المدير العام يعيّن / يشيل سوبر أدمن، ويعيّن / يشيل موظف BD (تحت سوبر أدمن) */
+app.post("/gm/setSuperAdmin", auth, gmOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if (u.uid === req.uid) return res.status(400).json({ ok: false, error: "مينفعش تعيّن نفسك" });
+    if (await isGmUid(u.uid)) return res.status(400).json({ ok: false, error: "المستخدم ده مدير عام" });
+    const active = !(req.body && req.body.active === false);
+    if (active && bdActive((await db.ref("bdBadges/" + u.uid).once("value")).val())) return res.status(400).json({ ok: false, error: "المستخدم ده موظف BD — شيل الـ BD الأول" });
+    await db.ref("superAdmins/" + u.uid).set(active ? true : null);
+    await db.ref("users/" + u.uid + "/isSuperAdmin").set(active);
+    if (active) pushToUser(u.uid, "تم تعيينك سوبر أدمن 🛡️", "افتح حسابك ← لوحة السوبر أدمن.");
+    audit({ action: active ? "gmSuperAdminOn" : "gmSuperAdminOff", adminUid: req.uid, targetUid: u.uid });
+    res.json({ ok: true, to: await userBrief(u.uid), active });
+  } catch (e) { console.error("[gmSetSA]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+app.post("/gm/setBD", auth, gmOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if (u.uid === req.uid) return res.status(400).json({ ok: false, error: "مينفعش تعيّن نفسك" });
+    const active = !(req.body && req.body.active === false);
+    let sa = null;
+    if (active) {
+      sa = await findUserByAny(req.body && req.body.sa);
+      if (!sa || !(await isSuperAdminUid(sa.uid))) return res.status(400).json({ ok: false, error: "اكتب ID سوبر أدمن معيّن عشان الـ BD يتبعه" });
+      if (sa.uid === u.uid) return res.status(400).json({ ok: false, error: "السوبر أدمن مينفعش يكون BD لنفسه" });
+      if (await isSuperAdminUid(u.uid) || (await isGmUid(u.uid))) return res.status(400).json({ ok: false, error: "المستخدم ده سوبر أدمن أو مدير عام" });
+    }
+    await bdApply(u.uid, sa ? sa.uid : "", active);
+    if (active) pushToUser(u.uid, "تم تعيينك موظف BD 👤", "افتح حسابك ← لوحة BD.");
+    audit({ action: active ? "gmBdOn" : "gmBdOff", adminUid: req.uid, targetUid: u.uid, note: sa ? "sa=" + sa.uid : "" });
+    res.json({ ok: true, to: await userBrief(u.uid), active });
+  } catch (e) { console.error("[gmSetBD]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
 });
 app.post("/gm/cancelRequest", auth, gmOnly, async (req, res) => {
   try {

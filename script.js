@@ -1065,7 +1065,7 @@
           '<p style="color:#ef4444;font-size:12px;margin:10px 0 0">*البيانات دي بتظهر للمضيفين اللي بيدوروا على وكالتك، ورقم الهاتف للإدارة بس.</p>' +
           '<button type="button" data-a="savesetup" style="' + BTN + 'background:#5b9bff;color:#fff">حفظ ومتابعة</button></div>';
       } else if (pg === "find") {
-        h = ((D.ownerInvites || []).length ? '<div style="' + CARD + '"><b>🏢 دعوة لفتح وكالة مضيفين</b>' + D.ownerInvites.map(function (c) { return '<div style="padding:8px 0;color:#555">من: ' + esc(c.name || "BD") + ' — ' + esc(c.specialId || "") + '</div><div style="display:flex;gap:8px;margin-bottom:8px">' + pill("oaccept", c.uid, "قبول وفتح الوكالة", "#2fae7a") + pill("odecline", c.uid, "رفض", "#9aa3b2") + '</div>'; }).join("") + '</div>' : '') + ((D.invites || []).length ? '<div style="' + CARD + '"><b>دعوات انضمام</b>' + D.invites.map(function (c) { return agRow(c, "") + '<div style="display:flex;gap:8px;margin-bottom:8px">' + pill("accept", c.uid, "قبول", "#2fae7a") + pill("decline", c.uid, "رفض", "#9aa3b2") + '</div>'; }).join("") + '</div>' : '') +
+        h = ((D.ownerInvites || []).length ? '<div style="' + CARD + '"><b>🏢 دعوة لفتح وكالة مضيفين</b>' + D.ownerInvites.map(function (c) { return '<div style="padding:8px 0;color:#555">من ' + esc(c.roleLabel || "BD") + ': ' + esc(c.name || "") + ' — ' + esc(c.specialId || "") + '</div><div style="display:flex;gap:8px;margin-bottom:8px">' + pill("oaccept", c.uid, "قبول وفتح الوكالة", "#2fae7a") + pill("odecline", c.uid, "رفض", "#9aa3b2") + '</div>'; }).join("") + '</div>' : '') + ((D.invites || []).length ? '<div style="' + CARD + '"><b>دعوات انضمام</b>' + D.invites.map(function (c) { return agRow(c, "") + '<div style="display:flex;gap:8px;margin-bottom:8px">' + pill("accept", c.uid, "قبول", "#2fae7a") + pill("decline", c.uid, "رفض", "#9aa3b2") + '</div>'; }).join("") + '</div>' : '') +
           '<div style="' + CARD + '"><b style="font-size:17px">ابحث عن وكالة</b><p style="color:#888;font-size:13px;margin:6px 0 10px">اكتب ID الوكالة وابعت طلب انضمام، والوكيل بيوافق عليه.</p><input id="ha-fid" inputmode="numeric" placeholder="ID الوكالة (مثال: 100)" style="' + INP + '"><div id="ha-fres">' + (fres ? agRow(fres.agency, fres.applied ? '<span style="color:#f59e0b;font-size:12px">تم إرسال الطلب</span>' : pill("apply", String(fres.agency.agencyId), "طلب انضمام")) : "") + '</div></div>' +
           ((D.applications || []).length ? '<div style="' + CARD + '"><b>طلباتك المرسلة</b>' + D.applications.map(function (c) { return agRow(c, '<span style="color:#f59e0b;font-size:12px">بانتظار الموافقة</span> ' + pill("cancelapply", c.uid, "إلغاء", "#9aa3b2")); }).join("") + '</div>' : '');
       }
@@ -1174,7 +1174,7 @@
       '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:18px">🏛️ المدير العام</b><button id="gm-x" type="button" style="background:none;border:0;color:#fff;font-size:22px">✕</button></div>' +
       '<input id="gm-to" inputmode="numeric" placeholder="ID المستخدم" style="' + inp + ';margin:12px 0 8px">' +
       '<div id="gm-who" style="min-height:20px;font-size:13px;opacity:.85;margin-bottom:10px"></div>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"><button id="gm-t-frame" type="button" style="' + tabCss + '">🖼️ إطارات</button><button id="gm-t-ent" type="button" style="' + tabCss + '">🚗 دخوليات</button><button id="gm-t-host" type="button" style="' + tabCss + '">🏢 وكالة مضيفين</button><button id="gm-t-agent" type="button" style="' + tabCss + '">💳 وكالة شحن</button><button id="gm-t-req" type="button" style="' + tabCss + '">📋 طلباتي</button></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px"><button id="gm-t-frame" type="button" style="' + tabCss + '">🖼️ إطارات</button><button id="gm-t-ent" type="button" style="' + tabCss + '">🚗 دخوليات</button><button id="gm-t-host" type="button" style="' + tabCss + '">🏢 وكالة مضيفين</button><button id="gm-t-agent" type="button" style="' + tabCss + '">💳 وكالة شحن</button><button id="gm-t-team" type="button" style="' + tabCss + '">🛡️ تعيين فريق</button><button id="gm-t-req" type="button" style="' + tabCss + '">📋 طلباتي</button></div>' +
       '<div id="gm-body"><div style="opacity:.7;text-align:center;padding:14px">جاري التحميل...</div></div></div>';
     document.body.appendChild(o);
     var close = function () { o.remove(); };
@@ -1187,7 +1187,7 @@
     var BADGE_NAMES = { seller: "Coins Seller", agent: "Charge Agent", royal: "Royal Agent", diamond: "Diamond Agent", legend: "Legend Agent" };
     var ST = { pending: ["⏳ بانتظار موافقة المالك", "#f5b700"], approved: ["✅ تمت الموافقة", "#34d399"], rejected: ["❌ مرفوض", "#f87171"], cancelled: ["↩️ ملغي", "#9ca3af"], processing: ["⏳ جاري التنفيذ", "#f5b700"] };
     function paintTabs() {
-      [["frame", "gm-t-frame"], ["ent", "gm-t-ent"], ["host", "gm-t-host"], ["agent", "gm-t-agent"], ["req", "gm-t-req"]].forEach(function (t) {
+      [["frame", "gm-t-frame"], ["ent", "gm-t-ent"], ["host", "gm-t-host"], ["agent", "gm-t-agent"], ["team", "gm-t-team"], ["req", "gm-t-req"]].forEach(function (t) {
         var b = $(t[1]); b.style.background = tab === t[0] ? "#f5b700" : "#2a2a38"; b.style.color = tab === t[0] ? "#222" : "#fff";
       });
     }
@@ -1212,6 +1212,12 @@
         h = '<div style="font-size:13px;opacity:.85;line-height:1.7;margin-bottom:8px">اطلب فتح وكالة مضيفين للمستخدم (اكتب الـ ID فوق). الطلب بيتبعت للمالك، ومبيتفعّلش إلا بعد موافقته.</div>' +
           '<input id="gm-hname" maxlength="40" placeholder="اسم الوكالة (اختياري)" value="' + esc(hostName) + '" style="' + inp + '">' +
           '<button id="gm-req-host" type="button" style="' + btnCss + '">📨 إرسال الطلب للمالك</button>';
+      } else if (tab === "team") {
+        var bt = "flex:1;padding:12px;border:0;border-radius:12px;font-weight:800;font-size:14px;color:#fff;background:";
+        h = '<div style="font-size:13px;opacity:.85;line-height:1.7;margin-bottom:8px">اكتب الـ ID فوق، وبعدين اختار الإجراء.</div>' +
+          '<b style="font-size:14px">🛡️ سوبر أدمن</b><div style="display:flex;gap:8px;margin:8px 0 18px"><button id="gm-sa-on" type="button" style="' + bt + '#2eae72">➕ تعيين</button><button id="gm-sa-off" type="button" style="' + bt + '#e5484d">🚫 إزالة</button></div>' +
+          '<b style="font-size:14px">👤 موظف BD</b><input id="gm-bd-sa" inputmode="numeric" placeholder="ID السوبر أدمن التابع له" style="' + inp + ';margin:8px 0">' +
+          '<div style="display:flex;gap:8px"><button id="gm-bd-on" type="button" style="' + bt + '#2eae72">➕ تعيين BD</button><button id="gm-bd-off" type="button" style="' + bt + '#e5484d">🚫 إزالة BD</button></div>';
       } else if (tab === "agent") {
         h = '<div style="font-size:13px;opacity:.85;line-height:1.7;margin-bottom:8px">اطلب تفعيل وكيل شحن للمستخدم (اكتب الـ ID فوق). المالك بيراجع الطلب، ولو وافق هو اللي بينزّل العملات للوكيل.</div>' +
           '<label style="font-size:12px;opacity:.8">شارة الوكيل</label><select id="gm-badge" style="' + inp + ';margin-top:6px">' + (me.badges || ["seller"]).map(function (k) { return '<option value="' + esc(k) + '"' + (k === badge ? " selected" : "") + '>' + esc(BADGE_NAMES[k] || k) + '</option>'; }).join("") + '</select>' +
@@ -1241,11 +1247,11 @@
         if (my !== lt) return;
         if (!r.ok) { $("gm-who").textContent = r.error || "مش لاقي المستخدم"; return; }
         var u = r.user, tags = [];
-        if (u.isAgent) tags.push("وكيل شحن"); if (u.hasAgency) tags.push("وكالة مضيفين"); if (u.isHost) tags.push("مضيف");
+        if (u.isSuperAdmin) tags.push("سوبر أدمن"); if (u.isBD) tags.push("BD"); if (u.isAgent) tags.push("وكيل شحن"); if (u.hasAgency) tags.push("وكالة مضيفين"); if (u.isHost) tags.push("مضيف");
         $("gm-who").textContent = "✅ " + (u.name || "مستخدم") + " · " + (u.specialId || "") + (tags.length ? " — " + tags.join("، ") : "");
       }, 350);
     };
-    [["gm-t-frame", "frame"], ["gm-t-ent", "ent"], ["gm-t-host", "host"], ["gm-t-agent", "agent"], ["gm-t-req", "req"]].forEach(function (t) {
+    [["gm-t-frame", "frame"], ["gm-t-ent", "ent"], ["gm-t-host", "host"], ["gm-t-agent", "agent"], ["gm-t-team", "team"], ["gm-t-req", "req"]].forEach(function (t) {
       $(t[0]).onclick = async function () { tab = t[1]; picked = ""; if (tab === "req") await refresh(); paint(); };
     });
     $("gm-body").onclick = async function (e) {
@@ -1266,6 +1272,15 @@
         var r = await callEconomyApi(tab === "frame" ? "gm/sendFrame" : "gm/sendEntrance", { to: to, itemId: picked, days: days });
         busy = false; e.target.disabled = false;
         toast(r.ok ? "تم الإرسال إلى " + ((r.to && r.to.name) || "المستخدم") + " ✅" : (r.error || "تعذر الإرسال"));
+      } else if (id === "gm-sa-on" || id === "gm-sa-off" || id === "gm-bd-on" || id === "gm-bd-off") {
+        if (!to) return toast("اكتب ID المستخدم");
+        var on = id.slice(-2) === "on", isSA = id.indexOf("sa") === 3, saId = isSA ? "" : ($("gm-bd-sa").value || "").trim();
+        if (!isSA && on && !saId) return toast("اكتب ID السوبر أدمن التابع له");
+        if (!confirm((on ? "تعيين" : "إزالة") + (isSA ? " سوبر أدمن؟" : " موظف BD؟"))) return;
+        busy = true; e.target.disabled = true;
+        var r3 = await callEconomyApi(isSA ? "gm/setSuperAdmin" : "gm/setBD", isSA ? { user: to, active: on } : { user: to, sa: saId, active: on });
+        busy = false; e.target.disabled = false;
+        toast(r3.ok ? (on ? "تم التعيين ✅ " : "تمت الإزالة ✅ ") + ((r3.to && r3.to.name) || "") : (r3.error || "تعذر التنفيذ"));
       } else if (id === "gm-req-host" || id === "gm-req-agent") {
         if (!to) return toast("اكتب ID المستخدم");
         var isHost = id === "gm-req-host";
@@ -1375,10 +1390,10 @@
       $("sa-ag-open").onclick = async function () {
         var to = $("sa-to").value.trim(); if (!to) { toast("اكتب ID المستخدم فوق"); return; }
         var sa = !!S.me.isSuperAdmin;
-        if (!global.confirm((sa ? "فتح وكالة مضيفين وإرسال دعوة إلى " : "إرسال دعوة فتح وكالة إلى ") + ($("sa-who").textContent || to) + " ؟")) return;
+        if (!global.confirm("إرسال دعوة فتح وكالة مضيفين إلى " + ($("sa-who").textContent || to) + " ؟")) return;
         var r = await callEconomyApi(sa ? "superadmin/agencyOpen" : "bd/agencyInvite", sa ? { user: to, active: true } : { user: to });
         if (!r.ok) { toast(r.error || "تعذر التنفيذ"); return; }
-        toast(sa ? "تم فتح الوكالة وإرسال الدعوة ✅" : "تم إرسال الدعوة ✅"); loadAg();
+        toast("تم إرسال الدعوة ✅ — الوكالة بتتفتح لما المستخدم يقبلها"); loadAg();
       };
       box.onclick = async function (e) {
         var d = e.target.closest && e.target.closest("[data-ag-d]"), t = e.target.closest && e.target.closest("[data-ag-t]");
@@ -4299,14 +4314,15 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("rpf-agency-card").onclick = function () { closeSheet(); haJoinPage(uid, r); };
   }
   async function haAnswer(type, ref, accept) {
-    var r = type === "hostInvite" ? await callEconomyApi("hostAgency/respond", { agency: ref, accept: accept })
+    var r = type === "agencyOwnerInvite" ? await callEconomyApi("hostAgency/respondOwner", { from: ref, accept: accept })
+      : type === "hostInvite" ? await callEconomyApi("hostAgency/respond", { agency: ref, accept: accept })
       : await callEconomyApi(accept ? "hostAgency/approve" : "hostAgency/cancelInvite", { host: ref });
     if (!r.ok) { toast(r.error || "تعذر التنفيذ"); return false; }
     HA_CARDS = {};
-    toast(!accept ? "تم الرفض" : (type === "hostInvite" ? "تم انضمامك للوكالة 🎉" : "تم قبول المضيف ✅"));
+    toast(!accept ? "تم الرفض" : (type === "agencyOwnerInvite" ? "تم فتح وكالتك 🎉 افتح (وكالتي) وكمّل البيانات" : type === "hostInvite" ? "تم انضمامك للوكالة 🎉" : "تم قبول المضيف ✅"));
     return true;
   }
-  function haNeedsAnswer(m) { return (m.type === "hostInvite" || m.type === "hostApply") && !!m.ref && !m.done; }
+  function haNeedsAnswer(m) { return (m.type === "hostInvite" || m.type === "hostApply" || m.type === "agencyOwnerInvite") && !!m.ref && !m.done; }
   function haButtons(m) {
     var b = "flex:1;border:0;border-radius:18px;padding:9px;font-weight:800;font-family:inherit;color:#fff;cursor:pointer;background:";
     return '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" data-ha="1" data-id="' + esc(m.id) + '" style="' + b + '#2eae72">✅ قبول</button><button type="button" data-ha="0" data-id="' + esc(m.id) + '" style="' + b + '#e5484d">✖️ رفض</button></div>';
@@ -4336,7 +4352,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
 
   /* ===== 🔔 إشعارات النظام (شحن / ترحيب / تنبيهات من الإدارة) ===== */
   var SYS = { mine: {}, bc: {}, welcomed: false };
-  var SYS_ICON = { hostInvite: "🏢", hostApply: "🏢", topup: "💰", welcome: "👋", alert: "⚠️", info: "🔔" };
+  var SYS_ICON = { hostInvite: "🏢", hostApply: "🏢", agencyOwnerInvite: "🏢", topup: "💰", welcome: "👋", alert: "⚠️", info: "🔔" };
   function sysSeenKey() { return "rv_sys_seen_" + (S && S.me ? S.me.id : ""); }
   function sysSeen() { try { return Number(global.localStorage.getItem(sysSeenKey())) || 0; } catch (e) { return 0; } }
   function sysList() {
@@ -4344,7 +4360,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     [SYS.mine, SYS.bc].forEach(function (m, i) {
       Object.keys(m || {}).forEach(function (k) {
         var v = m[k]; if (!v || typeof v !== "object" || !(v.title || v.body)) return;
-        out.push({ id: (i ? "b_" : "m_") + k, title: String(v.title || ""), body: String(v.body || ""), type: String(v.type || "info"), t: Number(v.createdAt) || 0, ref: String((v.type === "hostInvite" ? v.agency : v.type === "hostApply" ? v.host : "") || ""), done: String(v.done || "") });
+        out.push({ id: (i ? "b_" : "m_") + k, title: String(v.title || ""), body: String(v.body || ""), type: String(v.type || "info"), t: Number(v.createdAt) || 0, ref: String((v.type === "hostInvite" ? v.agency : v.type === "hostApply" ? v.host : v.type === "agencyOwnerInvite" ? v.from : "") || ""), done: String(v.done || "") });
       });
     });
     out.sort(function (a, b) { return b.t - a.t; });
