@@ -1481,7 +1481,7 @@ app.post("/admin/hostAgencySet", auth, adminOnly, async (req, res) => {
     const active = !(req.body && req.body.active === false);
     const name = String((req.body && req.body.name) || "").trim().slice(0, 40);
     const brief = await userBrief(u.uid);
-    await db.ref("hostAgencies/" + u.uid).transaction((a) => Object.assign({ balance: 0, totalIn: 0, totalOut: 0, pending: 0, createdAt: Date.now() }, a || {}, { active, name: name || (a && a.name) || brief.name || "وكالة" }));
+    await db.ref("hostAgencies/" + u.uid).transaction((a) => Object.assign({ balance: 0, totalIn: 0, totalOut: 0, pending: 0, createdAt: Date.now() }, a || {}, { active, name: name || (a && a.name) || brief.name || "وكالة" }, active && !(a && a.openedBy) ? { openedBy: req.uid, openedByRole: "admin", openedAt: Date.now() } : {}));
     let agencyId = Number(((await db.ref("hostAgencies/" + u.uid + "/agencyId").once("value")).val())) || 0;
     if (active && !agencyId) { agencyId = await haNextId(); await db.ref().update({ ["hostAgencies/" + u.uid + "/agencyId"]: agencyId, ["hostAgencyIdx/" + agencyId]: u.uid }); }
     await haSyncRole(u.uid);
@@ -1556,7 +1556,7 @@ app.post("/hostAgency/me", auth, async (req, res) => {
       const [hs, rq, lg, ld] = await Promise.all([db.ref("hostAgencyHosts/" + uid).once("value"), db.ref("hostAgencyReq/" + uid).once("value"), db.ref("hostAgencyLogs/" + uid).orderByChild("t").limitToLast(100).once("value"), db.ref("hostAgencyLedger/" + uid).orderByChild("t").limitToLast(60).once("value")]);
       const hv = hs.val() || {}, rv = rq.val() || {};
       const me = await userBrief(uid);
-      out.agency = { agencyId: Number(a.agencyId) || 0, setupDone: a.setupDone === true, phone: a.phone || "", country: a.country || "", countryName: a.countryName || "", name: a.name || me.name, specialId: me.specialId, photo: a.photo || me.photo, balance: usd2(a.balance), totalIn: usd2(a.totalIn), totalOut: usd2(a.totalOut), pending: usd2(a.pending), payout: a.payout || {}, defaultMethod: a.defaultMethod || "" };
+      out.agency = { agencyId: Number(a.agencyId) || 0, setupDone: a.setupDone === true, terms: a.terms || null, phone: a.phone || "", country: a.country || "", countryName: a.countryName || "", name: a.name || me.name, specialId: me.specialId, photo: a.photo || me.photo, balance: usd2(a.balance), totalIn: usd2(a.totalIn), totalOut: usd2(a.totalOut), pending: usd2(a.pending), payout: a.payout || {}, defaultMethod: a.defaultMethod || "" };
       out.hosts = await Promise.all(Object.keys(hv).map(async (h) => Object.assign({}, await userBrief(h), { joinedAt: hv[h].joinedAt || 0, diamonds: Number(hv[h].diamonds) || 0 })));
       out.requests = await Promise.all(Object.keys(rv).map(async (h) => Object.assign({}, await userBrief(h), { t: rv[h].t || 0, dir: rv[h].dir === "apply" ? "apply" : "invite" })));
       out.logs = await Promise.all(Object.values(lg.val() || {}).sort((x, y) => y.t - x.t).map(async (l) => Object.assign({}, l, { user: await userBrief(l.host) })));
@@ -1565,6 +1565,7 @@ app.post("/hostAgency/me", auth, async (req, res) => {
       out.agency.monthIn = usd2(out.ledger.filter((l) => l.type === "income" && l.t >= month.getTime()).reduce((s, l) => s + l.amount, 0));
       out.agency.monthOut = usd2(out.ledger.filter((l) => l.type === "withdraw" && l.t >= month.getTime()).reduce((s, l) => s + Math.abs(l.amount), 0));
     } else if (mem.exists()) {
+      out.leaveReq = (await db.ref("hostLeaveReq/" + uid).once("value")).exists();
       const ag2 = mem.val().agency, [ab, hv] = await Promise.all([db.ref("hostAgencies/" + ag2).once("value"), db.ref("hostAgencyHosts/" + ag2 + "/" + uid).once("value")]);
       out.myAgency = Object.assign({}, await haCard(ag2));
       out.me = { joinedAt: (hv.val() || {}).joinedAt || 0, diamonds: Number((hv.val() || {}).diamonds) || 0 };
@@ -1573,6 +1574,8 @@ app.post("/hostAgency/me", auth, async (req, res) => {
       out.invites = await Promise.all(Object.keys(iv).map(async (a2) => Object.assign({}, await haCard(a2), { t: iv[a2].t || 0 })));
     }
     if (!owner && !mem.exists()) {
+      const oi = (await db.ref("hostOwnerInvites/" + uid).once("value")).val() || {};
+      out.ownerInvites = await Promise.all(Object.keys(oi).map(async (f) => Object.assign({}, await userBrief(f), { uid: f, t: Number(oi[f].t) || 0 })));
       const ap = (await db.ref("hostApply/" + uid).once("value")).val() || {};
       out.applications = await Promise.all(Object.keys(ap).map(async (a2) => Object.assign({}, await haCard(a2), { t: ap[a2].t || 0 })));
     }
@@ -1689,6 +1692,185 @@ app.post("/hostAgency/setup", auth, async (req, res) => {
     res.json({ ok: true });
   } catch (e) { console.error("[haSetup]", e); res.status(500).json({ ok: false, error: "تعذر الحفظ" }); }
 });
+/* ===== 🏢 شروط الوكالة: صاحب الوكالة بيكتبها وبتظهر عند السوبر أدمن ===== */
+app.post("/hostAgency/setTerms", auth, async (req, res) => {
+  try {
+    const a = await haOwner(req, res); if (!a) return;
+    const b = req.body || {}, text = String(b.text || "").trim().slice(0, 600);
+    const minTarget = Math.max(0, Math.min(1e9, Math.floor(Number(b.minTarget) || 0)));
+    if (!text && !minTarget) return res.status(400).json({ ok: false, error: "اكتب الشروط أو حدد التارجت المطلوب" });
+    await db.ref("hostAgencies/" + req.uid + "/terms").set({ text, minTarget, updatedAt: Date.now() });
+    res.json({ ok: true });
+  } catch (e) { console.error("[haSetTerms]", e); res.status(500).json({ ok: false, error: "تعذر الحفظ" }); }
+});
+/* ===== 🏢 فتح الوكالات: سوبر أدمن (مباشر) / BD (دعوة بموافقة المستخدم) + لوحة التحكم ===== */
+async function haOpenOwner(uid, name, by, role) {
+  const brief = await userBrief(uid), now = Date.now();
+  await db.ref("hostAgencies/" + uid).transaction((a) => Object.assign({ balance: 0, totalIn: 0, totalOut: 0, pending: 0, createdAt: now }, a || {}, { active: true, name: name || (a && a.name) || brief.name || "وكالة", openedBy: by, openedByRole: role, openedAt: now }));
+  let agencyId = Number((await db.ref("hostAgencies/" + uid + "/agencyId").once("value")).val()) || 0;
+  if (!agencyId) { agencyId = await haNextId(); await db.ref().update({ ["hostAgencies/" + uid + "/agencyId"]: agencyId, ["hostAgencyIdx/" + agencyId]: uid }); }
+  await haSyncRole(uid);
+  return agencyId;
+}
+async function agRow(uid, a) {
+  const mk = "m_" + haMonth(), hs = (await db.ref("hostAgencyHosts/" + uid).once("value")).val() || {}, ids = Object.keys(hs);
+  let total = 0, month = 0; ids.forEach((h) => { total += Number(hs[h].diamonds) || 0; month += Number(hs[h][mk]) || 0; });
+  const t = a.terms && typeof a.terms === "object" ? { text: String(a.terms.text || ""), minTarget: Number(a.terms.minTarget) || 0, updatedAt: Number(a.terms.updatedAt) || 0 } : null;
+  const by = a.openedBy ? await userBrief(a.openedBy) : null;
+  return Object.assign({}, await userBrief(uid), { uid, active: a.active === true, setupDone: a.setupDone === true, agencyId: Number(a.agencyId) || 0, agencyName: a.name || "", countryName: a.countryName || "", hosts: ids.length, targetTotal: total, targetMonth: month, totalIn: usd2(a.totalIn), totalOut: usd2(a.totalOut), balance: usd2(a.balance), pending: usd2(a.pending), terms: t, openedAt: Number(a.openedAt) || Number(a.createdAt) || 0, openedBy: a.openedBy || "", openedByRole: a.openedByRole || (a.openedBy ? "sa" : "admin"), openedByName: by ? by.name : "", openedBySid: by ? by.specialId : "" });
+}
+async function agDetail(uid) {
+  const mk = "m_" + haMonth();
+  const [hsS, ldS] = await Promise.all([db.ref("hostAgencyHosts/" + uid).once("value"), db.ref("hostAgencyLedger/" + uid).orderByChild("t").limitToLast(200).once("value")]);
+  const hs = hsS.val() || {}, ld = Object.values(ldS.val() || {});
+  const hosts = await Promise.all(Object.keys(hs).map(async (h) => Object.assign({}, await userBrief(h), { uid: h, joinedAt: Number(hs[h].joinedAt) || 0, diamonds: Number(hs[h].diamonds) || 0, month: Number(hs[h][mk]) || 0, leaveReq: (await db.ref("hostLeaveReq/" + h).once("value")).exists() })));
+  hosts.sort((x, y) => y.month - x.month);
+  const m0 = new Date(); m0.setUTCDate(1); m0.setUTCHours(0, 0, 0, 0);
+  return { hosts, monthIn: usd2(ld.filter((l) => l.type === "income" && l.t >= m0.getTime()).reduce((n, l) => n + l.amount, 0)) };
+}
+const agSummary = (list) => { const act = list.filter((x) => x.active); return { agencies: act.length, hosts: act.reduce((n, x) => n + x.hosts, 0), income: usd2(act.reduce((n, x) => n + x.totalIn, 0)), targetMonth: act.reduce((n, x) => n + x.targetMonth, 0) }; };
+async function agList(filter) {
+  const all = (await db.ref("hostAgencies").once("value")).val() || {};
+  const list = await Promise.all(Object.keys(all).filter((uid) => filter(all[uid] || {})).map((uid) => agRow(uid, all[uid] || {})));
+  list.sort((x, y) => y.targetMonth - x.targetMonth);
+  return list;
+}
+function bdOnly(req, res, next) {
+  db.ref("bdBadges/" + req.uid).once("value").then((s) => bdActive(s.val()) ? next() : res.status(403).json({ ok: false, error: "لموظفي BD فقط" }))
+    .catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
+}
+/* ---- سوبر أدمن ---- */
+app.post("/superadmin/agencies", auth, superAdminOnly, async (_req, res) => {
+  try { const list = await agList(() => true); res.json({ ok: true, agencies: list, summary: agSummary(list), month: haMonth() }); }
+  catch (e) { console.error("[saAgencies]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/superadmin/agencyDetail", auth, superAdminOnly, async (req, res) => {
+  try {
+    const uid = cleanKey(req.body && req.body.uid);
+    if (!uid || !(await db.ref("hostAgencies/" + uid).once("value")).exists()) return res.status(404).json({ ok: false, error: "الوكالة مش موجودة" });
+    res.json(Object.assign({ ok: true }, await agDetail(uid)));
+  } catch (e) { console.error("[saAgencyDetail]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/superadmin/agencyOpen", auth, superAdminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const active = !(req.body && req.body.active === false), name = String((req.body && req.body.name) || "").trim().slice(0, 40);
+    const was = (await db.ref("hostAgencies/" + u.uid + "/active").once("value")).val() === true;
+    let agencyId = 0;
+    if (active) {
+      if (was) return res.status(400).json({ ok: false, error: "الوكالة مفعّلة بالفعل للمستخدم ده" });
+      if ((await db.ref("hostMembers/" + u.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة تانية" });
+      agencyId = await haOpenOwner(u.uid, name, req.uid, "sa");
+      db.ref("systemMessages/" + u.uid).push({ type: "agencyInvite", title: "تم فتح وكالة مضيفين لك 🏢", body: "افتح (وكالتي) من حسابك، كمّل بيانات الوكالة واكتب شروطها، وادعي المضيفين.", createdAt: Date.now() }).catch(() => {});
+      pushToUser(u.uid, "تم فتح وكالة مضيفين لك 🏢", "افتح (وكالتي) وكمّل البيانات واكتب شروط الوكالة.");
+    } else {
+      await db.ref("hostAgencies/" + u.uid + "/active").set(false); await haSyncRole(u.uid);
+    }
+    audit({ action: active ? "saAgencyOpen" : "saAgencyClose", adminUid: req.uid, targetUid: u.uid, note: "agencyId=" + agencyId });
+    res.json({ ok: true, uid: u.uid, active, agencyId });
+  } catch (e) { console.error("[saAgencyOpen]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+/* ---- BD: دعوة مستخدم لفتح وكالة + متابعة وكالاته ---- */
+app.post("/bd/agencies", auth, bdOnly, async (req, res) => {
+  try {
+    const list = await agList((a) => a.openedBy === req.uid);
+    const inv = (await db.ref("hostOwnerInvitesBy/" + req.uid).once("value")).val() || {};
+    const pending = await Promise.all(Object.keys(inv).map(async (u) => Object.assign({}, await userBrief(u), { uid: u, t: Number(inv[u]) || 0 })));
+    res.json({ ok: true, agencies: list, pending, summary: agSummary(list), month: haMonth() });
+  } catch (e) { console.error("[bdAgencies]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/bd/agencyDetail", auth, bdOnly, async (req, res) => {
+  try {
+    const uid = cleanKey(req.body && req.body.uid);
+    if (!uid || (await db.ref("hostAgencies/" + uid + "/openedBy").once("value")).val() !== req.uid) return res.status(404).json({ ok: false, error: "الوكالة دي مش من وكالاتك" });
+    res.json(Object.assign({ ok: true }, await agDetail(uid)));
+  } catch (e) { console.error("[bdAgencyDetail]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/bd/agencyInvite", auth, bdOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if (u.uid === req.uid) return res.status(400).json({ ok: false, error: "مينفعش تدعو نفسك" });
+    if ((await db.ref("hostAgencies/" + u.uid + "/active").once("value")).val() === true) return res.status(400).json({ ok: false, error: "المستخدم ده عنده وكالة بالفعل" });
+    if ((await db.ref("hostMembers/" + u.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة" });
+    const now = Date.now();
+    await db.ref().update({ ["hostOwnerInvites/" + u.uid + "/" + req.uid]: { t: now }, ["hostOwnerInvitesBy/" + req.uid + "/" + u.uid]: now });
+    db.ref("systemMessages/" + u.uid).push({ type: "agencyInvite", title: "دعوة لفتح وكالة مضيفين 🏢", body: "وصلتك دعوة لفتح وكالة مضيفين. افتح (وكالتي) واقبل الدعوة.", createdAt: now }).catch(() => {});
+    pushToUser(u.uid, "دعوة لفتح وكالة مضيفين 🏢", "وصلتك دعوة لفتح وكالة. افتح (وكالتي) واقبلها.");
+    audit({ action: "bdAgencyInvite", adminUid: req.uid, targetUid: u.uid });
+    res.json({ ok: true, to: await userBrief(u.uid) });
+  } catch (e) { console.error("[bdAgencyInvite]", e); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
+});
+/* ---- المستخدم بيرد على دعوة فتح الوكالة ---- */
+app.post("/hostAgency/respondOwner", auth, async (req, res) => {
+  try {
+    const from = cleanKey(req.body && req.body.from), accept = !!(req.body && req.body.accept);
+    if (!(await db.ref("hostOwnerInvites/" + req.uid + "/" + from).once("value")).exists()) return res.status(404).json({ ok: false, error: "الدعوة مش موجودة" });
+    const clear = async () => {
+      const all = (await db.ref("hostOwnerInvites/" + req.uid).once("value")).val() || {}, up = { ["hostOwnerInvites/" + req.uid]: null };
+      Object.keys(all).forEach((f) => { up["hostOwnerInvitesBy/" + f + "/" + req.uid] = null; });
+      await db.ref().update(up);
+    };
+    if (!accept) { await db.ref().update({ ["hostOwnerInvites/" + req.uid + "/" + from]: null, ["hostOwnerInvitesBy/" + from + "/" + req.uid]: null }); return res.json({ ok: true }); }
+    if ((await db.ref("hostMembers/" + req.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "إنت مضيف في وكالة — اخرج منها الأول" });
+    if (!bdActive((await db.ref("bdBadges/" + from).once("value")).val()) && !(await isSuperAdminUid(from))) { await clear(); return res.status(400).json({ ok: false, error: "الدعوة لم تعد صالحة" }); }
+    if ((await db.ref("hostAgencies/" + req.uid + "/active").once("value")).val() !== true) await haOpenOwner(req.uid, "", from, "bd");
+    await clear();
+    pushToUser(from, "تم قبول دعوتك 🏢", "المستخدم قبل دعوة فتح الوكالة.");
+    audit({ action: "hostOwnerAccept", adminUid: from, targetUid: req.uid });
+    res.json({ ok: true });
+  } catch (e) { console.error("[respondOwner]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
+});
+/* ---- لوحة التحكم (الأدمن): كل الوكالات + طلبات الخروج + إخراج أي مضيف ---- */
+app.post("/admin/hostAgencyOverview", auth, adminOnly, async (_req, res) => {
+  try {
+    const list = await agList(() => true);
+    const lr = (await db.ref("hostLeaveReq").once("value")).val() || {};
+    const leaves = await Promise.all(Object.keys(lr).map(async (h) => {
+      const ag = (await db.ref("hostAgencies/" + lr[h].agency).once("value")).val() || {};
+      return Object.assign({}, await userBrief(h), { uid: h, agency: lr[h].agency, agencyName: ag.name || "", t: Number(lr[h].t) || 0 });
+    }));
+    leaves.sort((x, y) => y.t - x.t);
+    res.json({ ok: true, agencies: list, leaves, summary: agSummary(list), month: haMonth() });
+  } catch (e) { console.error("[haOverview]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/admin/hostAgencyDetail", auth, adminOnly, async (req, res) => {
+  try {
+    const uid = cleanKey(req.body && req.body.uid);
+    if (!uid || !(await db.ref("hostAgencies/" + uid).once("value")).exists()) return res.status(404).json({ ok: false, error: "الوكالة مش موجودة" });
+    res.json(Object.assign({ ok: true }, await agDetail(uid)));
+  } catch (e) { console.error("[haDetail]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/admin/hostLeaveSet", auth, adminOnly, async (req, res) => {
+  try {
+    const h = cleanKey(req.body && req.body.host), approve = !!(req.body && req.body.approve);
+    if (!(await db.ref("hostLeaveReq/" + h).once("value")).exists()) return res.status(404).json({ ok: false, error: "مفيش طلب خروج للمضيف ده" });
+    if (approve) {
+      const m = (await db.ref("hostMembers/" + h).once("value")).val();
+      if (m && m.agency) await haExit(m.agency, h, "خروج بموافقة الإدارة");
+      await db.ref("hostLeaveReq/" + h).remove();
+      pushToUser(h, "تمت الموافقة على خروجك", "تم خروجك من الوكالة بموافقة الإدارة.");
+    } else {
+      await db.ref("hostLeaveReq/" + h).remove();
+      pushToUser(h, "تم رفض طلب الخروج", "الإدارة رفضت طلب خروجك من الوكالة.");
+    }
+    audit({ action: approve ? "hostLeaveApprove" : "hostLeaveReject", adminUid: req.uid, targetUid: h });
+    res.json({ ok: true });
+  } catch (e) { console.error("[hostLeaveSet]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
+});
+app.post("/admin/hostKick", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.host);
+    if (!u) return res.status(404).json({ ok: false, error: "المضيف مش موجود" });
+    const m = (await db.ref("hostMembers/" + u.uid).once("value")).val();
+    if (!m || !m.agency) return res.status(400).json({ ok: false, error: "المستخدم ده مش مضيف في وكالة" });
+    await haExit(m.agency, u.uid, "إزالة من الإدارة");
+    pushToUser(u.uid, "تمت إزالتك من الوكالة", "الإدارة أزالتك من قائمة المضيفين.");
+    audit({ action: "hostKick", adminUid: req.uid, targetUid: u.uid, note: "agency=" + m.agency });
+    res.json({ ok: true });
+  } catch (e) { console.error("[hostKick]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
+});
 /* كارت وكالة أي مستخدم (بيظهر في بروفايله جوه الغرفة) */
 app.post("/hostAgency/card", auth, async (req, res) => {
   try {
@@ -1745,7 +1927,7 @@ app.post("/hostAgency/cancelApply", auth, async (req, res) => {
   catch (e) { res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
 });
 async function haExit(ag, host, state) {
-  await db.ref().update({ ["hostMembers/" + host]: null, ["hostAgencyHosts/" + ag + "/" + host]: null });
+  await db.ref().update({ ["hostMembers/" + host]: null, ["hostAgencyHosts/" + ag + "/" + host]: null, ["hostLeaveReq/" + host]: null });
   await db.ref("hostAgencyLogs/" + ag).push({ type: "exit", host, state, t: Date.now() }).catch(() => {});
   await haSyncRole(host);
 }
@@ -1763,7 +1945,9 @@ app.post("/hostAgency/leave", auth, async (req, res) => {
   try {
     const m = (await db.ref("hostMembers/" + req.uid).once("value")).val();
     if (!m) return res.status(400).json({ ok: false, error: "مش مرتبط بوكالة" });
-    await haExit(m.agency, req.uid, "خروج بطلب المضيف"); res.json({ ok: true });
+    await db.ref("hostLeaveReq/" + req.uid).set({ agency: m.agency, t: Date.now() });
+    pushToUser(m.agency, "طلب خروج مضيف", "مضيف في وكالتك طلب الخروج، والطلب بانتظار موافقة الإدارة.");
+    res.json({ ok: true, pending: true });
   } catch (e) { res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
 });
 app.post("/hostAgency/bind", auth, async (req, res) => {

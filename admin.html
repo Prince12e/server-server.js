@@ -338,7 +338,14 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         </div>
       </div>
       <div class="card"><h3>الوكالات</h3>
-        <div class="scroll"><table><thead><tr><th>الوكالة</th><th>ID الوكالة</th><th>ID المالك</th><th>المضيفين</th><th>الرصيد $</th><th>إجمالي الدخل</th><th>المسحوب</th><th>معلّق</th><th>الحالة</th></tr></thead><tbody id="ha-body"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>الوكالة</th><th>ID الوكالة</th><th>ID المالك</th><th>فتحها</th><th>المضيفين</th><th>تارجت الشهر</th><th>إجمالي الدخل $</th><th>الرصيد $</th><th>الشروط</th><th>الحالة</th><th></th></tr></thead><tbody id="ha-body"></tbody></table></div>
+      </div>
+      <div class="card" id="ha-det-card" style="display:none"><h3 id="ha-det-t">مضيفين الوكالة</h3>
+        <div class="scroll"><table><thead><tr><th>المضيف</th><th>ID</th><th>تارجت الشهر</th><th>إجمالي التارجت</th><th>انضم</th><th></th></tr></thead><tbody id="ha-det"></tbody></table></div>
+      </div>
+      <div class="card"><h3>🚪 طلبات خروج المضيفين</h3>
+        <p class="mut">المضيف مش بيخرج غير لما توافق هنا.</p>
+        <div class="scroll"><table><thead><tr><th>المضيف</th><th>ID</th><th>الوكالة</th><th>التاريخ</th><th></th></tr></thead><tbody id="ha-lv"></tbody></table></div>
       </div>
       <div class="card"><h3>طلبات السحب</h3>
         <div class="scroll"><table><thead><tr><th>الوكالة</th><th>المبلغ</th><th>الطريقة</th><th>الحساب</th><th>التاريخ</th><th>الحالة</th><th></th></tr></thead><tbody id="ha-wd"></tbody></table></div>
@@ -1494,10 +1501,23 @@ function haFill(c){
   const me=arr(c.methods).length?arr(c.methods).map(m=>[m.id,m.name,m.fee]):HA_DEF.methods;
   $("hc-methods").value=me.map(m=>m.join("|")).join("\n");
 }
+let haSel="",haSelName="";
+async function haDetail(uid,name){
+  haSel=uid;haSelName=name||"";
+  try{
+    const d=await callApi("/admin/hostAgencyDetail",{uid});
+    $("ha-det-card").style.display="";$("ha-det-t").textContent="مضيفين وكالة: "+(name||uid)+" — دخل الشهر $"+d.monthIn;
+    $("ha-det").innerHTML=(d.hosts||[]).map(h=>`<tr><td>${esc(h.name||"—")}</td><td>${esc(h.specialId||h.uid)}</td><td>${num(h.month)}</td><td>${num(h.diamonds)}</td><td>${h.joinedAt?new Date(h.joinedAt).toLocaleDateString("ar-EG"):"—"}</td><td>${h.leaveReq?"<span class=\"mut\">طلب خروج</span> ":""}<button class="btn bad sm" data-kick="${esc(h.uid)}">إخراج من الوكالة</button></td></tr>`).join("")||`<tr><td colspan="6" class="mut">مفيش مضيفين</td></tr>`;
+  }catch(e){toast(e.message||"تعذر تحميل المضيفين")}
+}
 async function haLoad(){
   try{
     const d=await callApi("/admin/hostAgencyList");
-    $("ha-body").innerHTML=(d.agencies||[]).map(a=>`<tr><td>${esc(a.agencyName||a.name||"—")}</td><td><b>${a.agencyId||"—"}</b></td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.hosts)}</td><td>$${a.balance}</td><td>$${a.totalIn}</td><td>$${a.totalOut}</td><td>$${a.pending}</td><td>${a.active?"✅ مفعّلة":"🚫 ملغية"}</td></tr>`).join("")||`<tr><td colspan="9" class="mut">مفيش وكالات لسه</td></tr>`;
+    const o=await callApi("/admin/hostAgencyOverview");
+    const byRole={bd:"BD",sa:"سوبر أدمن",admin:"الإدارة"};
+    $("ha-body").innerHTML=(o.agencies||[]).map(a=>`<tr><td>${esc(a.agencyName||a.name||"—")}</td><td><b>${a.agencyId||"—"}</b></td><td>${esc(a.specialId||a.uid)}<div class="mut">${esc(a.name||"")}</div></td><td>${byRole[a.openedByRole]||"الإدارة"}${a.openedByName?"<div class=\"mut\">"+esc(a.openedByName)+(a.openedBySid?" — "+esc(a.openedBySid):"")+"</div>":""}</td><td>${num(a.hosts)}</td><td>${num(a.targetMonth)}</td><td>$${a.totalIn}</td><td>$${a.balance}</td><td style="max-width:220px">${a.terms?esc(a.terms.text||"—")+(a.terms.minTarget?"<div class=\"mut\">حد أدنى: "+num(a.terms.minTarget)+"</div>":""):"<span class=\"mut\">لا يوجد</span>"}</td><td>${a.active?"✅ مفعّلة":"🚫 ملغية"}</td><td><button class="btn sm" data-hd="${esc(a.uid)}" data-hn="${esc(a.agencyName||a.name||"")}">المضيفين</button></td></tr>`).join("")||`<tr><td colspan="11" class="mut">مفيش وكالات لسه</td></tr>`;
+    $("ha-lv").innerHTML=(o.leaves||[]).map(l=>`<tr><td>${esc(l.name||"—")}</td><td>${esc(l.specialId||l.uid)}</td><td>${esc(l.agencyName||l.agency)}</td><td>${new Date(l.t).toLocaleString("ar-EG")}</td><td><button class="btn ok sm" data-lv="ok:${esc(l.uid)}">موافقة</button> <button class="btn bad sm" data-lv="no:${esc(l.uid)}">رفض</button></td></tr>`).join("")||`<tr><td colspan="5" class="mut">مفيش طلبات خروج</td></tr>`;
+    if(haSel)haDetail(haSel,haSelName);
     const st={pending:"⏳ بانتظار",done:"✅ تم",rejected:"❌ مرفوض"};
     $("ha-wd").innerHTML=(d.withdrawals||[]).map(w=>`<tr><td>${esc(w.agency)}</td><td>$${w.amount}</td><td>${esc(w.method)}</td><td>${esc(w.account)}${w.holder?" — "+esc(w.holder):""}</td><td>${new Date(w.t).toLocaleString("ar-EG")}</td><td>${st[w.status]||esc(w.status)}</td><td>${w.status==="pending"?`<button class="btn ok sm" data-hw="done:${esc(w.id)}">تم التحويل</button> <button class="btn bad sm" data-hw="rejected:${esc(w.id)}">رفض</button>`:""}</td></tr>`).join("")||`<tr><td colspan="7" class="mut">مفيش طلبات</td></tr>`;
   }catch(e){toast(e.message||"تعذر تحميل الوكالات")}
@@ -1511,6 +1531,9 @@ async function haLoad(){
   $("ha-fund").onclick=()=>{if(!u()||n()<=0)return toast("اكتب ID ومبلغ");if(confirm("إضافة $"+n()+" لرصيد الوكالة؟"))act("/admin/hostAgencyFund",{user:u(),amount:n()},d=>"تم ✅ الرصيد: $"+d.balance)};
   $("ha-take").onclick=()=>{if(!u()||n()<=0)return toast("اكتب ID ومبلغ");if(confirm("خصم $"+n()+" من رصيد الوكالة؟"))act("/admin/hostAgencyFund",{user:u(),amount:-n()},d=>"تم ✅ الرصيد: $"+d.balance)};
   $("ha-wd").onclick=e=>{const b=e.target.closest("[data-hw]");if(!b)return;const [s,id]=b.dataset.hw.split(":");if(confirm(s==="done"?"تأكيد إنك حوّلت المبلغ؟":"رفض الطلب ورجوع المبلغ للوكالة؟"))act("/admin/hostWithdrawSet",{id,status:s},()=>"تم ✅")};
+  $("ha-body").onclick=e=>{const b=e.target.closest("[data-hd]");if(b)haDetail(b.dataset.hd,b.dataset.hn)};
+  $("ha-det").onclick=e=>{const b=e.target.closest("[data-kick]");if(!b)return;if(confirm("إخراج المضيف ده من الوكالة؟"))act("/admin/hostKick",{host:b.dataset.kick},()=>"تم إخراج المضيف ✅")};
+  $("ha-lv").onclick=e=>{const b=e.target.closest("[data-lv]");if(!b)return;const [s,id]=b.dataset.lv.split(":");if(confirm(s==="ok"?"الموافقة على خروج المضيف من الوكالة؟":"رفض طلب الخروج؟"))act("/admin/hostLeaveSet",{host:id,approve:s==="ok"},()=>s==="ok"?"تمت الموافقة ✅":"تم الرفض")};
   $("hc-def").onclick=()=>haFill(null);
   $("hc-save").onclick=()=>run(async()=>{
     const salary=$("hc-salary").value.split("\n").map(l=>l.split(",").map(x=>Number(x.trim()))).filter(a=>a[0]>0&&a[1]>=0).map((a,i)=>({level:i+1,target:a[0],usd:a[1]}));
