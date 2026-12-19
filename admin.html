@@ -387,7 +387,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <button class="btn ghost" id="sa-merge" type="button">📥 ضم اللي في متاجرهم للمتجر الموحد</button>
       </div>
       <div class="card"><h3>السوبر أدمن</h3>
-        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>إطارات</th><th>دخوليات</th><th>فريق BD</th><th></th></tr></thead><tbody id="sa-body"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>إطارات</th><th>دخوليات</th><th>فريق BD</th><th>🏢 وكالات فتحها</th><th>🏢 وكالات الفريق</th><th>الإجمالي</th><th></th></tr></thead><tbody id="sa-body"></tbody></table></div>
       </div>
       <div class="card"><h3>🔗 إرسال بالرابط لمتجر سوبر أدمن أو BD</h3>
         <div class="row">
@@ -415,7 +415,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
         <h4 style="margin:14px 0 6px">📜 اللي أرسله للمستخدمين</h4>
         <div class="scroll"><table><thead><tr><th>المستخدم</th><th>العنصر</th><th>ينتهي</th><th>التاريخ</th><th></th></tr></thead><tbody id="sa-grants"></tbody></table></div>
         <h4 style="margin:14px 0 6px">👥 فريق BD</h4>
-        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th></th></tr></thead><tbody id="sa-team"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>🏢 وكالات فتحها</th><th></th></tr></thead><tbody id="sa-team"></tbody></table></div>
       </div>
     </section>
     <section data-sec="gm" class="hidden">
@@ -454,7 +454,7 @@ code{color:#c4b5fd}.mut{color:var(--mut);font-size:12px}
     <section data-sec="bd" class="hidden">
       <div class="card"><h2>👥 لوحة فريق BD</h2>
         <p class="mut">كل الـ BD وتابعين لأنهي سوبر أدمن. السوبر أدمن هو اللي بيفعّل الـ BD في فريقه، وتقدر تشيله من هنا.</p>
-        <div class="scroll"><table><thead><tr><th>BD</th><th>ID</th><th>تابع لسوبر أدمن</th><th>من</th><th></th></tr></thead><tbody id="bd-body"></tbody></table></div>
+        <div class="scroll"><table><thead><tr><th>BD</th><th>ID</th><th>تابع لسوبر أدمن</th><th>🏢 وكالات فتحها</th><th>من</th><th></th></tr></thead><tbody id="bd-body"></tbody></table></div>
       </div>
     </section>
     <section data-sec="games" class="hidden">
@@ -1630,7 +1630,7 @@ async function gmLoad(){
     let h=`<div>👑 <b>المالك (إنت)</b></div><div style="margin-inline-start:18px">`;
     h+=(t.gms||[]).map(g=>line("🏛️ مدير عام",g,"— فتح "+num(g.agencies)+" وكالة")).join("")||`<div class="mut">🏛️ مفيش مدير عام</div>`;
     h+=`</div><div style="margin-inline-start:18px">`;
-    h+=(t.sas||[]).map(sa=>`<div>🛡️ سوبر أدمن ${gmWho(sa)} <span class="mut">— فتح ${num(sa.agencies)} وكالة</span></div><div style="margin-inline-start:22px">`+((sa.bds||[]).map(b=>line("👤 BD",b,"— "+num(b.agencies)+" وكالة")).join("")||`<div class="mut">مفيش BD</div>`)+`</div>`).join("")||`<div class="mut">🛡️ مفيش سوبر أدمن</div>`;
+    h+=(t.sas||[]).map(sa=>`<div>🛡️ سوبر أدمن ${gmWho(sa)} <span class="mut">— فتح ${num(sa.agencies)} وكالة • فريق BD ${num(sa.teamAgencies)} • الإجمالي <b>${num(sa.totalAgencies)}</b></span></div><div style="margin-inline-start:22px">`+((sa.bds||[]).map(b=>line("👤 BD",b,"— "+num(b.agencies)+" وكالة")).join("")||`<div class="mut">مفيش BD</div>`)+`</div>`).join("")||`<div class="mut">🛡️ مفيش سوبر أدمن</div>`;
     h+=`</div>`;
     if((t.orphanBds||[]).length)h+=`<div style="margin-inline-start:18px"><div class="mut">BD من غير سوبر أدمن:</div>`+t.orphanBds.map(b=>line("👤 BD",b,"")).join("")+`</div>`;
     $("gm-tree").innerHTML=h;
@@ -1657,7 +1657,7 @@ const saDur=d=>Number(d)>0?(Number(d)+" يوم"):"دائم";
 async function saLoad(){
   try{
     const d=await callApi("/admin/superAdminList");
-    $("sa-body").innerHTML=(d.superAdmins||[]).map(a=>`<tr><td>${esc(a.name||"—")}</td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.frames)}</td><td>${num(a.entrances)}</td><td>${num(a.bd)}</td><td><button class="btn sm" data-sa-open="${esc(a.specialId||a.uid)}">🏪 متجره</button></td></tr>`).join("")||`<tr><td colspan="6" class="mut">مفيش سوبر أدمن لسه</td></tr>`;
+    $("sa-body").innerHTML=(d.superAdmins||[]).map(a=>`<tr><td>${esc(a.name||"—")}</td><td>${esc(a.specialId||a.uid)}</td><td>${num(a.frames)}</td><td>${num(a.entrances)}</td><td>${num(a.bd)}</td><td>${num(a.agencies)}</td><td>${num(a.teamAgencies)}</td><td><b>${num(a.agenciesTotal)}</b></td><td><button class="btn sm" data-sa-open="${esc(a.specialId||a.uid)}">🏪 متجره</button></td></tr>`).join("")||`<tr><td colspan="9" class="mut">مفيش سوبر أدمن لسه</td></tr>`;
     if(!SA_SEL&&(d.superAdmins||[]).length===1)SA_SEL=d.superAdmins[0].specialId||d.superAdmins[0].uid;
     if(SA_SEL)saDetail();
   }catch(e){toast(e.message||"تعذر تحميل القائمة")}
@@ -1671,18 +1671,18 @@ async function saDetail(){
   try{
     const d=await callApi("/admin/superAdminDetail",{user:SA_SEL});
     $("sa-detail").classList.remove("hidden");
-    $("sa-dt").textContent="🛡️ "+(d.sa.name||"—")+" — "+(d.sa.specialId||d.sa.uid);
+    $("sa-dt").textContent="🛡️ "+(d.sa.name||"—")+" — "+(d.sa.specialId||d.sa.uid)+(d.agStats?" • 🏢 فتح "+d.agStats.own+" وكالة + فريقه "+d.agStats.team+" = "+d.agStats.total:"");
     saFillItems();
     const row=(k,x)=>`<tr><td>${k==="frame"?"🖼️ إطار":"🚗 دخولية"}</td><td>${esc(x.name)}</td><td>${saDur(x.days)}</td><td><button class="btn bad sm" data-sa-rm="${esc(x.id)}" data-sa-k="${k}">سحب من الرصيد</button></td></tr>`;
     $("sa-stock").innerHTML=(d.frames||[]).map(x=>row("frame",x)).join("")+(d.entrances||[]).map(x=>row("entrance",x)).join("")||`<tr><td colspan="4" class="mut">الرصيد فاضي</td></tr>`;
     $("sa-grants").innerHTML=(d.grants||[]).map(g=>`<tr><td class="mut">${esc(g.to)}</td><td>${g.type==="frame"?"🖼️":"🚗"} ${esc(g.name)}</td><td>${esc(saWhen(g.expiresAt))}</td><td>${esc(new Date(Number(g.t)).toLocaleString("ar-EG"))}</td><td>${g.revoked?'<span class="mut">اتسحب</span>':`<button class="btn bad sm" data-sa-rev="${esc(g.id)}">سحب من المستخدم</button>`}</td></tr>`).join("")||`<tr><td colspan="5" class="mut">لسه ما أرسلش حاجة</td></tr>`;
-    $("sa-team").innerHTML=(d.team||[]).map(b=>`<tr><td>${esc(b.name||"—")}</td><td>${esc(b.specialId||b.uid)}</td><td><button class="btn bad sm" data-bd-rm="${esc(b.specialId||b.uid)}">إزالة BD</button></td></tr>`).join("")||`<tr><td colspan="3" class="mut">مفيش BD في فريقه</td></tr>`;
+    $("sa-team").innerHTML=(d.team||[]).map(b=>`<tr><td>${esc(b.name||"—")}</td><td>${esc(b.specialId||b.uid)}</td><td>${num(b.agencies)}</td><td><button class="btn bad sm" data-bd-rm="${esc(b.specialId||b.uid)}">إزالة BD</button></td></tr>`).join("")||`<tr><td colspan="4" class="mut">مفيش BD في فريقه</td></tr>`;
   }catch(e){toast(e.message||"تعذر تحميل التفاصيل")}
 }
 async function bdLoad(){
   try{
     const d=await callApi("/admin/bdList");
-    $("bd-body").innerHTML=(d.bds||[]).map(b=>`<tr><td>${esc(b.name||"—")}</td><td>${esc(b.specialId||b.uid)}</td><td>${esc((b.sa&&b.sa.name)||"—")} <span class="mut">${esc((b.sa&&b.sa.specialId)||"")}</span></td><td>${esc(b.t?new Date(Number(b.t)).toLocaleString("ar-EG"):"—")}</td><td><button class="btn bad sm" data-bd-rm="${esc(b.specialId||b.uid)}">إزالة BD</button></td></tr>`).join("")||`<tr><td colspan="5" class="mut">مفيش BD لسه</td></tr>`;
+    $("bd-body").innerHTML=(d.bds||[]).map(b=>`<tr><td>${esc(b.name||"—")}</td><td>${esc(b.specialId||b.uid)}</td><td>${esc((b.sa&&b.sa.name)||"—")} <span class="mut">${esc((b.sa&&b.sa.specialId)||"")}</span></td><td><b>${num(b.agencies)}</b>${b.agenciesAll>b.agencies?` <span class="mut">(+${num(b.agenciesAll-b.agencies)} موقوفة)</span>`:""}</td><td>${esc(b.t?new Date(Number(b.t)).toLocaleString("ar-EG"):"—")}</td><td><button class="btn bad sm" data-bd-rm="${esc(b.specialId||b.uid)}">إزالة BD</button></td></tr>`).join("")||`<tr><td colspan="5" class="mut">مفيش BD لسه</td></tr>`;
   }catch(e){toast(e.message||"تعذر تحميل الفريق")}
 }
 (function(){

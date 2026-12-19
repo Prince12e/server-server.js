@@ -1301,6 +1301,15 @@
 
     var tab = "frame", picked = "", whoBd = null;
     if (!S.me.isSuperAdmin) { $("sa-t-bd").style.display = "none"; }
+    /* عدّاد الوكالات اللي فتحها الموظف — ظاهر دايماً فوق اللوحة */
+    var cntBar = document.createElement("div");
+    cntBar.style.cssText = "margin:10px 0 0;padding:8px 10px;border-radius:12px;background:#111;border:1px solid #f5b700;font-size:13px;font-weight:800;color:#ffe08a;text-align:center";
+    function setCnt(st, mine) {
+      st = st || {};
+      cntBar.textContent = S.me.isSuperAdmin ? "🏢 فتحت " + (st.own || 0) + " وكالة • فريق BD: " + (st.team || 0) + " • الإجمالي: " + (st.total || 0) : "🏢 فتحت " + (mine != null ? mine : (st.opened || 0)) + " وكالة";
+    }
+    setCnt(me.agStats, me.myAgencies);
+    $("sa-to").parentNode.insertBefore(cntBar, $("sa-to"));
     function paintTabs() {
       [["frame", "sa-t-frame"], ["ent", "sa-t-ent"], ["bd", "sa-t-bd"], ["ag", "sa-t-ag"]].forEach(function (t) {
         var b = $(t[1]); b.style.background = tab === t[0] ? "#f5b700" : "#2a2a38"; b.style.color = tab === t[0] ? "#222" : "#fff";
@@ -1320,13 +1329,23 @@
     async function loadAg() {
       var r = await callEconomyApi(agBase() + "/agencies", {});
       if (!r.ok) { toast(r.error || "تعذر تحميل الوكالات"); if (!agData) agData = { agencies: [], summary: {} }; }
-      else agData = r;
+      else { agData = r; if (r.stats) setCnt(r.stats, r.stats.opened); }
       if (tab === "ag") paint();
     }
     function paintAg(box) {
       if (!agData) { box.innerHTML = '<div style="opacity:.7;text-align:center;padding:14px">جاري التحميل...</div>'; return; }
       var sm = agData.summary || {}, box1 = function (t, v) { return '<div style="flex:1;background:#111;border:1px solid #333;border-radius:12px;padding:8px 4px;text-align:center"><div style="font-size:11px;opacity:.7">' + t + '</div><b style="font-size:15px">' + v + '</b></div>'; };
-      var h = '<div style="display:flex;gap:6px;margin-bottom:10px">' + box1("وكالات", sm.agencies || 0) + box1("مضيفين", sm.hosts || 0) + box1("الدخل", usdF(sm.income)) + box1("تارجت الشهر", fmtD(sm.targetMonth)) + '</div>' +
+      var stt = agData.stats, sH = "";
+      if (stt && S.me.isSuperAdmin) {
+        sH = '<div style="background:#111;border:1px solid #f5b700;border-radius:14px;padding:10px;margin-bottom:10px"><div style="font-weight:800;margin-bottom:8px">📊 الوكالات اللي أنت مسؤول عنها</div>' +
+          '<div style="display:flex;gap:6px;margin-bottom:6px">' + box1("فتحتها أنت", stt.own || 0) + box1("فريق BD", stt.team || 0) + box1("الإجمالي", stt.total || 0) + '</div>' +
+          ((stt.bds || []).map(function (m) { return '<div style="display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid #333;font-size:12px"><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">👤 BD: ' + esc(m.name || "مستخدم") + ' — ' + esc(m.specialId || "") + '</span><b style="white-space:nowrap">فتح ' + (m.agencies || 0) + ' وكالة</b></div>'; }).join("") || '<div style="opacity:.6;font-size:12px;border-top:1px solid #333;padding-top:6px">مفيش BD في فريقك لسه</div>') + '</div>';
+      } else if (stt) {
+        sH = '<div style="background:#111;border:1px solid #f5b700;border-radius:14px;padding:10px;margin-bottom:10px;text-align:center"><div style="font-weight:800;font-size:16px">🏢 فتحت ' + (stt.opened || 0) + ' وكالة</div>' +
+          ((stt.openedAll || 0) > (stt.opened || 0) ? '<div style="font-size:12px;opacity:.7;margin-top:3px">+ ' + ((stt.openedAll || 0) - (stt.opened || 0)) + ' موقوفة</div>' : '') +
+          (stt.pending ? '<div style="font-size:12px;opacity:.7;margin-top:3px">دعوات بانتظار الرد: ' + stt.pending + '</div>' : '') + '</div>';
+      }
+      var h = '<div style="display:flex;gap:6px;margin-bottom:10px">' + box1("وكالات", sm.agencies || 0) + box1("مضيفين", sm.hosts || 0) + box1("الدخل", usdF(sm.income)) + box1("تارجت الشهر", fmtD(sm.targetMonth)) + '</div>' + sH +
         '<button id="sa-ag-open" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:15px;margin-bottom:12px">' + (S.me.isSuperAdmin ? "🏢 فتح وكالة وإرسال دعوة للـ ID" : "📨 إرسال دعوة فتح وكالة للـ ID") + '</button>' +
         ((agData.pending || []).length ? '<div style="background:#111;border:1px solid #333;border-radius:12px;padding:8px 10px;margin-bottom:10px;font-size:12px"><b>دعوات بانتظار الرد (' + agData.pending.length + ')</b>' + agData.pending.map(function (q) { return '<div style="padding:4px 0;opacity:.85">' + esc(q.name || "مستخدم") + ' — ' + esc(q.specialId || "") + '</div>'; }).join("") + '</div>' : '');
       var list = agData.agencies || [];
@@ -1387,7 +1406,7 @@
           '<div style="display:flex;gap:8px"><button id="sa-bd-on" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:15px">تفعيل BD</button>' +
           '<button id="sa-bd-off" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#3a2a2a;color:#fff;font-weight:800;font-size:15px">إلغاء BD</button></div>' +
           '<div style="margin-top:14px;font-weight:700">فريقي (' + ((me.team || []).length) + ')</div>' +
-          '<div style="font-size:13px">' + ((me.team || []).map(function (m) { return '<div style="padding:7px 0;border-bottom:1px solid #333">' + esc(m.name || "مستخدم") + ' — ' + esc(m.specialId || "") + '</div>'; }).join("") || '<div style="opacity:.6;padding:6px 0">مفيش BD في فريقك لسه</div>') + '</div>';
+          '<div style="font-size:13px">' + ((me.team || []).map(function (m) { return '<div style="padding:7px 0;border-bottom:1px solid #333;display:flex;justify-content:space-between;gap:8px"><span>' + esc(m.name || "مستخدم") + ' — ' + esc(m.specialId || "") + '</span><b style="color:#ffe08a;white-space:nowrap">🏢 فتح ' + (m.agencies || 0) + ' وكالة</b></div>'; }).join("") || '<div style="opacity:.6;padding:6px 0">مفيش BD في فريقك لسه</div>') + '</div>';
         $("sa-bd-on").onclick = function () { setBd(true); };
         $("sa-bd-off").onclick = function () { setBd(false); };
         return;

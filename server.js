@@ -1735,19 +1735,45 @@ async function agList(filter) {
   list.sort((x, y) => y.targetMonth - x.targetMonth);
   return list;
 }
+/* ===== عدّاد الوكالات: كل وكالة عليها openedBy (اللي فتحها). السوبر أدمن مسؤول عن اللي فتحها هو + فريق الـ BD بتاعه ===== */
+const AG_Z = { active: 0, all: 0 };
+async function agOpenedCounts() {
+  const all = (await db.ref("hostAgencies").once("value")).val() || {}, c = {};
+  Object.keys(all).forEach((u) => {
+    const a = all[u] || {}; if (!a.openedBy) return;
+    const o = c[a.openedBy] || (c[a.openedBy] = { active: 0, all: 0 });
+    o.all++; if (a.active === true) o.active++;
+  });
+  return c;
+}
+/* فريق السوبر أدمن = كل BD تابع له (حتى لو شارة الـ BD خلصت، الوكالات اللي فتحها تفضل عليه) */
+async function saTeamIds(sa) { return Object.keys((await db.ref("bdOwners").orderByChild("sa").equalTo(sa).once("value")).val() || {}); }
+async function saStats(sa, counts) {
+  counts = counts || await agOpenedCounts();
+  const own = counts[sa] || AG_Z;
+  const bds = await Promise.all((await saTeamIds(sa)).map(async (b) => { const k = counts[b] || AG_Z; return Object.assign(await userBrief(b), { uid: b, agencies: k.active, agenciesAll: k.all }); }));
+  const tA = bds.reduce((n, x) => n + x.agencies, 0), tAll = bds.reduce((n, x) => n + x.agenciesAll, 0);
+  return { own: own.active, ownAll: own.all, team: tA, teamAll: tAll, total: own.active + tA, totalAll: own.all + tAll, bds };
+}
 function bdOnly(req, res, next) {
   db.ref("bdBadges/" + req.uid).once("value").then((s) => bdActive(s.val()) ? next() : res.status(403).json({ ok: false, error: "لموظفي BD فقط" }))
     .catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
 }
 /* ---- سوبر أدمن ---- */
-app.post("/superadmin/agencies", auth, superAdminOnly, async (_req, res) => {
-  try { const list = await agList(() => true); res.json({ ok: true, agencies: list, summary: agSummary(list), month: haMonth() }); }
+app.post("/superadmin/agencies", auth, superAdminOnly, async (req, res) => {
+  try {
+    const counts = await agOpenedCounts(), mine = new Set([req.uid].concat(await saTeamIds(req.uid)));
+    const list = await agList((a) => mine.has(a.openedBy));
+    res.json({ ok: true, agencies: list, summary: agSummary(list), month: haMonth(), stats: await saStats(req.uid, counts) });
+  }
   catch (e) { console.error("[saAgencies]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
 app.post("/superadmin/agencyDetail", auth, superAdminOnly, async (req, res) => {
   try {
     const uid = cleanKey(req.body && req.body.uid);
-    if (!uid || !(await db.ref("hostAgencies/" + uid).once("value")).exists()) return res.status(404).json({ ok: false, error: "الوكالة مش موجودة" });
+    const ag = uid ? (await db.ref("hostAgencies/" + uid).once("value")).val() : null;
+    if (!ag) return res.status(404).json({ ok: false, error: "الوكالة مش موجودة" });
+    if (!(ag.openedBy === req.uid || (await saTeamIds(req.uid)).includes(ag.openedBy))) return res.status(403).json({ ok: false, error: "الوكالة دي مش من وكالاتك ولا من فريق الـ BD بتاعك" });
     res.json(Object.assign({ ok: true }, await agDetail(uid)));
   } catch (e) { console.error("[saAgencyDetail]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
@@ -1758,10 +1784,13 @@ app.post("/superadmin/agencyOpen", auth, superAdminOnly, async (req, res) => {
     const active = !(req.body && req.body.active === false), name = String((req.body && req.body.name) || "").trim().slice(0, 40);
     const was = (await db.ref("hostAgencies/" + u.uid + "/active").once("value")).val() === true;
     let agencyId = 0;
+    const prev = (await db.ref("hostAgencies/" + u.uid).once("value")).val() || null, mine = new Set([req.uid].concat(await saTeamIds(req.uid)));
+    if (!active && prev && !mine.has(prev.openedBy)) return res.status(403).json({ ok: false, error: "الوكالة دي مش من وكالاتك ولا من فريق الـ BD بتاعك" });
     if (active) {
       if (was) return res.status(400).json({ ok: false, error: "الوكالة مفعّلة بالفعل للمستخدم ده" });
       if ((await db.ref("hostMembers/" + u.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة تانية" });
-      agencyId = await haOpenOwner(u.uid, name, req.uid, "sa");
+      const keep = prev && prev.openedBy && prev.openedBy !== req.uid && mine.has(prev.openedBy); /* إعادة تفعيل وكالة BD في فريقه: النسبة تفضل للـ BD */
+      agencyId = await haOpenOwner(u.uid, name, keep ? prev.openedBy : req.uid, keep ? (prev.openedByRole || "bd") : "sa");
       db.ref("systemMessages/" + u.uid).push({ type: "agencyInvite", title: "تم فتح وكالة مضيفين لك 🏢", body: "افتح (وكالتي) من حسابك، كمّل بيانات الوكالة واكتب شروطها، وادعي المضيفين.", createdAt: Date.now() }).catch(() => {});
       pushToUser(u.uid, "تم فتح وكالة مضيفين لك 🏢", "افتح (وكالتي) وكمّل البيانات واكتب شروط الوكالة.");
     } else {
@@ -1777,7 +1806,7 @@ app.post("/bd/agencies", auth, bdOnly, async (req, res) => {
     const list = await agList((a) => a.openedBy === req.uid);
     const inv = (await db.ref("hostOwnerInvitesBy/" + req.uid).once("value")).val() || {};
     const pending = await Promise.all(Object.keys(inv).map(async (u) => Object.assign({}, await userBrief(u), { uid: u, t: Number(inv[u]) || 0 })));
-    res.json({ ok: true, agencies: list, pending, summary: agSummary(list), month: haMonth() });
+    res.json({ ok: true, agencies: list, pending, summary: agSummary(list), month: haMonth(), stats: { opened: list.filter((x) => x.active).length, openedAll: list.length, pending: pending.length } });
   } catch (e) { console.error("[bdAgencies]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
 app.post("/bd/agencyDetail", auth, bdOnly, async (req, res) => {
@@ -2146,11 +2175,13 @@ app.post("/admin/superAdminList", auth, adminOnly, async (_req, res) => {
   try {
     const all = (await db.ref("superAdmins").once("value")).val() || {};
     const owners = await activeBdOwners((await db.ref("bdOwners").once("value")).val());
+    const rawOwners = (await db.ref("bdOwners").once("value")).val() || {}, cnt = await agOpenedCounts();
     const list = await Promise.all(Object.keys(all).filter((k) => all[k] === true).map(async (uid) => {
-      const st = await storeOf(uid);
+      const st = await storeOf(uid), tm = Object.keys(rawOwners).filter((b) => rawOwners[b] && rawOwners[b].sa === uid);
+      const own = (cnt[uid] || AG_Z).active, tAg = tm.reduce((n, b) => n + (cnt[b] || AG_Z).active, 0);
       return Object.assign(await userBrief(uid), {
         frames: Object.keys(st.frames || {}).length, entrances: Object.keys(st.entrances || {}).length,
-        bd: Object.keys(owners).filter((b) => owners[b] && owners[b].sa === uid).length });
+        bd: Object.keys(owners).filter((b) => owners[b] && owners[b].sa === uid).length, agencies: own, teamAgencies: tAg, agenciesTotal: own + tAg });
     }));
     res.json({ ok: true, superAdmins: list });
   } catch (e) { console.error("[superAdminList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
@@ -2162,10 +2193,11 @@ app.post("/admin/superAdminDetail", auth, adminOnly, async (req, res) => {
     if (!u || !(await canStore(u.uid))) return res.status(404).json({ ok: false, error: "ده مش سوبر أدمن ولا BD" });
     const st = await storeOf(u.uid);
     const own = await activeBdOwners((await db.ref("bdOwners").orderByChild("sa").equalTo(u.uid).once("value")).val());
-    const team = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0 })));
+    const cnt = await agOpenedCounts();
+    const team = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0, agencies: (cnt[b] || AG_Z).active })));
     const gs = (await db.ref("superAdminGrants").orderByChild("sa").equalTo(u.uid).limitToLast(150).once("value")).val() || {};
     const grants = Object.keys(gs).map((id) => Object.assign({ id }, gs[id])).sort((x, y) => (y.t || 0) - (x.t || 0));
-    res.json({ ok: true, sa: await userBrief(u.uid), frames: stockList(st.frames).map((x) => x.shared ? Object.assign(x, { name: x.name + " 🌐" }) : x), entrances: stockList(st.entrances).map((x) => x.shared ? Object.assign(x, { name: x.name + " 🌐" }) : x), team, grants });
+    res.json({ ok: true, agStats: await saStats(u.uid, cnt), sa: await userBrief(u.uid), frames: stockList(st.frames).map((x) => x.shared ? Object.assign(x, { name: x.name + " 🌐" }) : x), entrances: stockList(st.entrances).map((x) => x.shared ? Object.assign(x, { name: x.name + " 🌐" }) : x), team, grants });
   } catch (e) { console.error("[superAdminDetail]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
 /* الأدمن يبعت إطار/دخولية لرصيد السوبر أدمن ويحدد مدة الصلاحية (أيام، 0 = دائم) */
@@ -2246,7 +2278,8 @@ app.post("/admin/superAdminRevoke", auth, adminOnly, async (req, res) => {
 app.post("/admin/bdList", auth, adminOnly, async (_req, res) => {
   try {
     const own = await activeBdOwners((await db.ref("bdOwners").once("value")).val());
-    const list = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0, sa: await userBrief(own[b].sa) })));
+    const cnt = await agOpenedCounts();
+    const list = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { t: own[b].t || 0, sa: await userBrief(own[b].sa), agencies: (cnt[b] || AG_Z).active, agenciesAll: (cnt[b] || AG_Z).all })));
     res.json({ ok: true, bds: list });
   } catch (e) { console.error("[bdList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
@@ -2266,8 +2299,9 @@ app.post("/superadmin/me", auth, storeOnly, async (req, res) => {
   try {
     const st = await storeOf(req.uid);
     const own = await activeBdOwners((await db.ref("bdOwners").orderByChild("sa").equalTo(req.uid).once("value")).val());
-    const team = await Promise.all(Object.keys(own).map((b) => userBrief(b)));
-    res.json({ ok: true, frames: stockList(st.frames), entrances: stockList(st.entrances), team, bdFrame: BD_FRAME, bdDays: BD_DAYS });
+    const cnt = await agOpenedCounts();
+    const team = await Promise.all(Object.keys(own).map(async (b) => Object.assign(await userBrief(b), { agencies: (cnt[b] || AG_Z).active })));
+    res.json({ ok: true, frames: stockList(st.frames), entrances: stockList(st.entrances), team, bdFrame: BD_FRAME, bdDays: BD_DAYS, myAgencies: (cnt[req.uid] || AG_Z).active, agStats: await saStats(req.uid, cnt) });
   } catch (e) { console.error("[superadminMe]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
 });
 app.post("/superadmin/lookup", auth, storeOnly, async (req, res) => {
@@ -2466,10 +2500,14 @@ app.post("/admin/staffTree", auth, adminOnly, async (_req, res) => {
     Object.keys(ags).forEach((u) => { const a = ags[u] || {}; if (a.active === true && a.openedBy) opened[a.openedBy] = (opened[a.openedBy] || 0) + 1; });
     const gms = await Promise.all(Object.keys(gmAll).filter((k) => gmAll[k] === true).map(async (uid) => Object.assign(await userBrief(uid), { agencies: opened[uid] || 0 })));
     const bdBrief = async (b) => Object.assign(await userBrief(b), { agencies: opened[b] || 0 });
-    const tree = await Promise.all(sas.map(async (sa) => Object.assign(await userBrief(sa), {
-      agencies: opened[sa] || 0,
-      bds: await Promise.all(Object.keys(owners).filter((b) => owners[b] && owners[b].sa === sa).map(bdBrief)),
-    })));
+    const rawOwners = (await db.ref("bdOwners").once("value")).val() || {};
+    const tree = await Promise.all(sas.map(async (sa) => {
+      const teamAg = Object.keys(rawOwners).filter((b) => rawOwners[b] && rawOwners[b].sa === sa).reduce((n, b) => n + (opened[b] || 0), 0);
+      return Object.assign(await userBrief(sa), {
+        agencies: opened[sa] || 0, teamAgencies: teamAg, totalAgencies: (opened[sa] || 0) + teamAg,
+        bds: await Promise.all(Object.keys(owners).filter((b) => owners[b] && owners[b].sa === sa).map(bdBrief)),
+      });
+    }));
     const orphan = await Promise.all(Object.keys(owners).filter((b) => !sas.includes(owners[b] && owners[b].sa)).map(bdBrief));
     res.json({ ok: true, gms, sas: tree, orphanBds: orphan });
   } catch (e) { console.error("[staffTree]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
