@@ -1164,6 +1164,33 @@
     view();
   }
   /* ===== 🏛️ لوحة المدير العام: إطارات ودخوليات بالـ ID + طلب فتح وكالة (مضيفين / شحن) بموافقة المالك ===== */
+  /* 🔢 تغيير ID مميز (للأدمن بس) — من حسابي */
+  function openSidPanel() {
+    var old = $("sid-sheet"); if (old) old.remove();
+    var o = document.createElement("div"); o.id = "sid-sheet";
+    o.style.cssText = "position:fixed;inset:0;z-index:9998;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center";
+    var inp = "width:100%;padding:12px;border-radius:12px;border:1px solid #444;background:#111;color:#fff;box-sizing:border-box;margin-top:8px";
+    o.innerHTML = '<div style="width:100%;max-width:480px;box-sizing:border-box;background:#1a1a24;color:#fff;border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom,0px) + 18px);direction:rtl">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">🔢 تغيير ID مميز</b><button id="sid-x" type="button" style="background:none;border:0;color:#fff;font-size:22px">✕</button></div>' +
+      '<input id="sid-u" inputmode="numeric" placeholder="ID المستخدم الحالي" style="' + inp + '">' +
+      '<input id="sid-n" inputmode="numeric" maxlength="10" placeholder="الـ ID الجديد (3–10 أرقام)" style="' + inp + '">' +
+      '<div id="sid-msg" style="min-height:20px;font-size:13px;margin:8px 0;opacity:.9"></div>' +
+      '<button id="sid-go" type="button" style="width:100%;padding:13px;border:0;border-radius:12px;font-weight:800;color:#fff;background:linear-gradient(135deg,#a855f7,#ec4899)">تغيير الـ ID</button></div>';
+    document.body.appendChild(o);
+    var msg = function (t, bad) { var m = $("sid-msg"); if (m) { m.textContent = t; m.style.color = bad ? "#fca5a5" : "#86efac"; } };
+    $("sid-x").onclick = function () { o.remove(); };
+    o.addEventListener("click", function (e) { if (e.target === o) o.remove(); });
+    $("sid-go").onclick = async function () {
+      var u = $("sid-u").value.trim(), n = $("sid-n").value.trim();
+      if (!u || !/^\d{3,10}$/.test(n)) return msg("اكتب ID المستخدم وID جديد (3–10 أرقام)", true);
+      if (!confirm("تغيير الـ ID إلى " + n + "؟")) return;
+      var btn = $("sid-go"); btn.disabled = true;
+      var r = await callEconomyApi("admin/specialIdSet", { user: u, newId: n });
+      btn.disabled = false;
+      if (r && r.ok) { msg("تم ✅ " + (r.old || "—") + " ← " + r.id); $("sid-u").value = r.id; $("sid-n").value = ""; }
+      else msg((r && r.error) || "تعذر التنفيذ", true);
+    };
+  }
   async function openGmPanel() {
     var old = $("gm-sheet"); if (old) old.remove();
     var o = document.createElement("div"); o.id = "gm-sheet";
@@ -4896,6 +4923,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if ($("pf-hostcenter-btn")) $("pf-hostcenter-btn").classList.toggle("hidden", !(u.id === S.me.id && !UI.isGuest));
     if ($("pf-superadmin-btn")) $("pf-superadmin-btn").classList.toggle("hidden", !(u.id === S.me.id && (S.me.isSuperAdmin || bdBadgeOf(S.me.id))));
     if ($("pf-gm-btn")) $("pf-gm-btn").classList.toggle("hidden", !(u.id === S.me.id && S.me.isGM));
+    if ($("pf-sid-btn")) $("pf-sid-btn").classList.toggle("hidden", !(u.id === S.me.id && S.me.isAdmin));
     if ($("pf-superadmin-btn")) { var sal = $("pf-superadmin-btn").querySelector("span"); if (sal) sal.textContent = S.me.isSuperAdmin ? "سوبر أدمن" : "لوحة BD"; }
     $("pf-verified-badge").classList.toggle("hidden", !u.verified);
     var stt = S.settings || {};
@@ -5887,6 +5915,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     on("pf-hostcenter-btn", function () { openHostCenter(); });
     on("pf-superadmin-btn", function () { openSuperAdminPanel(); });
     on("pf-gm-btn", function () { openGmPanel(); });
+    on("pf-sid-btn", function () { openSidPanel(); });
     on("fab-create", function () { createRoomSheet(); });
     on("home-create-btn", function () { createRoomSheet(); });
     wireRoomExtras(); wireExtras();
