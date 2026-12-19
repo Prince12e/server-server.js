@@ -2327,6 +2327,239 @@ app.post("/superadmin/setBD", auth, superAdminOnly, async (req, res) => {
   } catch (e) { console.error("[superSetBD]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
 });
 
+/* =====================================================================
+   🏛️ المدير العام (General Manager) — مسؤول عن التطبيق
+   generalManagers/{uid}=true + users/{uid}/isGM + gmBadges/{uid}=true   (المالك بيعيّنه من لوحة التحكم ← 🏛️ المدير العام)
+   gmRequests/{id} = { kind: "agent"|"hostAgency", target, badge?, name?, by, status: pending|approved|rejected|cancelled, t, decidedAt?, decidedBy?, coins?, reason? }
+   gmPending/{kind}_{target} = id   (يمنع طلبين معلّقين لنفس المستخدم)    gmUserRequests/{gm}/{id} = t
+   - المدير العام: يبعت إطار/دخولية من مكتبة التطبيق بالـ ID (بمدة اختيارية)، ويطلب فتح وكالة مضيفين أو وكالة شحن.
+   - الطلب مبيتنفذش إلا لما المالك يوافق عليه من لوحة التحكم، والمالك هو اللي بينزّل العملات للوكيل وقت الموافقة.
+   - المالك كمان بيعيّن سوبر أدمن (admin/superAdminSet) وBD تحت أي سوبر أدمن (admin/bdSet).
+   ===================================================================== */
+async function isGmUid(uid) { return (await db.ref("generalManagers/" + uid).once("value")).val() === true; }
+function gmOnly(req, res, next) {
+  isGmUid(req.uid).then((ok) => ok ? next() : res.status(403).json({ ok: false, error: "للمدير العام فقط" }))
+    .catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
+}
+const GM_KINDS = { agent: "وكالة شحن", hostAgency: "وكالة مضيفين" };
+const gmClean = (s, n) => String(s == null ? "" : s).trim().slice(0, n);
+
+app.post("/admin/gmSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const active = !(req.body && req.body.active === false);
+    await db.ref().update({ ["generalManagers/" + u.uid]: active ? true : null, ["users/" + u.uid + "/isGM"]: active, ["gmBadges/" + u.uid]: active ? true : null });
+    if (active) pushToUser(u.uid, "تم تعيينك مدير عام 🏛️", "افتح حسابك ← لوحة المدير العام.");
+    audit({ action: active ? "gmOn" : "gmOff", adminUid: req.uid, targetUid: u.uid });
+    res.json({ ok: true, uid: u.uid, active });
+  } catch (e) { console.error("[gmSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+app.post("/admin/gmList", auth, adminOnly, async (_req, res) => {
+  try {
+    const all = (await db.ref("generalManagers").once("value")).val() || {};
+    const rs = Object.values((await db.ref("gmRequests").orderByChild("t").limitToLast(500).once("value")).val() || {});
+    const list = await Promise.all(Object.keys(all).filter((k) => all[k] === true).map(async (uid) => {
+      const mine = rs.filter((r) => r && r.by === uid);
+      return Object.assign(await userBrief(uid), { pending: mine.filter((r) => r.status === "pending").length, approved: mine.filter((r) => r.status === "approved").length, rejected: mine.filter((r) => r.status === "rejected").length });
+    }));
+    res.json({ ok: true, gms: list });
+  } catch (e) { console.error("[gmList]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/admin/gmRequests", auth, adminOnly, async (_req, res) => {
+  try {
+    const all = (await db.ref("gmRequests").orderByChild("t").limitToLast(200).once("value")).val() || {};
+    const rows = await Promise.all(Object.keys(all).map(async (id) => {
+      const r = all[id] || {};
+      return Object.assign({ id }, r, { target: await userBrief(r.target), gm: await userBrief(r.by) });
+    }));
+    rows.sort((a, b) => (b.t || 0) - (a.t || 0));
+    res.json({ ok: true, pending: rows.filter((r) => r.status === "pending"), done: rows.filter((r) => r.status !== "pending" && r.status !== "processing").slice(0, 60), badges: AGENT_BADGES });
+  } catch (e) { console.error("[gmRequests]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+/* موافقة / رفض طلب المدير العام — عند الموافقة على وكالة شحن بتقدر تنزّل ليها عملات (coins) */
+app.post("/admin/gmDecide", auth, adminOnly, async (req, res) => {
+  const id = cleanKey(req.body && req.body.id), approve = !!(req.body && req.body.approve), reason = gmClean(req.body && req.body.reason, 140);
+  if (!id) return res.status(400).json({ ok: false, error: "الطلب غير صحيح" });
+  const ref = db.ref("gmRequests/" + id);
+  try {
+    const tr = await ref.transaction((cur) => (!cur || cur.status !== "pending") ? undefined : Object.assign({}, cur, { status: "processing" }));
+    if (!tr.committed) return res.status(409).json({ ok: false, error: "الطلب مش موجود أو اتراجع عليه قبل كده" });
+    const r = tr.snapshot.val(), now = Date.now(), label = GM_KINDS[r.kind] || "وكالة";
+    const release = () => db.ref("gmPending/" + r.kind + "_" + r.target).remove().catch(() => {});
+    if (!approve) {
+      await ref.update({ status: "rejected", decidedAt: now, decidedBy: req.uid, reason });
+      await release();
+      pushToUser(r.by, "تم رفض طلب " + label, reason || "المالك رفض الطلب.");
+      audit({ action: "gmReject", adminUid: req.uid, targetUid: r.target, note: label + (reason ? " — " + reason : "") });
+      return res.json({ ok: true, status: "rejected" });
+    }
+    let coins = 0, agencyId = 0;
+    try {
+      if (r.kind === "agent") {
+        const badge = AGENT_BADGES.includes(r.badge) ? r.badge : "seller";
+        await db.ref("agents/" + r.target).transaction((a) => Object.assign({ balance: 0, totalIn: 0, totalOut: 0, createdAt: now }, a || {}, { active: true, badge }));
+        await db.ref("users/" + r.target + "/isAgent").set(true);
+        await db.ref("agentBadges/" + r.target).set(badge);
+        coins = amountOf(req.body && req.body.coins);
+        if (coins) {
+          await db.ref("agents/" + r.target).transaction((a) => a === null ? null : Object.assign({}, a, { balance: Math.max(0, Number(a.balance) || 0) + coins, totalIn: (Number(a.totalIn) || 0) + coins }));
+          db.ref("agentLogs/" + r.target).push({ type: "fund", amount: coins, by: req.uid, via: "gm", t: now }).catch(() => {});
+        }
+        pushToUser(r.target, "تم تفعيلك وكيل شحن 💳", coins ? "اتضاف لرصيد الوكالة " + coins + " عملة." : "افتح حسابك ← وكيل الشحن.");
+      } else if (r.kind === "hostAgency") {
+        if ((await db.ref("hostMembers/" + r.target).once("value")).exists()) { await ref.update({ status: "pending" }); return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة تانية" }); }
+        agencyId = await haOpenOwner(r.target, r.name || "", r.by, "gm");
+        db.ref("systemMessages/" + r.target).push({ type: "agencyInvite", title: "تم فتح وكالة مضيفين لك 🏢", body: "افتح (وكالتي) من حسابك، كمّل بيانات الوكالة واكتب شروطها، وادعي المضيفين.", createdAt: now }).catch(() => {});
+        pushToUser(r.target, "تم فتح وكالة مضيفين لك 🏢", "افتح (وكالتي) وكمّل البيانات واكتب شروط الوكالة.");
+      } else { await ref.update({ status: "pending" }); return res.status(400).json({ ok: false, error: "نوع الطلب غير معروف" }); }
+    } catch (e) { await ref.update({ status: "pending" }).catch(() => {}); throw e; }
+    await ref.update({ status: "approved", decidedAt: now, decidedBy: req.uid, coins, agencyId, reason });
+    await release();
+    pushToUser(r.by, "تمت الموافقة على طلب " + label + " ✅", coins ? "اتنزّل " + coins + " عملة." : "الطلب اتنفذ.");
+    audit({ action: "gmApprove", adminUid: req.uid, targetUid: r.target, note: label + (coins ? " + " + coins + " عملة" : "") });
+    res.json({ ok: true, status: "approved", coins, agencyId });
+  } catch (e) { console.error("[gmDecide]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+/* تعيين BD تحت سوبر أدمن معيّن (المالك) */
+async function bdApply(uid, saUid, active) {
+  const k = SA_KIND.frame;
+  if (active) {
+    const now = Date.now(), expiresAt = saExpiry(BD_DAYS);
+    await db.ref("bdOwners/" + uid).set({ sa: saUid, t: now });
+    await db.ref("bdBadges/" + uid).set(expiresAt);
+    await db.ref("users/" + uid + k.own + BD_FRAME.id).set(Object.assign({ grantedAt: now, expiresAt, source: "superadmin", by: saUid }, BD_FRAME));
+    const act = Object.assign({ expiresAt }, BD_FRAME);
+    await db.ref("publicProfiles/" + uid + "/" + k.active).set(act);
+    await db.ref("users/" + uid + "/" + k.active).set(act);
+    await db.ref("superAdminGrants/bd_" + uid).set({ sa: saUid, to: uid, type: "frame", itemId: BD_FRAME.id, name: BD_FRAME.name, expiresAt, t: now });
+  } else {
+    await db.ref("bdOwners/" + uid).set(null); await db.ref("bdBadges/" + uid).set(null);
+    await revokeBdFrame(uid);
+  }
+  await db.ref("users/" + uid + "/isBD").set(active);
+}
+app.post("/admin/bdSet", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const active = !(req.body && req.body.active === false);
+    let sa = null;
+    if (active) {
+      sa = await findUserByAny(req.body && req.body.sa);
+      if (!sa || !(await isSuperAdminUid(sa.uid))) return res.status(400).json({ ok: false, error: "اكتب ID سوبر أدمن معيّن عشان الـ BD يتبعه" });
+      if (sa.uid === u.uid) return res.status(400).json({ ok: false, error: "السوبر أدمن مينفعش يكون BD لنفسه" });
+    }
+    await bdApply(u.uid, sa ? sa.uid : "", active);
+    audit({ action: active ? "adminBdOn" : "adminBdOff", adminUid: req.uid, targetUid: u.uid, note: sa ? "sa=" + sa.uid : "" });
+    res.json({ ok: true, uid: u.uid, active });
+  } catch (e) { console.error("[adminBdSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
+/* الهيكل الإداري: مدير عام ← سوبر أدمن ← BD ← الوكالات اللي فتحها كل واحد */
+app.post("/admin/staffTree", auth, adminOnly, async (_req, res) => {
+  try {
+    const gmAll = (await db.ref("generalManagers").once("value")).val() || {};
+    const sas = await superAdminIds();
+    const owners = await activeBdOwners((await db.ref("bdOwners").once("value")).val());
+    const ags = (await db.ref("hostAgencies").once("value")).val() || {};
+    const opened = {};
+    Object.keys(ags).forEach((u) => { const a = ags[u] || {}; if (a.active === true && a.openedBy) opened[a.openedBy] = (opened[a.openedBy] || 0) + 1; });
+    const gms = await Promise.all(Object.keys(gmAll).filter((k) => gmAll[k] === true).map(async (uid) => Object.assign(await userBrief(uid), { agencies: opened[uid] || 0 })));
+    const bdBrief = async (b) => Object.assign(await userBrief(b), { agencies: opened[b] || 0 });
+    const tree = await Promise.all(sas.map(async (sa) => Object.assign(await userBrief(sa), {
+      agencies: opened[sa] || 0,
+      bds: await Promise.all(Object.keys(owners).filter((b) => owners[b] && owners[b].sa === sa).map(bdBrief)),
+    })));
+    const orphan = await Promise.all(Object.keys(owners).filter((b) => !sas.includes(owners[b] && owners[b].sa)).map(bdBrief));
+    res.json({ ok: true, gms, sas: tree, orphanBds: orphan });
+  } catch (e) { console.error("[staffTree]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+
+/* ---- جانب المدير العام ---- */
+const gmCatalog = (o) => Object.keys(o || {}).map((id) => Object.assign({ id }, o[id])).filter((x) => x && x.imageUrl && x.active !== false).map((x) => ({ id: x.id, name: String(x.name || ""), imageUrl: String(x.imageUrl) }));
+async function gmMyRequests(uid) {
+  const idx = (await db.ref("gmUserRequests/" + uid).orderByValue().limitToLast(40).once("value")).val() || {};
+  const rows = await Promise.all(Object.keys(idx).map(async (id) => {
+    const r = (await db.ref("gmRequests/" + id).once("value")).val(); if (!r) return null;
+    return Object.assign({ id }, r, { target: await userBrief(r.target) });
+  }));
+  return rows.filter(Boolean).sort((a, b) => (b.t || 0) - (a.t || 0));
+}
+app.post("/gm/me", auth, gmOnly, async (req, res) => {
+  try {
+    const [fr, en] = await Promise.all([db.ref("profileFrames/catalog").once("value"), db.ref("app_settings/entrances").once("value")]);
+    res.json({ ok: true, frames: gmCatalog(fr.val()), entrances: gmCatalog(en.val()), requests: await gmMyRequests(req.uid), badges: AGENT_BADGES });
+  } catch (e) { console.error("[gmMe]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/gm/lookup", auth, gmOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.to);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const [ag, ha, hm] = await Promise.all([db.ref("agents/" + u.uid + "/active").once("value"), db.ref("hostAgencies/" + u.uid + "/active").once("value"), db.ref("hostMembers/" + u.uid).once("value")]);
+    res.json({ ok: true, user: Object.assign(await userBrief(u.uid), { isAgent: ag.val() === true, hasAgency: ha.val() === true, isHost: hm.exists() }) });
+  } catch (e) { res.status(500).json({ ok: false, error: "تعذر البحث" }); }
+});
+async function gmSend(req, res, type) {
+  try {
+    const k = SA_KIND[type];
+    const u = await findUserByAny(req.body && req.body.to);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const itemId = cleanKey(String((req.body && req.body.itemId) || ""));
+    const c = itemId ? (await db.ref(k.catalog + itemId).once("value")).val() : null;
+    if (!c || !c.imageUrl || c.active === false) return res.status(404).json({ ok: false, error: "العنصر مش موجود في المكتبة" });
+    const days = Math.min(365, saDays(req.body && req.body.days)), expiresAt = saExpiry(days), now = Date.now();
+    const item = { id: itemId, name: String(c.name || k.label), imageUrl: String(c.imageUrl) };
+    if (type === "entrance") { item.soundUrl = String(c.soundUrl || ""); item.durationSec = Math.min(10, Math.max(3, Math.round(Number(c.durationSec) || 5))); }
+    await db.ref("users/" + u.uid + k.own + itemId).set(Object.assign({ grantedAt: now, expiresAt, source: "superadmin", by: req.uid, gm: true }, item));
+    const act = Object.assign({ expiresAt }, item);
+    await db.ref("publicProfiles/" + u.uid + "/" + k.active).set(act);
+    await db.ref("users/" + u.uid + "/" + k.active).set(act);
+    await db.ref("superAdminGrants").push({ sa: req.uid, gm: true, to: u.uid, type, itemId, name: item.name, expiresAt, t: now });
+    audit({ action: type === "frame" ? "gmSendFrame" : "gmSendEntrance", adminUid: req.uid, targetUid: u.uid, note: item.name + " — " + (days ? days + " يوم" : "دائم") });
+    res.json({ ok: true, to: await userBrief(u.uid), name: item.name });
+  } catch (e) { console.error("[gmSend]", type, e); res.status(500).json({ ok: false, error: "تعذر الإرسال" }); }
+}
+app.post("/gm/sendFrame", auth, gmOnly, (req, res) => gmSend(req, res, "frame"));
+app.post("/gm/sendEntrance", auth, gmOnly, (req, res) => gmSend(req, res, "entrance"));
+async function gmMakeRequest(req, res, kind, target, extra) {
+  const id = db.ref("gmRequests").push().key, now = Date.now(), lockRef = db.ref("gmPending/" + kind + "_" + target);
+  const lock = await lockRef.transaction((c) => c ? undefined : id);
+  if (!lock.committed) return res.status(409).json({ ok: false, error: "فيه طلب معلّق بالفعل للمستخدم ده" });
+  try {
+    await db.ref("gmRequests/" + id).set(Object.assign({ kind, target, by: req.uid, status: "pending", t: now }, extra));
+    await db.ref("gmUserRequests/" + req.uid + "/" + id).set(now);
+  } catch (e) { await lockRef.remove().catch(() => {}); throw e; }
+  audit({ action: "gmRequest", adminUid: req.uid, targetUid: target, note: GM_KINDS[kind] });
+  res.json({ ok: true, id });
+}
+app.post("/gm/requestAgent", auth, gmOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if ((await db.ref("agents/" + u.uid + "/active").once("value")).val() === true) return res.status(400).json({ ok: false, error: "المستخدم ده وكيل شحن بالفعل" });
+    const badge = AGENT_BADGES.includes(req.body && req.body.badge) ? req.body.badge : "seller";
+    await gmMakeRequest(req, res, "agent", u.uid, { badge });
+  } catch (e) { console.error("[gmRequestAgent]", e); if (!res.headersSent) res.status(500).json({ ok: false, error: "تعذر إرسال الطلب" }); }
+});
+app.post("/gm/requestHostAgency", auth, gmOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    if ((await db.ref("hostAgencies/" + u.uid + "/active").once("value")).val() === true) return res.status(400).json({ ok: false, error: "المستخدم ده عنده وكالة مضيفين بالفعل" });
+    if ((await db.ref("hostMembers/" + u.uid).once("value")).exists()) return res.status(400).json({ ok: false, error: "المستخدم ده مضيف في وكالة تانية" });
+    await gmMakeRequest(req, res, "hostAgency", u.uid, { name: gmClean(req.body && req.body.name, 40) });
+  } catch (e) { console.error("[gmRequestHost]", e); if (!res.headersSent) res.status(500).json({ ok: false, error: "تعذر إرسال الطلب" }); }
+});
+app.post("/gm/cancelRequest", auth, gmOnly, async (req, res) => {
+  try {
+    const id = cleanKey(req.body && req.body.id), ref = db.ref("gmRequests/" + id);
+    const tr = await ref.transaction((r) => (!r || r.status !== "pending" || r.by !== req.uid) ? undefined : Object.assign({}, r, { status: "cancelled", decidedAt: Date.now() }));
+    if (!tr.committed) return res.status(409).json({ ok: false, error: "الطلب مش معلّق أو مش بتاعك" });
+    const r = tr.snapshot.val(); await db.ref("gmPending/" + r.kind + "_" + r.target).remove().catch(() => {});
+    res.json({ ok: true });
+  } catch (e) { console.error("[gmCancel]", e); res.status(500).json({ ok: false, error: "تعذر الإلغاء" }); }
+});
+
 /* ---------- 🐱 GREEDYLION — رهان من محفظة المستخدم وتسوية سيرفرية ---------- */
 const GDL = { ROUND: 30000, BET: 20000, REVEAL: 27500 };
 const GDL_FOODS = [
