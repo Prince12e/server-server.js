@@ -1479,7 +1479,27 @@ async function haTargetOf(uid, cfg) {
   return { d: months[1].left, total: months[1].d, used: months[1].used, capped: months[1].capped, paid: months[1].paid, lastDue: months[0].due, claimable: usd2(months[0].due + months[1].due), months };
 }
 const usdOf = (v) => { const n = usd2(v); return Number.isFinite(n) && n > 0 && n <= 1e7 ? n : 0; };
+/* 🏅 شارات الأدوار (Super Admin / Agency / Host) + رسالة تهنئة تلقائية أول ما الشارة تتفعّل */
+const ROLE_CONGRATS = {
+  sa: { title: "🎉 مبروك! بقيت Super Admin 🛡️", body: "تم تعيينك سوبر أدمن، وظهرت شارة Super Admin على بروفايلك. بالتوفيق!" },
+  ag: { title: "🎉 مبروك! بقيت Agency 🏢", body: "تم تفعيل وكالتك، وظهرت شارة Agency على بروفايلك. اقبل مضيفين وابدأ شغلك!" },
+  host: { title: "🎉 مبروك! بقيت Host 🎙️", body: "تم قبولك مضيف في وكالة، وظهرت شارة Host على بروفايلك. بالتوفيق!" }
+};
+async function syncRoleBadges(uid) {
+  try {
+    const [sa, ag, hm, prev] = await Promise.all([db.ref("superAdmins/" + uid).once("value"), db.ref("hostAgencies/" + uid + "/active").once("value"), db.ref("hostMembers/" + uid).once("value"), db.ref("roleBadges/" + uid).once("value")]);
+    const now = { sa: sa.val() === true, ag: ag.val() === true, host: hm.exists() }, old = prev.val() || {};
+    await db.ref("roleBadges/" + uid).set(now.sa || now.ag || now.host ? now : null);
+    for (const k of Object.keys(ROLE_CONGRATS)) {
+      if (!now[k] || old[k] === true) continue;
+      const c = ROLE_CONGRATS[k];
+      await db.ref("systemMessages/" + uid + "/rb_" + k + "_" + Date.now()).set({ type: "roleBadge", title: c.title, body: c.body, createdAt: Date.now() }).catch(() => {});
+      pushToUser(uid, c.title, c.body);
+    }
+  } catch (e) { console.error("[syncRoleBadges]", e); }
+}
 async function haSyncRole(uid) {
+  syncRoleBadges(uid);
   try {
     const [a, m, inv] = await Promise.all([db.ref("hostAgencies/" + uid + "/active").once("value"), db.ref("hostMembers/" + uid).once("value"), db.ref("hostInvites/" + uid).once("value")]);
     const role = a.val() === true ? "owner" : (m.exists() ? "host" : (inv.exists() ? "invited" : null));
@@ -2222,6 +2242,7 @@ app.post("/admin/superAdminSet", auth, adminOnly, async (req, res) => {
     const active = !(req.body && req.body.active === false);
     await db.ref("superAdmins/" + u.uid).set(active ? true : null);
     await db.ref("users/" + u.uid + "/isSuperAdmin").set(active);
+    await syncRoleBadges(u.uid);
     audit({ action: active ? "superAdminOn" : "superAdminOff", adminUid: req.uid, targetUid: u.uid });
     res.json({ ok: true, uid: u.uid, active });
   } catch (e) { console.error("[superAdminSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
@@ -2556,6 +2577,61 @@ app.post("/admin/bdSet", auth, adminOnly, async (req, res) => {
     res.json({ ok: true, uid: u.uid, active });
   } catch (e) { console.error("[adminBdSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
 });
+/* 📊 تقرير الهيكل: مدير عام ← سوبر أدمن ← BD ← وكالات (مفتوحة/مقفولة/مضيفين/المتبقي من التارجت الشهري) */
+async function orgData() {
+  const [agS, hhS, boS, gmS, sbS] = await Promise.all(["hostAgencies", "hostAgencyHosts", "bdOwners", "generalManagers", "superAdminBy"].map((p) => db.ref(p).once("value")));
+  const all = agS.val() || {}, hh = hhS.val() || {}, mk = "m_" + haMonth(), by = {}, ag = {};
+  Object.keys(all).forEach((u) => {
+    const a = all[u] || {}, hs = hh[u] || {}, ids = Object.keys(hs), month = ids.reduce((n, h) => n + (Number(hs[h][mk]) || 0), 0), need = Number(a.terms && a.terms.minTarget) || 0;
+    ag[u] = { uid: u, name: a.name || "", active: a.active === true, openedBy: a.openedBy || "", role: a.openedByRole || "", hosts: ids.length, month, need, left: need > 0 ? Math.max(0, need - month) : 0 };
+    if (a.openedBy) (by[a.openedBy] = by[a.openedBy] || []).push(ag[u]);
+  });
+  const raw = boS.val() || {}, sas = await superAdminIds(), gms = Object.keys(gmS.val() || {}).filter((k) => (gmS.val() || {})[k] === true), sb = sbS.val() || {};
+  const act = await activeBdOwners(raw);
+  const stat = (l) => { const o = l.filter((x) => x.active); return { open: o.length, closed: l.length - o.length, hosts: o.reduce((n, x) => n + x.hosts, 0), month: o.reduce((n, x) => n + x.month, 0), need: o.reduce((n, x) => n + x.need, 0), left: o.reduce((n, x) => n + x.left, 0) }; };
+  const teamIds = (sa) => Object.keys(raw).filter((b) => raw[b] && raw[b].sa === sa);
+  return { ag, by, raw, sas, gms, sb, act, stat, teamIds };
+}
+app.post("/admin/orgReport", auth, adminOnly, async (_req, res) => {
+  try {
+    const d = await orgData(), L = (u) => d.by[u] || [];
+    const bdRow = async (b) => Object.assign(await userBrief(b), { uid: b, stats: d.stat(L(b)) });
+    const saRow = async (sa) => {
+      const team = d.teamIds(sa), act = team.filter((b) => d.act[b]), teamList = [].concat(...team.map(L));
+      return Object.assign(await userBrief(sa), { uid: sa, bdCount: act.length, own: d.stat(L(sa)), team: d.stat(teamList), total: d.stat(L(sa).concat(teamList)), bds: await Promise.all(act.map(bdRow)) });
+    };
+    const rows = await Promise.all(d.sas.map(saRow)), sum = (xs) => d.stat([].concat(...xs.map((x) => L(x.uid).concat([].concat(...d.teamIds(x.uid).map(L))))));
+    const gms = await Promise.all(d.gms.map(async (g) => {
+      const mine = rows.filter((r) => d.sb[r.uid] === g), list = L(g).concat([].concat(...mine.map((r) => L(r.uid).concat([].concat(...d.teamIds(r.uid).map(L))))));
+      return Object.assign(await userBrief(g), { uid: g, saCount: mine.length, bdCount: mine.reduce((n, r) => n + r.bdCount, 0), own: d.stat(L(g)), total: d.stat(list), sas: mine });
+    }));
+    const linked = new Set(d.gms.length ? Object.keys(d.sb).filter((k) => d.gms.includes(d.sb[k])) : []);
+    const free = rows.filter((r) => !linked.has(r.uid));
+    const orphan = await Promise.all(Object.keys(d.act).filter((b) => !d.sas.includes(d.act[b] && d.act[b].sa)).map(bdRow));
+    res.json({ ok: true, month: haMonth(), gms, freeSas: free, orphanBds: orphan, all: d.stat(Object.values(d.ag).filter((x) => x.openedBy)) });
+  } catch (e) { console.error("[orgReport]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+/* مزامنة الشارات للي كانوا سوبر أدمن / وكلاء / مضيفين قبل التحديث (من غير رسائل تهنئة قديمة مكررة) */
+app.post("/admin/syncRoleBadges", auth, adminOnly, async (_req, res) => {
+  try {
+    const [a, b, c] = await Promise.all(["superAdmins", "hostAgencies", "hostMembers"].map((p) => db.ref(p).once("value")));
+    const ids = new Set([].concat(Object.keys(a.val() || {}), Object.keys(b.val() || {}), Object.keys(c.val() || {})));
+    const upd = {};
+    for (const u of ids) { const sa = (a.val() || {})[u] === true, ag = ((b.val() || {})[u] || {}).active === true, host = !!(c.val() || {})[u]; if (sa || ag || host) upd["roleBadges/" + u] = { sa, ag, host }; }
+    await db.ref().update(upd);
+    res.json({ ok: true, count: Object.keys(upd).length });
+  } catch (e) { console.error("[syncRoleBadges]", e); res.status(500).json({ ok: false, error: "تعذر التنفيذ" }); }
+});
+/* وكالات اللي فتحها شخص معيّن (BD / سوبر أدمن / مدير عام) */
+app.post("/admin/orgAgencies", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const d = await orgData(), list = (d.by[u.uid] || []).slice().sort((a, b) => Number(b.active) - Number(a.active) || b.month - a.month);
+    const out = await Promise.all(list.map(async (a) => Object.assign({}, await userBrief(a.uid), a)));
+    res.json({ ok: true, owner: await userBrief(u.uid), stats: d.stat(list), agencies: out });
+  } catch (e) { console.error("[orgAgencies]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
 /* الهيكل الإداري: مدير عام ← سوبر أدمن ← BD ← الوكالات اللي فتحها كل واحد */
 app.post("/admin/staffTree", auth, adminOnly, async (_req, res) => {
   try {
@@ -2665,7 +2741,9 @@ app.post("/gm/setSuperAdmin", auth, gmOnly, async (req, res) => {
     const active = !(req.body && req.body.active === false);
     if (active && bdActive((await db.ref("bdBadges/" + u.uid).once("value")).val())) return res.status(400).json({ ok: false, error: "المستخدم ده موظف BD — شيل الـ BD الأول" });
     await db.ref("superAdmins/" + u.uid).set(active ? true : null);
+    await db.ref("superAdminBy/" + u.uid).set(active ? req.uid : null); /* مين المدير العام اللي عيّنه — بيتستخدم في تقرير الهيكل */
     await db.ref("users/" + u.uid + "/isSuperAdmin").set(active);
+    await syncRoleBadges(u.uid);
     if (active) pushToUser(u.uid, "تم تعيينك سوبر أدمن 🛡️", "افتح حسابك ← لوحة السوبر أدمن.");
     audit({ action: active ? "gmSuperAdminOn" : "gmSuperAdminOff", adminUid: req.uid, targetUid: u.uid });
     res.json({ ok: true, to: await userBrief(u.uid), active });

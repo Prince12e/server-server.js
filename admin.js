@@ -880,6 +880,7 @@ async function mgLoad(){
     h+=`</div>`;
     if((t.orphanBds||[]).length)h+=`<div style="margin-inline-start:18px"><div class="mut">BD من غير سوبر أدمن:</div>`+t.orphanBds.map(b=>line("👤 BD",b,"")).join("")+`</div>`;
     $("gm-tree").innerHTML=h;
+    orgLoad();
   }catch(e){toast(e.message||"تعذر التحميل")}
 }
 (function(){
@@ -894,6 +895,8 @@ async function mgLoad(){
       if(confirm(coins?"موافقة وتنزيل "+coins.toLocaleString("en")+" عملة للوكيل؟":"موافقة على الطلب؟"))act("/admin/gmDecide",{id,approve:true,coins},"تمت الموافقة ✅");}
     if(no){const reason=prompt("سبب الرفض (اختياري)");if(reason===null)return;act("/admin/gmDecide",{id:no.dataset.gmNo,approve:false,reason:reason.trim()},"تم رفض الطلب");}
   };
+  $("org-refresh").onclick=orgLoad;
+  $("org-sync").onclick=async()=>{try{const d=await callApi("/admin/syncRoleBadges");toast("تمت مزامنة الشارات ✅ ("+d.count+")")}catch(e){toast(e.message||"تعذر التنفيذ")}};
   $("gmbd-on").onclick=()=>{if(!v("gmbd-user")||!v("gmbd-sa"))return toast("اكتب ID الـ BD وID السوبر أدمن");act("/admin/bdSet",{user:v("gmbd-user"),sa:v("gmbd-sa"),active:true},"تم تعيين الـ BD ✅")};
   $("gmbd-off").onclick=()=>{if(!v("gmbd-user"))return toast("اكتب ID الـ BD");if(confirm("إزالة شارة BD؟"))act("/admin/bdSet",{user:v("gmbd-user"),active:false},"تم إزالة الـ BD")};
 })();
@@ -1567,3 +1570,30 @@ $("bd-assign").onclick=()=>run(async()=>{
   const d=await callApi("/admin/badgeSet",{user,type});
   toast(type?`تم تعيين الشارة للمستخدم ✅`:"تم إزالة الشارة ✅");
 });
+/* ===== 📊 تقرير الهيكل: مدير عام ← سوبر أدمن ← BD ← وكالات ===== */
+const orgChips=s=>`<span class="mut">🏢 مفتوحة <b>${num(s.open)}</b> • 🔒 مقفولة <b>${num(s.closed)}</b> • 👥 مضيفين <b>${num(s.hosts)}</b> • 🎯 تحقق ${num(s.month)} / ${num(s.need)} • باقي <b>${num(s.left)}</b></span>`;
+const orgWho=b=>`${esc(b.name||"—")} <span class="mut">${esc(b.specialId||b.uid||"")}</span>`;
+const orgBd=b=>`<div style="margin-inline-start:16px;padding:4px 0">👤 BD ${orgWho(b)} — ${orgChips(b.stats)} <button class="btn sm" data-org-ag="${esc(b.specialId||b.uid)}">الوكالات</button><div data-org-out="${esc(b.specialId||b.uid)}"></div></div>`;
+const orgSa=sa=>`<details style="margin-inline-start:12px"><summary>🛡️ سوبر أدمن ${orgWho(sa)} — 👤 BD <b>${num(sa.bdCount)}</b><br><span style="margin-inline-start:18px">${orgChips(sa.total)}</span><br><span class="mut" style="margin-inline-start:18px">فتح بنفسه: 🏢 ${num(sa.own.open)} مفتوحة / 🔒 ${num(sa.own.closed)} مقفولة • فريقه: 🏢 ${num(sa.team.open)} / 🔒 ${num(sa.team.closed)}</span></summary>
+  <div style="margin-inline-start:12px"><div>🛡️ وكالاته المباشرة <button class="btn sm" data-org-ag="${esc(sa.specialId||sa.uid)}">عرض</button><div data-org-out="${esc(sa.specialId||sa.uid)}"></div></div>${(sa.bds||[]).map(orgBd).join("")||'<div class="mut">مفيش BD في فريقه</div>'}</div></details>`;
+async function orgLoad(){
+  try{
+    const d=await callApi("/admin/orgReport");
+    let h=`<div style="margin-bottom:10px">📌 الإجمالي (الشهر ${esc(d.month||"")}): ${orgChips(d.all)}</div>`;
+    h+=(d.gms||[]).map(g=>`<details open style="margin-bottom:10px"><summary>🏛️ مدير عام ${orgWho(g)} — 🛡️ سوبر أدمن <b>${num(g.saCount)}</b> • 👤 BD <b>${num(g.bdCount)}</b><br><span style="margin-inline-start:18px">${orgChips(g.total)}</span></summary>${(g.sas||[]).map(orgSa).join("")||'<div class="mut" style="margin-inline-start:12px">مفيش سوبر أدمن معيّن منه</div>'}</details>`).join("")||'<div class="mut">🏛️ مفيش مدير عام</div>';
+    if((d.freeSas||[]).length)h+=`<details style="margin-bottom:10px"><summary>🛡️ سوبر أدمن (من الأدمن أو من قبل التحديث) <b>${num(d.freeSas.length)}</b></summary>${d.freeSas.map(orgSa).join("")}</details>`;
+    if((d.orphanBds||[]).length)h+=`<details><summary>👤 BD من غير سوبر أدمن <b>${num(d.orphanBds.length)}</b></summary>${d.orphanBds.map(orgBd).join("")}</details>`;
+    $("org-box").innerHTML=h;
+  }catch(e){toast(e.message||"تعذر تحميل التقرير")}
+}
+$("org-box").onclick=async e=>{
+  const b=e.target.closest("[data-org-ag]");if(!b)return;
+  const out=b.parentNode.querySelector('[data-org-out="'+b.dataset.orgAg+'"]');if(!out)return;
+  if(out.innerHTML){out.innerHTML="";return}
+  b.disabled=true;
+  try{
+    const d=await callApi("/admin/orgAgencies",{user:b.dataset.orgAg});
+    out.innerHTML=`<div class="scroll"><table><thead><tr><th>الوكالة</th><th>الحالة</th><th>مضيفين</th><th>التارجت</th><th>باقي</th></tr></thead><tbody>${(d.agencies||[]).map(a=>`<tr><td>${esc(a.name||"—")} <span class="mut">${esc(a.specialId||a.uid)}</span></td><td>${a.active?"✅ مفتوحة":"🔒 مقفولة"}</td><td>${num(a.hosts)}</td><td>${num(a.month)} / ${num(a.need)}</td><td><b>${num(a.left)}</b></td></tr>`).join("")||'<tr><td colspan="5" class="mut">مفيش وكالات</td></tr>'}</tbody></table></div>`;
+  }catch(err){toast(err.message||"تعذر التحميل")}
+  b.disabled=false;
+};
