@@ -144,7 +144,14 @@ function superAdminOnly(req, res, next) {
     res.status(403).json({ ok: false, error: "للسوبر أدمن فقط" });
   }).catch(() => res.status(500).json({ ok: false, error: "تعذر التحقق من الصلاحية" }));
 }
-const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
+/* Firebase بيرفض أي قيمة undefined (كانت بترمي خطأ متزامن وبتوقّف العملية بعد التنفيذ) — بنشيلها ونبلع أي خطأ في السجل */
+const audit = (e) => {
+  try {
+    const clean = {};
+    Object.keys(e || {}).forEach((k) => { if (e[k] !== undefined) clean[k] = e[k]; });
+    return db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, clean)).catch(() => {});
+  } catch (_) { return Promise.resolve(); }
+};
 
 app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert, agoraCandidates: agoraCreds().pairs.length, build: SERVER_BUILD }));
 app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-13-push-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send", "/admin/superAdmin*", "/admin/bd*", "/superadmin/*"] }));
