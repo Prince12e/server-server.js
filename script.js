@@ -379,24 +379,19 @@
     });
   }
 
-  /* ===== نظام مستوى الثروة (0 → 100): قيمة الثروة = الكوينز المنفقة (هدايا الحظ كل 10 = 1) ===== */
-  var WEALTH_STEPS = [[0, 3, 40000], [4, 6, 80000], [7, 7, 200000], [8, 9, 400000], [10, 19, 600000], [20, 29, 1000000], [30, 39, 1500000], [40, 49, 2500000], [50, 59, 4000000], [60, 69, 6000000], [70, 79, 9000000], [80, 89, 14000000], [90, 99, 20000000]];
-  var WEALTH_LV = (function () {
-    var v = [0];
-    for (var k = 0; k < 100; k++) {
-      var step = 0;
-      for (var i = 0; i < WEALTH_STEPS.length; i++) if (k >= WEALTH_STEPS[i][0] && k <= WEALTH_STEPS[i][1]) step = WEALTH_STEPS[i][2];
-      v.push(v[k] + step);
-    }
-    return v; /* v[k] = قيمة الثروة المطلوبة للوصول لمستوى k */
-  })();
-  function computeLevelFromXp(xp) {
+  /* ===== REAL VOICE dual progression: 100 levels, quadratic long-term curve =====
+     Wealth: 50,000 × level² (Lv.10 = 5M; Lv.100 = 500M).
+     Attraction: 40,000 × level² (Lv.10 = 4M; Lv.100 = 400M). */
+  var WEALTH_LV = (function () { var v = [0]; for (var k = 1; k <= 100; k++) v[k] = 50000 * k * k; return v; })();
+  var CHARM_LV = (function () { var v = [0]; for (var k = 1; k <= 100; k++) v[k] = 40000 * k * k; return v; })();
+  function levelFromThreshold(xp, thresholds) {
     xp = Math.max(0, Number(xp || 0));
-    var lo = 0, hi = 100;
-    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (WEALTH_LV[mid] <= xp) lo = mid; else hi = mid - 1; }
-    return lo;
+    var lo = 1, hi = 100;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (thresholds[mid] <= xp) lo = mid; else hi = mid - 1; }
+    return thresholds[lo] <= xp ? lo : 1;
   }
-  function getCharmLevel(charm) { return Math.max(1, Math.min(CONFIG.maxLevel, Math.floor(Math.max(0, Number(charm || 0)) / 100) + 1)); }
+  function computeLevelFromXp(xp) { return levelFromThreshold(xp, WEALTH_LV); }
+  function getCharmLevel(charm) { return levelFromThreshold(charm, CHARM_LV); }
 
   function getActiveGifts() {
     if (S && Array.isArray(S.customGifts)) return S.customGifts;
@@ -4254,7 +4249,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       ".pv-stats{background:linear-gradient(160deg,#f6f1ff,#e9deff);border:1px solid #d6c2ff;box-shadow:none}.pv-st{border-left-color:#d6c2ff}.pv-st b{color:#2e1065;text-shadow:none}.pv-st span{color:#7c6aa6}",
       ".pv-bio{color:#5b4b80}.pv-h{color:#2e1065}.pv-h span{color:#7c3aed}.pv-empty{color:#8b76b8}.pv-car{background:#f6f1ff;border-color:#d6c2ff;box-shadow:none}.pv-car b{color:#2e1065}",
       "#up-page .up-g{background:#f6f1ff;border-color:#d6c2ff}#up-page .up-g .n{color:#2e1065}#up-page .up-g .q{color:#6d28d9}.pv-bar{background:linear-gradient(180deg,rgba(255,255,255,0),#fff 40%)}",
-      ".pv-btn.fol{background:linear-gradient(135deg,#a855f7,#6d28d9)}.pv-btn.fol.on{background:linear-gradient(135deg,#475569,#1e293b)}.pv-btn.msg{background:linear-gradient(135deg,#c4b5fd,#8b5cf6);color:#2e1065}.pv-btn.gift{background:linear-gradient(135deg,#f472b6,#a855f7)}"
+      ".pv-btn.fol{background:linear-gradient(135deg,#a855f7,#6d28d9)}.pv-btn.fol.on{background:linear-gradient(135deg,#475569,#1e293b)}.pv-btn.msg{background:linear-gradient(135deg,#c4b5fd,#8b5cf6);color:#2e1065}.pv-btn.gift{background:linear-gradient(135deg,#f472b6,#a855f7)}",
+      "#up-page .pv-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#up-page .pv-card.charm-level{background:linear-gradient(135deg,#711b78,#260d3c);border:1px solid #f0a5ef;color:#fff}#up-page .pv-card em{display:block;font-size:11px;font-style:normal;opacity:.8;margin-top:4px}.rv-level-intro{padding:14px;border-radius:16px;background:#24133b;color:#f5e8ff;line-height:1.8;margin-bottom:14px}.rv-level-card{padding:17px;border-radius:20px;margin:12px 0;color:#fff;border:1px solid rgba(255,215,120,.55);box-shadow:0 8px 22px #0005}.rv-level-card.wealth{background:linear-gradient(135deg,#173e83,#071a45)}.rv-level-card.charm{background:linear-gradient(135deg,#711b78,#260d3c)}.rv-level-head{display:flex;justify-content:space-between;align-items:center;font-weight:900;font-size:17px}.rv-level-card strong{display:block;font-size:27px;margin-top:12px}.rv-level-card small{display:block;opacity:.85;margin-top:5px}.rv-level-track{height:10px;border-radius:99px;background:#ffffff30;overflow:hidden;margin-top:12px}.rv-level-track i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e4b84c,#fff1a7)}.rv-level-card.charm .rv-level-track i{background:linear-gradient(90deg,#f472d0,#ffd6f6)}.wl-wrap.charm{border-color:#a94aa5}"
     ].join("");
     document.head.appendChild(st);
   }
@@ -4314,7 +4310,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
         "<div class='pv-bio'>" + (u.bio ? esc(u.bio) : "\u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645 \u063a\u0627\u0645\u0636 \u0648 \u0644\u0645 \u064a\u0643\u062a\u0628 \u0627\u064a \u062a\u0628\u064a\u0627\u0646\u0627\u062a.") + "</div>" +
         "<div class='pv-cards'>" +
           "<div class='pv-card vip'><small>\u0645\u0633\u062a\u0648\u0649 VIP</small><b>LV." + vip + "</b></div>" +
-          "<div class='pv-card rich'><small>\u0645\u0633\u062a\u0648\u0649 \u0627\u0644\u062b\u0631\u0648\u0629</small><b>LV." + lvl + "</b></div>" +
+          "<div class='pv-card rich'><small>💎 مستوى الثروة</small><b>LV." + lvl + "</b><em>" + pvShort(u.xp || 0) + "</em></div>" +
+          "<div class='pv-card charm-level'><small>💗 مستوى الجاذبية</small><b>LV." + ch + "</b><em>" + pvShort(u.charm || 0) + "</em></div>" +
         "</div>" +
         (mine ? "<div class='up-wal'><div class='up-wc c'><span>\ud83e\ude99 \u0639\u0645\u0644\u0627\u062a\u064a</span><b>" + fmtCoins(getTotalSpendableCoins()) + "</b></div></div>" : "") +
         "<div class='pv-h'>\u0634\u0631\u0641</div><div class='pv-hon'>" + hon + "</div>" +
@@ -9092,21 +9089,30 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   }
   function renderWealthPage() {
     var box = $("pgx-wealth"); if (!box) return;
-    var u = resolveLiveUser(S.me.id), xp = Number(u.xp || 0), lv = computeLevelFromXp(xp);
+    var u = resolveLiveUser(S.me.id), xp = Number(u.xp || 0), charm = Number(u.charm || 0);
+    var wl = computeLevelFromXp(xp), cl = getCharmLevel(charm);
     var fmt = function (n) { return Number(n).toLocaleString("en-US"); };
-    var next = lv >= 100 ? null : WEALTH_LV[lv + 1], cur = WEALTH_LV[lv];
-    var pct = next ? Math.min(100, Math.max(0, Math.round((xp - cur) / (next - cur) * 100))) : 100;
-    var rows = WEALTH_LV.map(function (v, k) {
-      return "<tr" + (k === lv ? " class='me'" : "") + "><td>Lv." + k + "</td><td>" + fmt(v) + "</td><td>" + (k >= 100 ? "—" : fmt(WEALTH_LV[k + 1] - v)) + "</td></tr>";
-    }).join("");
-    box.innerHTML =
-      "<div class='wl-card'><div class='wl-top'><b>Lv." + lv + "</b><span>" + fmt(xp) + " ثروة</span></div>" +
-      "<div class='wl-bar'><i style='width:" + pct + "%'></i></div>" +
-      "<small>" + (next ? "باقي " + fmt(next - xp) + " للوصول إلى Lv." + (lv + 1) : "وصلت لأعلى مستوى 🎉") + "</small></div>" +
-      "<h3 class='pgx-h'>ما هو مستوى الثروة؟</h3><p class='wl-p'>نظام نمو يعكس نشاطك ومساهماتك على المنصة. كلما زادت قيمة ثروتك ارتفع مستواك وفتحت امتيازات حصرية.</p>" +
-      "<h3 class='pgx-h'>كيف تزيد ثروتك؟</h3><ul class='wl-p'><li>إرسال هدايا الكوينز (باستثناء هدايا الحقيبة).</li><li>شراء العناصر من المتجر.</li></ul>" +
-      "<h3 class='pgx-h'>قواعد قيمة الثروة</h3><ul class='wl-p'><li>كل 1 كوينز يتم إنفاقه = 1 من قيمة الثروة.</li><li>هدايا الحظ: كل 10 كوينز يتم إنفاقها = 1 من قيمة الثروة.</li><li>هدايا الحقيبة لا تجمع قيمة الثروة.</li><li>إجمالي المستويات: 100 مستوى.</li></ul>" +
-      "<h3 class='pgx-h'>المطلوب للمستوى</h3><div class='wl-wrap'><table class='wl-t'><thead><tr><th>المستوى</th><th>قيمة الثروة</th><th>مطلوب للترقية</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
+    function progress(label, value, lv, steps, color, icon) {
+      var next = lv >= 100 ? null : steps[lv + 1], cur = steps[lv];
+      var pct = next ? Math.min(100, Math.max(0, Math.round((value - cur) / (next - cur) * 100))) : 100;
+      return "<section class='rv-level-card " + color + "'><div class='rv-level-head'><span>" + icon + " " + label + "</span><b>Lv." + lv + "</b></div>" +
+        "<strong>" + fmt(value) + "</strong><small>نقاط " + label + "</small><div class='rv-level-track'><i style='width:" + pct + "%'></i></div>" +
+        "<small>" + (next ? "باقي " + fmt(next - value) + " للوصول إلى Lv." + (lv + 1) : "وصلت لأعلى مستوى 🎉") + "</small></section>";
+    }
+    function table(label, lv, steps, cls) {
+      var rows = steps.map(function (v, k) {
+        if (!k) return "";
+        return "<tr" + (k === lv ? " class='me'" : "") + "><td>Lv." + k + "</td><td>" + fmt(v) + "</td><td>" + (k >= 100 ? "—" : fmt(steps[k + 1] - v)) + "</td></tr>";
+      }).join("");
+      return "<h3 class='pgx-h'>" + label + " — جدول المستويات</h3><div class='wl-wrap " + cls + "'><table class='wl-t'><thead><tr><th>المستوى</th><th>إجمالي النقاط</th><th>المطلوب التالي</th></tr></thead><tbody>" + rows + "</tbody></table></div>";
+    }
+    box.innerHTML = "<div class='rv-level-intro'>نظام REAL VOICE الجديد: مستويان مستقلان من Lv.1 إلى Lv.100، والتقدم تراكمي ويزيد تدريجيًا مع كل مستوى.</div>" +
+      progress("الثروة", xp, wl, WEALTH_LV, "wealth", "💎") +
+      "<p class='wl-p'>تزيد الثروة عند إرسال الهدايا العادية: كل 1 كوين = 1 نقطة ثروة. هدايا الحظ: كل 10 كوين = 1 نقطة ثروة. هدايا الحقيبة لا تُحتسب.</p>" +
+      progress("الجاذبية", charm, cl, CHARM_LV, "charm", "💗") +
+      "<p class='wl-p'>تزيد الجاذبية عند استلام الهدايا: كل 1 كوين من قيمة الهدية = 1 نقطة جاذبية، بما فيها هدايا الحظ.</p>" +
+      "<h3 class='pgx-h'>قواعد التدرج</h3><ul class='wl-p'><li>الثروة: Lv.10 = 5,000,000 نقطة، وLv.100 = 500,000,000 نقطة.</li><li>الجاذبية: Lv.10 = 4,000,000 نقطة، وLv.100 = 400,000,000 نقطة.</li><li>كل مستوى أعلى يحتاج زيادة أكبر من المستوى السابق، للحفاظ على تقدم طويل المدى.</li></ul>" +
+      table("الثروة", wl, WEALTH_LV, "wealth") + table("الجاذبية", cl, CHARM_LV, "charm");
   }
   function renderBlockedPage() {
     var ids = S.blocked || [], box = $("pgx-blocked-list"); if (!box) return;
