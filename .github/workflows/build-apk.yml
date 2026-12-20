@@ -347,6 +347,11 @@ jobs:
                   registerPlugin(MicServicePlugin.class);
                   super.onCreate(savedInstanceState);
               }
+              @Override
+              public void onPause() {
+                  super.onPause();
+                  try { if (getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().resumeTimers(); } catch (Exception e) { }
+              }
           }
           JAVAEOF
           sed -i 's#<application#<uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/><uses-permission android:name="android.permission.WAKE_LOCK"/><application#' android/app/src/main/AndroidManifest.xml
