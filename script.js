@@ -274,6 +274,84 @@
     return true;
   }
 
+  /* ✂️ محرر قص صورة البروفايل (1:1): تحريك بالإصبع + تكبير/تصغير + "ملء الإطار" أو "الصورة كاملة" */
+  function cropPhotoFile(file, outSize, quality) {
+    outSize = outSize || 320; quality = quality || 0.75;
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || file.type.indexOf("image/") !== 0) { reject(new Error("اختر ملف صورة صحيح")); return; }
+      if (file.size > 12 * 1024 * 1024) { reject(new Error("حجم الصورة كبير جداً (الحد الأقصى 12 ميجا)")); return; }
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onerror = function () { URL.revokeObjectURL(url); readImageFileAsDataUrl(file, outSize, quality).then(resolve, reject); };
+      img.onload = function () {
+        var iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+        var old = $("rv-crop"); if (old) old.remove();
+        var o = document.createElement("div"); o.id = "rv-crop";
+        o.style.cssText = "position:fixed;inset:0;z-index:100001;background:#0d0820;display:flex;flex-direction:column;color:#fff;direction:rtl;font-family:inherit;touch-action:none";
+        var btn = "border:0;border-radius:20px;padding:9px 16px;font-weight:700;color:#fff;background:rgba(255,255,255,.14);font-family:inherit";
+        o.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top,0px) + 12px) 14px 10px">' +
+          '<button id="rvc-x" type="button" style="background:none;border:0;color:#fff;font-size:26px;width:40px">✕</button><b style="font-size:17px">تعديل الصورة</b>' +
+          '<button id="rvc-ok" type="button" style="border:0;border-radius:20px;padding:9px 22px;font-weight:800;color:#fff;background:linear-gradient(135deg,#a855f7,#ec4899);font-family:inherit">تأكيد</button></div>' +
+          '<div id="rvc-stage" style="flex:1;position:relative;overflow:hidden;touch-action:none">' +
+          '<img id="rvc-img" alt="" draggable="false" style="position:absolute;left:50%;top:50%;max-width:none;user-select:none;-webkit-user-drag:none;transform-origin:center;will-change:transform">' +
+          '<div id="rvc-frame" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 2000px rgba(8,4,20,.72);outline:2px solid rgba(255,255,255,.9);pointer-events:none;background-image:linear-gradient(rgba(255,255,255,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.35) 1px,transparent 1px);background-size:33.333% 33.333%"></div></div>' +
+          '<div style="padding:12px 18px calc(env(safe-area-inset-bottom,0px) + 16px);background:#140c2e">' +
+          '<input id="rvc-zoom" type="range" min="0" max="100" value="0" style="width:100%;accent-color:#ec4899">' +
+          '<div style="display:flex;gap:8px;justify-content:center;margin-top:10px"><button id="rvc-fill" type="button" style="' + btn + '">ملء الإطار</button><button id="rvc-fit" type="button" style="' + btn + '">الصورة كاملة</button></div></div>';
+        document.body.appendChild(o);
+        var stage = $("rvc-stage"), im = $("rvc-img"), fr = $("rvc-frame"), zoom = $("rvc-zoom");
+        im.src = url; im.style.width = iw + "px"; im.style.height = ih + "px";
+        var F = 0, sMin = 1, sMax = 8, st = { x: 0, y: 0, s: 1 };
+        function layout() {
+          var r = stage.getBoundingClientRect(); F = Math.floor(Math.min(r.width - 28, r.height - 28, 460)); if (F < 120) F = 120;
+          fr.style.width = F + "px"; fr.style.height = F + "px";
+          sMin = Math.min(F / iw, F / ih); sMax = Math.max(F / iw, F / ih) * 8;
+        }
+        function clamp() {
+          st.s = Math.max(sMin, Math.min(sMax, st.s));
+          var hx = Math.abs(iw * st.s - F) / 2, hy = Math.abs(ih * st.s - F) / 2;
+          st.x = Math.max(-hx, Math.min(hx, st.x)); st.y = Math.max(-hy, Math.min(hy, st.y));
+        }
+        function paint() {
+          clamp();
+          im.style.transform = "translate(-50%,-50%) translate(" + st.x + "px," + st.y + "px) scale(" + st.s + ")";
+          var cover = Math.max(F / iw, F / ih);
+          zoom.value = Math.round(Math.max(0, Math.min(100, (Math.log(st.s / sMin) / Math.log(sMax / sMin)) * 100)));
+          void cover;
+        }
+        function setFill() { st.s = Math.max(F / iw, F / ih); st.x = 0; st.y = 0; paint(); }
+        function setFit() { st.s = sMin; st.x = 0; st.y = 0; paint(); }
+        layout(); setFill();
+        zoom.oninput = function () { st.s = sMin * Math.pow(sMax / sMin, Number(zoom.value) / 100); paint(); };
+        $("rvc-fill").onclick = setFill; $("rvc-fit").onclick = setFit;
+        var ptrs = {}, lastD = 0, lastX = 0, lastY = 0;
+        function dist() { var k = Object.keys(ptrs); if (k.length < 2) return 0; var a = ptrs[k[0]], b = ptrs[k[1]]; return Math.hypot(a.x - b.x, a.y - b.y); }
+        stage.addEventListener("pointerdown", function (e) { try { stage.setPointerCapture(e.pointerId); } catch (x) { /* */ } ptrs[e.pointerId] = { x: e.clientX, y: e.clientY }; lastD = dist(); lastX = e.clientX; lastY = e.clientY; });
+        stage.addEventListener("pointermove", function (e) {
+          if (!ptrs[e.pointerId]) return;
+          ptrs[e.pointerId] = { x: e.clientX, y: e.clientY };
+          var n = Object.keys(ptrs).length;
+          if (n >= 2) { var d = dist(); if (lastD > 0 && d > 0) { st.s *= d / lastD; paint(); } lastD = d; }
+          else { st.x += e.clientX - lastX; st.y += e.clientY - lastY; lastX = e.clientX; lastY = e.clientY; paint(); }
+        });
+        function up(e) { delete ptrs[e.pointerId]; lastD = 0; var k = Object.keys(ptrs); if (k.length === 1) { lastX = ptrs[k[0]].x; lastY = ptrs[k[0]].y; } }
+        stage.addEventListener("pointerup", up); stage.addEventListener("pointercancel", up);
+        stage.addEventListener("wheel", function (e) { e.preventDefault(); st.s *= e.deltaY < 0 ? 1.08 : 0.92; paint(); }, { passive: false });
+        function close() { o.remove(); URL.revokeObjectURL(url); }
+        $("rvc-x").onclick = function () { close(); reject(new Error("")); };
+        $("rvc-ok").onclick = function () {
+          try {
+            var cv = document.createElement("canvas"); cv.width = outSize; cv.height = outSize;
+            var cx = cv.getContext("2d"), k = outSize / F;
+            cx.fillStyle = "#140c28"; cx.fillRect(0, 0, outSize, outSize);
+            cx.imageSmoothingQuality = "high";
+            cx.drawImage(img, outSize / 2 + st.x * k - iw * st.s * k / 2, outSize / 2 + st.y * k - ih * st.s * k / 2, iw * st.s * k, ih * st.s * k);
+            var data = cv.toDataURL("image/jpeg", quality); close(); resolve(data);
+          } catch (e) { close(); readImageFileAsDataUrl(file, outSize, quality).then(resolve, reject); }
+        };
+      };
+      img.src = url;
+    });
+  }
   function readImageFileAsDataUrl(file, maxSize, quality) {
     maxSize = maxSize || 180; quality = quality || 0.55;
     return new Promise(function (resolve, reject) {
@@ -943,7 +1021,16 @@
           (u.photo ? '<img src="' + esc(u.photo) + '" alt="" style="width:58px;height:58px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px #5b9bff">' : '<span style="width:58px;height:58px;border-radius:50%;background:#c9d6ff;display:inline-flex;align-items:center;justify-content:center;font-size:24px">👤</span>') +
           '<span style="display:block;font-size:12px;margin-top:5px;color:#444;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(u.name || "مضيف") + '</span></button>';
       }).join("");
-      return '<div style="' + CARD + '"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:17px">👥 مضيفيني (' + hs.length + ')</b>' +
+      /* 👑 الوكيل أولاً: صورته بإطار ذهبي + شارة Agency + "الوكيل"، والمضيفين تحته */
+      var me = S.me || {}, mePhoto = me.photo ? '<img src="' + esc(me.photo) + '" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">' : '<span style="font-size:34px">👤</span>';
+      var agentBlock = '<div data-prof="' + esc(me.id || "") + '" style="display:flex;align-items:center;gap:14px;padding:14px;margin-bottom:14px;border-radius:16px;cursor:pointer;background:linear-gradient(135deg,#2a1a5e,#4c2a9a);box-shadow:inset 0 0 0 1.5px rgba(255,214,102,.65),0 6px 18px rgba(76,42,154,.28);position:relative;overflow:hidden">' +
+        '<span style="position:relative;flex:none;width:78px;height:78px"><span style="display:flex;align-items:center;justify-content:center;width:78px;height:78px;border-radius:50%;padding:3px;box-sizing:border-box;background:linear-gradient(135deg,#ffe38a,#d99a1c,#fff0b3);box-shadow:0 0 14px rgba(255,205,80,.55)"><span style="display:flex;align-items:center;justify-content:center;width:100%;height:100%;border-radius:50%;overflow:hidden;background:#3a2680">' + mePhoto + '</span></span>' +
+        '<span style="position:absolute;top:-13px;left:50%;transform:translateX(-50%);font-size:22px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.45))">👑</span></span>' +
+        '<span style="flex:1;min-width:0"><span style="display:inline-block;font-size:11px;font-weight:800;letter-spacing:.3px;padding:2px 10px;border-radius:20px;color:#3b2500;background:linear-gradient(135deg,#ffe38a,#f2b632)">الوكيل</span>' +
+        '<b style="display:block;margin-top:5px;font-size:17px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(me.name || "الوكيل") + '</b>' +
+        '<span style="display:block;font-size:12px;color:rgba(255,255,255,.72);margin-top:2px">ID: ' + esc(me.specialId || "-") + '</span></span>' +
+        '<span style="flex:none;display:flex;align-items:center">' + (function () { try { return RVB.role("ag", "l"); } catch (e) { return ""; } })() + '</span></div>';
+      return '<div style="' + CARD + '">' + agentBlock + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><b style="font-size:17px">👥 مضيفيني (' + hs.length + ')</b>' +
         (hs.length ? '<button type="button" data-a="go" data-v="manage" style="background:none;border:0;color:#5b9bff;font-weight:700">عرض الكل ›</button>' : '') + '</div>' +
         (hs.length ? '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:14px 8px">' + items + '</div>' : '<div style="text-align:center;color:#888;padding:10px 0">مفيش مضيفين مسجلين عندك لسه</div>') + '</div>';
     };
@@ -1830,6 +1917,26 @@
     } catch (e) { /* */ }
   }
 
+  /* ⚡ كاش الغرف: أول ما التطبيق يفتح الغرف تظهر فوراً من آخر مرة، وبعدها تتحدّث من السيرفر */
+  var ROOMS_CACHE_KEY = "rv_rooms_cache_v1", roomsCacheAt = 0;
+  function saveRoomsCache(list) {
+    var t = Date.now(); if (t - roomsCacheAt < 4000) return; roomsCacheAt = t;
+    try {
+      var slim = (list || []).filter(function (r) { return r && !r.priv; }).slice(0, 60).map(function (r) {
+        var o = {}; Object.keys(r).forEach(function (k) { var v = r[k]; try { if (typeof v !== "function" && JSON.stringify(v).length <= 1500) o[k] = v; } catch (e) { /* */ } }); return o;
+      });
+      localStorage.setItem(ROOMS_CACHE_KEY, JSON.stringify(slim));
+    } catch (e) { /* */ }
+  }
+  function seedRoomsFromCache() {
+    try {
+      if (S.rooms && S.rooms.length) return;
+      var c = JSON.parse(localStorage.getItem(ROOMS_CACHE_KEY) || "[]");
+      if (!Array.isArray(c) || !c.length) return;
+      S.rooms = dedupeRoomsList(c.filter(function (r) { return r && r.id; }).map(function (r) { return normalizeRoom(r.id, r); }));
+      scheduleRenderAll();
+    } catch (e) { /* */ }
+  }
   function saveLocal() {
     if (!S || !S.me || !S.me.id) return;
     try {
@@ -2428,21 +2535,37 @@
     setTimeout(function () { if (S && !(S.customGifts && S.customGifts.length)) pullGiftsFromServer(); }, 3500);
     try { attachGiftBanner(); } catch (e) { /* */ }
 
-    onDb("app", cloud.db.ref("bdBadges"), "value", function (bs) { cloud.bdBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("agentBadges"), "value", function (bs) { cloud.agentBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("gmBadges"), "value", function (bs) { cloud.gmBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("roleBadges"), "value", function (bs) { cloud.roleBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("app_settings/badgeTypes"), "value", function (bs) { cloud.badgeTypes = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("userBadges"), "value", function (bs) { cloud.userBadges = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("app_settings/seatSkins"), "value", function (bs) { cloud.seatSkinsCfg = bs.val() || {}; try { if (UI && UI.roomId) renderRoom(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("cbLive"), "value", function (bs) { cloud.cbPairsMap = bs.val() || {}; try { if (UI && UI.roomId) renderRoom(); } catch (e) { /* */ } }); /* القلب على المايك بيظهر بس بعد هدية CB (cbLive) */
-    onDb("app", cloud.db.ref("userBadgeHide"), "value", function (bs) { cloud.badgeHideMap = bs.val() || {}; try { if (UI.page === "profile") renderProfile(); } catch (e) { /* */ } });
-    onDb("app", cloud.db.ref("userRoomIndex"), "value", function (bs) { cloud.roomIdxMap = bs.val() || {}; try { socialRefresh(); if (UI.page === "messages") renderMessages(); else if (UI.page === "search") renderFriends(); } catch (e) { /* */ } });
+    /* ⚡ تجميع الرسم: بدل رسم الصفحة/الغرفة مع كل تحديث صغير (كان بيحصل ~10 مرات عند الفتح)، بنرسم مرة واحدة كل نص ثانية */
+    function rvDebounce(fn, ms) { var t = 0; return function () { if (t) return; t = setTimeout(function () { t = 0; try { fn(); } catch (e) { /* */ } }, ms); }; }
+    var dRenderProfile = rvDebounce(function () { if (UI.page === "profile") renderProfile(); }, 600);
+    var dRenderRoom = rvDebounce(function () { if (UI && UI.roomId) renderRoom(); }, 500);
+    var dRoomIdx = rvDebounce(function () { socialRefresh(); if (UI.page === "messages") renderMessages(); else if (UI.page === "search") renderFriends(); }, 1500);
+    onDb("app", cloud.db.ref("bdBadges"), "value", function (bs) { cloud.bdBadges = bs.val() || {}; dRenderProfile(); });
+    onDb("app", cloud.db.ref("agentBadges"), "value", function (bs) { cloud.agentBadges = bs.val() || {}; dRenderProfile(); });
+    onDb("app", cloud.db.ref("gmBadges"), "value", function (bs) { cloud.gmBadges = bs.val() || {}; dRenderProfile(); });
+    onDb("app", cloud.db.ref("roleBadges"), "value", function (bs) { cloud.roleBadges = bs.val() || {}; dRenderProfile(); });
+    onDb("app", cloud.db.ref("app_settings/badgeTypes"), "value", function (bs) { cloud.badgeTypes = bs.val() || {}; dRenderProfile(); });
+    onDb("app", cloud.db.ref("userBadges"), "value", function (bs) { cloud.userBadges = bs.val() || {}; dRenderProfile(); });
+    onDb("app", cloud.db.ref("app_settings/seatSkins"), "value", function (bs) { cloud.seatSkinsCfg = bs.val() || {}; dRenderRoom(); });
+    onDb("app", cloud.db.ref("cbLive"), "value", function (bs) { cloud.cbPairsMap = bs.val() || {}; dRenderRoom(); }); /* القلب على المايك بيظهر بس بعد هدية CB (cbLive) */
+    onDb("app", cloud.db.ref("userBadgeHide"), "value", function (bs) { cloud.badgeHideMap = bs.val() || {}; dRenderProfile(); });
+    onDb("app", cloud.db.ref("userRoomIndex"), "value", function (bs) { cloud.roomIdxMap = bs.val() || {}; dRoomIdx(); });
     /* كل هدية بتغير xp/charm، فبنجمّع تحديثات البروفايلات بدل معالجة القائمة كلها مع كل كتابة */
-    var profSnap = null, profTimer = null, profLast = 0;
-    function applyProfiles(ps) {
-      var val = ps.val() || {};
-      cloud.usersMap = val;
+    /* ⚡ البروفايلات: تحديث تدريجي (child) بدل إعادة معالجة كل المستخدمين مع كل تغيير، ومفيش إعادة رسم لو اتغيّرت حالة الاتصال بس */
+    var profTimer = null, profLast = 0, profDirty = false, profInit = false;
+    var PRES_KEYS = { online: 1, lastSeen: 1, lastActive: 1, lastSeenAt: 1 };
+    cloud.usersMap = {};
+    function profDiff(a, b) {
+      var k;
+      for (k in b) { if (PRES_KEYS[k]) continue; var x = a[k], y = b[k]; if (x === y) continue; if (x && y && typeof x === "object" && typeof y === "object") { try { if (JSON.stringify(x) === JSON.stringify(y)) continue; } catch (e) { /* */ } } return true; }
+      for (k in a) { if (!PRES_KEYS[k] && !(k in b)) return true; }
+      return false;
+    }
+    function applyProfiles() {
+      profTimer = null; profLast = Date.now();
+      if (!profDirty || !(cloud.on && S && S.me)) return;
+      profDirty = false;
+      var val = cloud.usersMap;
       S.users = Object.keys(val).filter(function (k) { return k !== S.me.id; }).map(function (k) {
         return Object.assign({ id: k }, val[k]);
       });
@@ -2450,13 +2573,19 @@
       if (UI.roomId) renderTop(); /* الصفحة اللي ورا الغرفة هتترسم عند الخروج */
       else scheduleRenderAll();
     }
-    onDb("app", cloud.db.ref("publicProfiles"), "value", function (ps) {
-      profSnap = ps;
-      if (profTimer) return;
-      var wait = 1500 - (Date.now() - profLast);
-      var run = function () { profTimer = null; profLast = Date.now(); if (cloud.on && S && S.me) applyProfiles(profSnap); };
-      if (wait <= 0) run(); else profTimer = setTimeout(run, wait);
-    });
+    function profChanged(snap, removed) {
+      var k = snap.key, v = removed ? null : (snap.val() || {}), prev = cloud.usersMap[k];
+      if (removed) { delete cloud.usersMap[k]; profDirty = true; }
+      else { cloud.usersMap[k] = v; if (!prev || profDiff(prev, v)) profDirty = true; }
+      if (!profDirty || profTimer) return;
+      var wait = profInit ? 2500 - (Date.now() - profLast) : 400; /* أول تحميل: بسرعة، بعدها كل 2.5 ثانية بحد أقصى */
+      profTimer = setTimeout(applyProfiles, Math.max(0, wait));
+    }
+    var profRef = cloud.db.ref("publicProfiles");
+    onDb("app", profRef, "child_added", function (sn) { profChanged(sn, false); });
+    onDb("app", profRef, "child_changed", function (sn) { profChanged(sn, false); });
+    onDb("app", profRef, "child_removed", function (sn) { profChanged(sn, true); });
+    profRef.once("value").then(function () { profInit = true; profDirty = true; if (profTimer) { clearTimeout(profTimer); profTimer = null; } applyProfiles(); }, function () { profInit = true; });
 
     var myUserBase = cloud.db.ref("users/" + myId);
 
@@ -2581,6 +2710,7 @@
       roomsDirty = {};
       var list = Object.keys(roomsNorm).sort().map(function (rid) { return roomsNorm[rid]; });
       S.rooms = dedupeRoomsList(list);
+      saveRoomsCache(S.rooms);
       syncGiftRankListeners(S.rooms);
       if (UI.roomId) {
         var cur = getRoom(UI.roomId);
@@ -2660,6 +2790,7 @@
     var myId = targetId;
     if (!myId) return;
     S.me.id = myId; S.me.num = uidToAgoraNum(myId);
+    if (cloud.on && !UI.isGuest) seedRoomsFromCache();
     if (!cloud.on || !cloud.db || UI.isGuest) {
       await ensureSequentialSpecialId(myId);
       return;
@@ -3583,7 +3714,7 @@
   function fillRooms(boxId, list) {
     var box = $(boxId);
     if (!box) return;
-    box.innerHTML = list.length ? list.map(roomCardHTML).join("") : '<div class="gift-showcase-empty">\u0644\u0627 \u062a\u0648\u062c\u062f \u063a\u0631\u0641 \u062d\u0627\u0644\u064a\u0627\u064b</div>';
+    box.innerHTML = list.length ? list.map(roomCardHTML).join("") : (cloud && cloud.on && !UI.isGuest && !UI.roomsSynced ? '<div class="gift-showcase-empty">\u062c\u0627\u0631\u064a \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u063a\u0631\u0641\u2026</div>' : '<div class="gift-showcase-empty">\u0644\u0627 \u062a\u0648\u062c\u062f \u063a\u0631\u0641 \u062d\u0627\u0644\u064a\u0627\u064b</div>');
     bindRoomCards(box);
     if ((boxId === "home-rooms" || (boxId === "rooms-list" && UI.rfilter !== "mine")) && global.RVRoomFrames) global.RVRoomFrames.apply(box, list.map(function (r) { return { id: String(r.id), owner: String(r.owner || ""), uid: roomDisplayId(r), n: count(r) }; }), cloud && cloud.db);
   }
@@ -5897,8 +6028,9 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     });
     on("ob-photo-input", function () {
       var f = this.files && this.files[0]; if (!f) return;
-      readImageFileAsDataUrl(f, 256, 0.7).then(function (d) { UI.onboardPhoto = d; renderOnboardPreview(); })
-        .catch(function (e) { toast(e && e.message ? e.message : "تعذر قراءة الصورة"); });
+      var inp = this;
+      cropPhotoFile(f, 320, 0.75).then(function (d) { UI.onboardPhoto = d; renderOnboardPreview(); inp.value = ""; })
+        .catch(function (e) { inp.value = ""; if (e && e.message) toast(e.message); });
     }, "change");
     
     on("room-leave-top", function () { rvExitAsk(); });
@@ -7618,6 +7750,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     efShow(S.me.id, fx);
   }
   function efShow(uid, fxOverride) {
+    if (!fxOverride && !entFxOn()) { efNext(); return; } /* المستخدم قافل الدخوليات من قايمة الغرفة */
     var fx = fxOverride || efResolve(uid);
     if (!fx) { efNext(); return; } /* الأدمن مقفل الدخوليات */
     efActive = 1; var tok = ++efTok;
@@ -7774,10 +7907,12 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   function rvPrefGet(k, d) { try { var v = global.localStorage.getItem("rv_" + k); return v == null ? d : v; } catch (e) { return d; } }
   function rvPrefSet(k, v) { try { global.localStorage.setItem("rv_" + k, String(v)); } catch (e) { /* */ } }
   function winSndOn() { return rvPrefGet("winsnd", "1") !== "0"; }
+  function entFxOn() { return rvPrefGet("entfx", "1") !== "0"; }
   function winBannerOn() { return rvPrefGet("winbn", "1") !== "0"; }
   function winSndVol() { var raw = rvPrefGet("winsndv", ""), v = Number(raw); return (raw !== "" && isFinite(v)) ? Math.max(0, Math.min(1, v / 100)) : WIN_SOUND_VOL; }
   function rvSyncWinPills() {
-    var a = $("room-winsnd-btn"), b = $("room-winbn-btn");
+    var a = $("room-winsnd-btn"), b = $("room-winbn-btn"), c = $("room-ent-btn");
+    if (c) c.textContent = "🚗 الدخوليات: " + (entFxOn() ? "شغالة" : "مقفولة");
     if (a) a.textContent = "🏆 صوت المكسب: " + (winSndOn() ? "شغال" : "مقفول");
     if (b) b.textContent = "🎞️ الشريط العلوي: " + (winBannerOn() ? "ظاهر" : "مخفي");
   }
@@ -8816,6 +8951,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       };
     });
     on("room-presence-btn", presenceSheet);
+    on("room-ent-btn", function () { rvPrefSet("entfx", entFxOn() ? "0" : "1"); rvSyncWinPills(); if (!entFxOn()) { try { efReset(); } catch (e) { /* */ } } toast(entFxOn() ? "🚗 الدخوليات شغالة" : "🚫 الدخوليات مقفولة (مش هتشوف دخول حد)"); });
+    try { rvSyncWinPills(); } catch (e) { /* */ }
     on("room-winsnd-btn", function () { rvPrefSet("winsnd", winSndOn() ? "0" : "1"); rvSyncWinPills(); toast(winSndOn() ? "🏆 صوت المكسب شغال" : "🔇 صوت المكسب مقفول"); if (winSndOn()) { winSoundInit(); playWinSound(true); } });
     on("room-winbn-btn", function () { rvPrefSet("winbn", winBannerOn() ? "0" : "1"); rvSyncWinPills(); toast(winBannerOn() ? "🎞️ الشريط العلوي ظاهر" : "الشريط العلوي مخفي"); });
     rvSyncWinPills();
@@ -9079,7 +9216,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     [["mee-photo", "photo", 256, 0.7], ["mee-cover", "coverPhoto", 640, 0.55]].forEach(function (p) {
       $(p[0]).onchange = function () {
         var f = this.files && this.files[0]; if (!f) return;
-        readImageFileAsDataUrl(f, p[2], p[3]).then(function (d) { S.me[p[1]] = d; meEditDone(); }).catch(function (e) { toast(e.message || "تعذر قراءة الصورة"); });
+        var inp = this, job = p[1] === "photo" ? cropPhotoFile(f, 320, 0.75) : readImageFileAsDataUrl(f, p[2], p[3]);
+        job.then(function (d) { S.me[p[1]] = d; meEditDone(); inp.value = ""; }).catch(function (e) { inp.value = ""; if (e && e.message) toast(e.message); });
       };
     });
   }
