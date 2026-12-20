@@ -680,26 +680,17 @@
     return m;
   }
   function isRemoteAllowedToSpeak(user) {
-    var room = getRoom(UI.roomId || UI.floatingRoomId);
-    if (!room || !Array.isArray(room.seats)) return true; /* لسه البيانات ماوصلتش: reconcile هيصلحها بعدين */
-    return !!seatedAgoraMap(room)[user.uid];
+    /* الفلتر ده اتشال: اللي مش قاعد على مقعد أو مكتوم بيوقف نشر صوته من جهازه، فمفيش داعي نمنع الاستقبال (كان بيسكّت الكل) */
+    return true;
   }
   function reconcileRemoteAudio() {
     if (!voice.client || !Array.isArray(voice.client.remoteUsers)) return;
-    var room = getRoom(UI.roomId || UI.floatingRoomId);
-    if (!room || !Array.isArray(room.seats)) return;
-    var ok = seatedAgoraMap(room);
     voice.client.remoteUsers.forEach(function (u) {
-      if (!u) return;
-      if (ok[u.uid]) {
-        if (u.hasAudio) {
-          if (u.audioTrack) { try { u.audioTrack.setVolume(UI.roomSpeakerMuted ? 0 : roomVol()); u.audioTrack.play(); } catch (e) { /* */ } }
-          else subscribeAndPlayRemoteUser(u, "audio");
-        }
-      } else if (u.audioTrack) {
-        try { u.audioTrack.stop(); } catch (e) { /* */ }
-        try { var pr = voice.client.unsubscribe(u, "audio"); if (pr && pr.catch) pr.catch(function () { /* */ }); } catch (e) { /* */ }
-        if (voice.speakingNums) delete voice.speakingNums[u.uid];
+      if (!u || !u.hasAudio) return;
+      if (u.audioTrack) {
+        try { u.audioTrack.setVolume(UI.roomSpeakerMuted ? 0 : roomVol()); if (!u.audioTrack.isPlaying) u.audioTrack.play(); } catch (e) { /* */ }
+      } else {
+        subscribeAndPlayRemoteUser(u, "audio");
       }
     });
   }
