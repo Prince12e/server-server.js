@@ -3601,7 +3601,7 @@
   function openSheet(html) {
     var sh = $("sheet"), sc = $("scrim");
     if (!sh || !sc) return;
-    sh.classList.remove("gift-sheet", "prof-sheet", "room-info-sheet");
+    sh.classList.remove("gift-sheet", "prof-sheet", "room-info-sheet", "rpx-sheet");
     sh.innerHTML = '<div class="sheet-handle"></div>' + html;
     sh.classList.add("open"); sc.classList.add("open");
   }
@@ -4063,7 +4063,37 @@ var RVB = (function () {
     ensure(); n = Math.max(0, Math.floor(Number(n) || 0)); var t = tier(CH, n);
     return pill("ch", { a: t[3], b: t[2], c: t[1], t: "#fff" }, icoHeart(t[1], t[2]), n);
   }
-  return { role: role, agent: agent, bd: bd, gm: gm, admin: admin, level: level, charm: charm, AGENTS: AGENTS, ensure: ensure };
+  /* ===== شارات المستوى الكبيرة (ثروة / جاذبية / VIP): لوحة بإطار لامع + أيقونة بارزة، SVG بدون صور ===== */
+  var VPAL = [[3, "#e9d5ff", "#3b0764", "#9333ea"], [2, "#fff3a3", "#92400e", "#f59e0b"], [1, "#f1f5f9", "#475569", "#94a3b8"]];
+  function plaque(kind, n, size) {
+    ensure(); size = size || 34;
+    var isV = kind === "v", isW = kind === "w";
+    n = Math.max(0, Math.min(999, Math.floor(Number(n) || 0)));
+    var t = isV ? (VPAL.filter(function (x) { return n >= x[0]; })[0] || VPAL[2]) : tier(isW ? LV : CH, n);
+    var c1 = t[1], c2 = t[2], c3 = t[3];
+    var txt = isV ? "VIP " + n : String(n);
+    var H = 34, cy = 19, r = 13.5, px = 3, pw = Math.round(24 + txt.length * (isV ? 9.2 : 11)), cx = px + pw, W = Math.round(cx + r + 3);
+    var i1 = "pq" + (++uid), i2 = i1 + "e", i3 = i1 + "g", i4 = i1 + "k";
+    var o = "<svg class='rvx' viewBox='0 0 " + W + " " + H + "' width='" + (W * size / H).toFixed(1) + "' height='" + size + "' xmlns='http://www.w3.org/2000/svg'><defs>" +
+      g(i1, c3, c2) + "<linearGradient id='" + i2 + "' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#fff7c2'/><stop offset='.5' stop-color='#f5b83a'/><stop offset='1' stop-color='#a85a0c'/></linearGradient>" +
+      g(i3, c1, c3) + "<linearGradient id='" + i4 + "' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#fff3a3'/><stop offset='1' stop-color='#eab308'/></linearGradient></defs>" +
+      "<rect x='" + px + "' y='9' width='" + pw + "' height='20' rx='10' fill='url(#" + i1 + ")' stroke='rgba(255,255,255,.8)' stroke-width='1.2'/>" +
+      "<rect x='" + (px + 3) + "' y='10.4' width='" + (pw - 12) + "' height='6.6' rx='3.3' fill='rgba(255,255,255,.3)'/>" +
+      "<text x='" + ((px + 5 + cx - r + 3) / 2).toFixed(1) + "' y='" + (isV ? 23.6 : 24.4) + "' text-anchor='middle' font-family='system-ui,-apple-system,Segoe UI,Roboto,sans-serif' font-size='" + (isV ? 12 : 15) + "' font-weight='900' font-style='italic' fill='#fff' stroke='" + c2 + "' stroke-width='3' paint-order='stroke' stroke-linejoin='round'>" + txt + "</text>" +
+      "<circle cx='" + cx + "' cy='" + cy + "' r='" + r + "' fill='url(#" + i2 + ")' stroke='#7c2d12' stroke-width='.8'/>" +
+      "<circle cx='" + cx + "' cy='" + cy + "' r='" + (r - 2.6) + "' fill='" + c2 + "' stroke='rgba(255,255,255,.85)' stroke-width='.8'/>";
+    if (isW) {
+      o += "<g transform='translate(" + cx + " " + (cy - 2.2) + ") scale(.86)'><path d='M-6 -4.5h12l3.8 4.2L0 9.6-9.8-.3z' fill='url(#" + i3 + ")' stroke='#fff' stroke-width='.9' stroke-linejoin='round'/><path d='M-9.8-.3h19.6M-3.2-4.5L-5-.3 0 9.6 5-.3 3.2-4.5' fill='none' stroke='rgba(255,255,255,.8)' stroke-width='.7'/></g>";
+    } else if (isV) {
+      o += "<g transform='translate(" + cx + " " + (cy + 0.6) + ") scale(.62)'><path d='M-10-7l5 5 5-9 5 9 5-5-2 14h-16z' fill='url(#" + i4 + ")' stroke='#a16207' stroke-width='1.4' stroke-linejoin='round'/></g>";
+    } else {
+      o += "<g transform='translate(" + (cx - 8.64) + " " + (cy - 9.1) + ") scale(.72)'><path d='M12 21.5C5 16.4 2 12.9 2 8.9 2 6 4.2 3.8 7 3.8c1.9 0 3.7 1 5 2.8 1.3-1.8 3.1-2.8 5-2.8 2.8 0 5 2.2 5 5.1 0 4-3 7.5-10 12.6z' fill='url(#" + i3 + ")' stroke='#fff' stroke-width='1.3' stroke-linejoin='round'/><ellipse cx='8' cy='8.6' rx='2.4' ry='1.5' fill='rgba(255,255,255,.75)' transform='rotate(-30 8 8.6)'/></g>";
+    }
+    if (!isV && n >= 40) o += "<path transform='translate(" + (cx + r - 2) + " " + (cy - r + 3.5) + ")' d='M0-3.4L.9-.9 3.4 0 .9.9 0 3.4-.9.9-3.4 0-.9-.9z' fill='#fff'/>";
+    if (!isV && n >= 80) o += "<g transform='translate(" + cx + " 2.4)'><path d='M-5.5 4.6L-6.4-.2-3 2 0-2.4 3 2 6.4-.2 5.5 4.6z' fill='url(#" + i4 + ")' stroke='#a16207' stroke-width='.6' stroke-linejoin='round'/></g>";
+    return o + "</svg>";
+  }
+  return { role: role, agent: agent, bd: bd, gm: gm, admin: admin, level: level, charm: charm, plaque: plaque, vip: function (n) { return plaque("v", n, 30); }, AGENTS: AGENTS, ensure: ensure };
 })();
 function bdBadgeOf(id) { try { var v = ((cloud && cloud.bdBadges) || {})[id]; return v === true || Number(v) > Date.now(); } catch (e) { return false; } }
 function roleBadgeOf(id, k) { try { var v = ((cloud && cloud.roleBadges) || {})[id]; return !!(v && v[k] === true); } catch (e) { return false; } }
@@ -4399,27 +4429,33 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (blockedByMe) sec += chip("us-unblk", "🔓", "إلغاء الحظر");
       else if (!blockedByThem) sec += chip("us-blk", "🚫", "حظر", "danger");
     }
-    var roleChips = (isOwnerU ? "<span class='rpf-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpf-role m'>🛡️ مشرف</span>" : "") + (agentBadgeOf(id) && !badgeHidden(id, "agent") ? RVB.agent(agentBadgeOf(id)) : "") + (gmBadgeOf(id) && !badgeHidden(id, "gm") ? RVB.gm() : "") + (bdBadgeOf(id) && !badgeHidden(id, "bd") ? RVB.bd() : "") + roleBadgesHTML(id, "s", false) + (u.isAdmin && !badgeHidden(id, "admin") ? RVB.admin() : "") + (badgeHidden(id, "custom") ? "" : ubBadgeHTML(id)) + RVB.charm(ch);
-    openSheet("<div class='rpf'>" +
-      "<div class='rpf-hero'>" +
-        (!mine ? "<button id='us-report' type='button' class='rpf-report'>🚩 إبلاغ</button>" : "") +
-        "<div class='rpf-av'>" + avatarHTML(u, "lg") + "</div>" +
-        "<div class='rpf-name'>" + esc(u.name) + (mine ? " <small>(أنا)</small>" : "") + " " + genderChip(mine ? S.me : u) + "</div>" +
-        idFrameHTML("us-copy", u.specialId) +
-        (roleChips ? "<div class='rpf-roles'>" + roleChips + "</div>" : "") +
+    var rpxSpecials = (agentBadgeOf(id) && !badgeHidden(id, "agent") ? RVB.agent(agentBadgeOf(id)) : "") + (gmBadgeOf(id) && !badgeHidden(id, "gm") ? RVB.gm() : "") + (bdBadgeOf(id) && !badgeHidden(id, "bd") ? RVB.bd() : "") + roleBadgesHTML(id, "s", false) + (u.isAdmin && !badgeHidden(id, "admin") ? RVB.admin() : "") + (badgeHidden(id, "custom") ? "" : ubBadgeHTML(id));
+    var rpxFem = u.gender === "أنثى";
+    var rpxRoles = (isOwnerU ? "<span class='rpx-role o'>👑 مالك الغرفة</span>" : "") + (isModU ? "<span class='rpx-role m'>🛡️ مشرف</span>" : "");
+    var rpxGa = (u.gender || u.age) ? "<span class='rpx-ga " + (rpxFem ? "f" : "m") + "'>" + (u.age ? esc(String(u.age)) : "") + (rpxFem ? "♀" : "♂") + "</span>" : "";
+    var rpxFlag = (u.country && u.country !== "WW") ? "<span class='rpx-flag'>" + flagEmoji(u.country) + "</span>" : "";
+    var rpxBadges = rpxSpecials + rpxRoles + (vip ? RVB.vip(vip) : "") + rpxGa + rpxFlag;
+    var rpxLevels = "<div class='rpx-lvs'>" +
+      "<div class='rpx-lv w'><div class='rpx-lvb'>" + RVB.plaque("w", lvl, 38) + "</div><span>مستوى الثروة</span><em>" + pvShort(u.xp || 0) + "</em></div>" +
+      "<div class='rpx-lv c'><div class='rpx-lvb'>" + RVB.plaque("c", ch, 38) + "</div><span>مستوى الجاذبية</span><em>" + pvShort(u.charm || 0) + "</em></div>" +
+    "</div>";
+    var rpxCopyIco = "<svg viewBox='0 0 24 24' width='15' height='15' aria-hidden='true'><rect x='8.5' y='8.5' width='11.5' height='11.5' rx='2.6' fill='none' stroke='currentColor' stroke-width='2'/><path d='M15.5 8.5V6.6A2.6 2.6 0 0 0 12.9 4H6.6A2.6 2.6 0 0 0 4 6.6v6.3a2.6 2.6 0 0 0 2.6 2.6h1.9' fill='none' stroke='currentColor' stroke-width='2'/></svg>";
+    openSheet("<div class='rpf rpx'>" +
+      (!mine ? "<button id='us-report' type='button' class='rpf-report'>🚩 إبلاغ</button>" : "") +
+      "<div class='rpf-av rpx-av'>" + avatarHTML(u, "lg") + "</div>" +
+      "<div class='rpx-scroll'>" +
+        "<div class='rpx-name'>" + esc(u.name) + (mine ? " <small>(أنا)</small>" : "") + "</div>" +
+        "<button id='us-copy' type='button' class='rpx-id' title='نسخ ID'>" + rpxCopyIco + "<span>" + esc(u.specialId || "—") + "</span><b>ID</b></button>" +
+        (rpxBadges ? "<div class='rpx-badges'>" + rpxBadges + "</div>" : "") +
+        rpxLevels +
         "<div data-habadge='" + esc(id) + "' style='display:flex;justify-content:center'></div>" +
+        "<div id='rpf-agency' data-uid='" + esc(id) + "'></div>" +
+        (u.bio ? "<div class='rpf-bio'>" + esc(u.bio) + "</div>" : "") +
+        (sec ? "<div class='rpf-sec'>" + sec + "</div>" : "") +
       "</div>" +
-      "<div class='rpf-stats'>" +
-        
-        "<div class='rpf-stat s2'><div style='font-size:22px;line-height:1'>💎</div><b>" + ch + "</b><span>الجاذبية</span></div>" +
-        "<div class='rpf-stat s3'><b>" + (vip ? vip : "—") + "</b><span>👑 VIP</span></div>" +
-      "</div>" +
-      "<div id='rpf-agency' data-uid='" + esc(id) + "'></div>" +
-      (u.bio ? "<div class='rpf-bio'>" + esc(u.bio) + "</div>" : "") +
-      (sec ? "<div class='rpf-sec'>" + sec + "</div>" : "") +
       (actions ? "<div class='rpf-actions'>" + actions + "</div>" : "") +
     "</div>");
-    $("sheet").classList.add("prof-sheet");
+    $("sheet").classList.add("prof-sheet", "rpx-sheet");
     haProfileCard(id);
     function h(bid, fn) { var el = $(bid); if (el) el.onclick = fn; }
     h("us-mention", function () { closeSheet(); var d = $("room-dock-input"), inp = $("room-input"); if (!d || !inp) return; d.style.display = "flex"; inp.value = "@" + (u.name || "") + " " + inp.value; setTimeout(function () { inp.focus(); }, 60); });
