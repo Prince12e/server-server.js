@@ -3,7 +3,7 @@ var RB_LABEL={pending:"⏳ قيد المراجعة",approved:"✅ تمت الم�
 /* ===== block 1 ===== */
 firebase.initializeApp({apiKey:"AIzaSyDyx4MBxvRM0L5FrrjVOfVePlKRSxGpMg4",authDomain:"real-voice-aec71.firebaseapp.com",databaseURL:"https://real-voice-aec71-default-rtdb.firebaseio.com",projectId:"real-voice-aec71",storageBucket:"real-voice-aec71.firebasestorage.app",messagingSenderId:"1051527775983",appId:"1:1051527775983:web:ae3794c162184fd56b7d1a"});
 const auth=firebase.auth(), db=firebase.database();
-const $=id=>document.getElementById(id);
+const $=id=>document.getElementById(id)||(console.warn("عنصر ناقص في admin.html: "+id),new Proxy({value:"",checked:false,style:{},dataset:{},files:[],classList:{add(){},remove(){},toggle(){},contains(){return false}}},{get:(t,k)=>k in t?t[k]:()=>{},set:()=>true}));
 const esc=v=>String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const num=n=>Number(n||0).toLocaleString("en-US");
 let TH={},P={},W={},R={},G={},B=[],RP={},SET={},editId=null,FR={},SN={};

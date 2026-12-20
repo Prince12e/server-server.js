@@ -1111,6 +1111,16 @@ async function decideRoomBg(req, res, approve) {
       db.ref("roomBgShots/" + id).remove().catch(() => {});
     }
     audit({ action: approve ? "approveRoomBg" : "rejectRoomBg", adminUid: req.uid, targetUid: rq.uid, note: rq.roomId });
+    /* إشعار للمستخدم داخل التطبيق + إشعار خارجي */
+    try {
+      const rn = String(rq.roomName || "غرفتك"), dd = rq.days || BG_DEFAULT_DAYS;
+      const title = approve ? "تمت الموافقة على خلفية غرفتك 🖼️✅" : "تم رفض خلفية غرفتك ❌";
+      const body = approve
+        ? "خلفية غرفة «" + rn + "» اتفعّلت وبتظهر لكل اللي في الغرفة لمدة " + dd + " يوم 🎉"
+        : "تم رفض صورة خلفية غرفة «" + rn + "»" + (reason ? " — السبب: " + reason : "") + ((rq.heldMain || 0) + (rq.heldBonus || 0) > 0 ? " وتم رجوع العملات لرصيدك." : ".");
+      db.ref("systemMessages/" + rq.uid).push({ type: approve ? "roomBgApproved" : "alert", title, body, roomId: rq.roomId, createdAt: Date.now() }).catch(() => {});
+      pushToUser(rq.uid, title, body).catch(() => {});
+    } catch (_) { /* الإشعار مش لازم يوقف الموافقة */ }
     res.json({ ok: true });
   } catch (e) { console.error("[decideRoomBg]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
 }
