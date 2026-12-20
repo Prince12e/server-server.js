@@ -550,41 +550,8 @@
   };
   var musicState = { roomAudio: null, currentUrl: "", currentTitle: "", playing: false };
 
-  /* ===== 🔊 مؤشر حالة الصوت ظاهر دايماً في الغرفة (الشريط القديم كان مخفي بالـ CSS فمكانش حد شايف الخطأ) ===== */
-  var rvPillTimer = null;
-  function rvVoicePill(st, label) {
-    try {
-      var inRoomNow = !!(typeof UI !== "undefined" && UI && (UI.roomId || UI.floatingRoomId));
-      var el = document.getElementById("rv-voice-pill");
-      if (!el) {
-        if (!document.body) return;
-        el = document.createElement("div"); el.id = "rv-voice-pill";
-        el.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;z-index:2147482000;font:700 11px/1.4 sans-serif;padding:5px 10px;border-radius:14px;color:#fff;max-width:72vw;direction:rtl;box-shadow:0 2px 8px rgba(0,0,0,.5);transition:opacity .4s";
-        el.addEventListener("click", function () {
-          var id = UI.roomId || UI.floatingRoomId; if (!id) return;
-          if (voice.connectionState === VOICE_STATES.CONNECTED) { resumeAllRemoteAudioTracks(); return; }
-          voice.joining = false; RTC_CACHE = {}; joinVoiceChannel(id, "publisher");
-        });
-        document.body.appendChild(el);
-      }
-      if (rvPillTimer) { clearTimeout(rvPillTimer); rvPillTimer = null; }
-      if (!inRoomNow) { el.style.display = "none"; return; }
-      el.style.display = "block"; el.style.opacity = "1";
-      if (st === VOICE_STATES.CONNECTED) {
-        el.style.background = "rgba(22,140,70,.92)"; el.textContent = "🔊 الصوت متصل";
-        rvPillTimer = setTimeout(function () { el.style.opacity = "0"; setTimeout(function () { if (voice.connectionState === VOICE_STATES.CONNECTED) el.style.display = "none"; }, 450); }, 4000);
-      } else if (st === VOICE_STATES.CONNECTING || st === VOICE_STATES.RECONNECTING) {
-        el.style.background = "rgba(190,130,10,.92)"; el.textContent = "⏳ " + (label || "جاري الاتصال بالصوت...");
-      } else if (st === VOICE_STATES.FAILED) {
-        el.style.background = "rgba(190,40,40,.95)"; el.textContent = "⚠️ " + (label || "فشل الاتصال بالصوت") + " — اضغط لإعادة المحاولة";
-      } else {
-        el.style.background = "rgba(90,90,100,.92)"; el.textContent = "🔇 غير متصل بالصوت — اضغط للاتصال";
-      }
-    } catch (e) { /* */ }
-  }
   function setVoiceConnectionState(stateVal, customLabel) {
     voice.connectionState = stateVal;
-    rvVoicePill(stateVal, customLabel);
     var dot = $("voice-status-dot"), txt = $("voice-status-text");
     if (!dot || !txt) return;
     dot.classList.remove("live", "warn", "bad");
@@ -713,17 +680,26 @@
     return m;
   }
   function isRemoteAllowedToSpeak(user) {
-    /* الفلتر ده اتشال: اللي مش قاعد على مقعد أو مكتوم بيوقف نشر صوته من جهازه، فمفيش داعي نمنع الاستقبال (كان بيسكّت الكل) */
-    return true;
+    var room = getRoom(UI.roomId || UI.floatingRoomId);
+    if (!room || !Array.isArray(room.seats)) return true; /* لسه البيانات ماوصلتش: reconcile هيصلحها بعدين */
+    return !!seatedAgoraMap(room)[user.uid];
   }
   function reconcileRemoteAudio() {
     if (!voice.client || !Array.isArray(voice.client.remoteUsers)) return;
+    var room = getRoom(UI.roomId || UI.floatingRoomId);
+    if (!room || !Array.isArray(room.seats)) return;
+    var ok = seatedAgoraMap(room);
     voice.client.remoteUsers.forEach(function (u) {
-      if (!u || !u.hasAudio) return;
-      if (u.audioTrack) {
-        try { u.audioTrack.setVolume(UI.roomSpeakerMuted ? 0 : roomVol()); if (!u.audioTrack.isPlaying) u.audioTrack.play(); } catch (e) { /* */ }
-      } else {
-        subscribeAndPlayRemoteUser(u, "audio");
+      if (!u) return;
+      if (ok[u.uid]) {
+        if (u.hasAudio) {
+          if (u.audioTrack) { try { u.audioTrack.setVolume(UI.roomSpeakerMuted ? 0 : roomVol()); u.audioTrack.play(); } catch (e) { /* */ } }
+          else subscribeAndPlayRemoteUser(u, "audio");
+        }
+      } else if (u.audioTrack) {
+        try { u.audioTrack.stop(); } catch (e) { /* */ }
+        try { var pr = voice.client.unsubscribe(u, "audio"); if (pr && pr.catch) pr.catch(function () { /* */ }); } catch (e) { /* */ }
+        if (voice.speakingNums) delete voice.speakingNums[u.uid];
       }
     });
   }
@@ -792,6 +768,10 @@
         else if (curState === "RECONNECTING") setVoiceConnectionState(VOICE_STATES.RECONNECTING);
         else if (curState === "DISCONNECTED") setVoiceConnectionState(VOICE_STATES.DISCONNECTED);
       });
+      voice.client.on("token-privilege-will-expire", async function () {
+        try { RTC_CACHE = {}; var t = await fetchRtcToken(voice.channel, voice.uidNum, "publisher"); await voice.client.renewToken(t.token); } catch (e) { try { console.error("[voice] renewToken", e); } catch (x) { /* */ } }
+      });
+      voice.client.on("token-privilege-did-expire", function () { if (voice.channel) { var ch = voice.channel; leaveVoiceChannel(true).then(function () { RTC_CACHE = {}; joinVoiceChannel(ch, voice.role); }); } });
       voice.client.on("user-published", async function (user, mediaType) { await subscribeAndPlayRemoteUser(user, mediaType); updateSpeakingIndicators(); });
       voice.client.on("user-unpublished", function (user) {
         if (user && user.audioTrack) { try { user.audioTrack.stop(); } catch (e) { /* */ } }
@@ -1726,7 +1706,7 @@
       if (voice.client.connectionState !== "DISCONNECTED") await leaveVoiceChannel(true);
       if (!UI.roomId && !UI.floatingRoomId) { voice.joining = false; return false; }
       var tokenData = await fetchRtcToken(channelName, targetUid, "publisher");
-      await voice.client.join(AGORA_APP_ID, channelName, tokenData.token, tokenData.uid || targetUid);
+      await voice.client.join(tokenData.appId || AGORA_APP_ID, channelName, tokenData.token, tokenData.uid || targetUid);
       voice.channel = channelName;
       voice.role = desiredRole || "publisher";
       if (Array.isArray(voice.client.remoteUsers)) {
@@ -1749,7 +1729,7 @@
     } finally {
       voice.joining = false;
       /* إعادة محاولة تلقائية (3 مرات) طالما لسه في الغرفة */
-      if (failed && attemptNo < 3 && (UI.roomId === channelName || UI.floatingRoomId === channelName)) {
+      if (failed && attemptNo < 5 && (UI.roomId === channelName || UI.floatingRoomId === channelName)) {
         setTimeout(function () { if (UI.roomId === channelName || UI.floatingRoomId === channelName) joinVoiceChannel(channelName, desiredRole, attemptNo + 1); }, 1500 * (attemptNo + 1));
       }
     }
@@ -2923,7 +2903,7 @@
         cloud.db.ref("deviceUsers/" + dev + "/" + uid).set(Date.now()).catch(function () { /* */ });
       }
       if (gUser.email) cloud.db.ref("users/" + uid + "/email").set(String(gUser.email).toLowerCase()).catch(function () { /* */ });
-      setTimeout(function () { try { rvAskAllPerms().then(function () { rvInitPush(); }); } catch (e) { /* */ } }, 3000);
+      setTimeout(function () { try { rvInitPush(); } catch (e) { /* */ } }, 5000);
       if (RVBAN.ref) { try { RVBAN.ref.off(); } catch (e) { /* */ } }
       RVBAN.ref = cloud.db.ref("bans/" + uid);
       RVBAN.ref.on("value", function (snap) {
@@ -5491,51 +5471,16 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var box = document.createElement("div");
       box.style.cssText = "background:#fff;color:#111;border-radius:14px;padding:22px;max-width:340px;width:100%";
       var t = document.createElement("h3"); t.style.cssText = "margin:0 0 10px;font-size:20px"; t.textContent = "تمكين إذن الإشعارات";
-      var p = document.createElement("p"); p.style.cssText = "margin:0 0 18px;line-height:1.7;color:#333"; p.textContent = "اسمح بالإشعارات عشان صوتك يفضل شغال وإنت في الغرفة، وتوصلك تنبيهات الإدارة وهدية تسجيل الحضور اليومية 🎁";
+      var p = document.createElement("p"); p.style.cssText = "margin:0 0 18px;line-height:1.7;color:#333"; p.textContent = "اسمح بالإشعارات عشان نفكّرك بمكافأة تسجيل الحضور اليومية وتستلم هديتك كل يوم 🎁";
       var row = document.createElement("div"); row.style.cssText = "display:flex;gap:10px;justify-content:flex-start";
       function mk(txt, val, main) {
         var b = document.createElement("button"); b.textContent = txt;
         b.style.cssText = "border:0;background:none;font-size:16px;padding:8px 10px;color:" + (main ? "#7c3aed" : "#888") + ";font-weight:" + (main ? "700" : "400");
         b.onclick = function () { o.remove(); resolve(val); }; return b;
       }
-      row.appendChild(mk("متابعة", true, true));
+      row.appendChild(mk("متابعة", true, true)); row.appendChild(mk("لاحقًا", false, false));
       box.appendChild(t); box.appendChild(p); box.appendChild(row); o.appendChild(box); document.body.appendChild(o);
     });
-  }
-  /* ===== 🎙️ طلب إذن الميكروفون + الإشعارات من كل مستخدم ===== */
-  var RVMIC = { ok: false, p: null, warned: false };
-  function rvAskMic() {
-    if (RVMIC.ok) return Promise.resolve(true);
-    if (RVMIC.p) return RVMIC.p;
-    var pr = (async function () {
-      try {
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
-        try {
-          if (navigator.permissions && navigator.permissions.query) {
-            var st = await navigator.permissions.query({ name: "microphone" });
-            if (st && st.state === "granted") { RVMIC.ok = true; return true; }
-          }
-        } catch (e0) { /* */ }
-        var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e1) { /* */ }
-        RVMIC.ok = true; return true;
-      } catch (e) {
-        if (!RVMIC.warned) { RVMIC.warned = true; try { toast("فعّل إذن الميكروفون من إعدادات التطبيق عشان صوتك يشتغل"); } catch (e2) { /* */ } }
-        return false;
-      }
-    })();
-    RVMIC.p = pr;
-    pr.then(function () { RVMIC.p = null; }, function () { RVMIC.p = null; });
-    return pr;
-  }
-  var RVPERMS = { busy: false };
-  async function rvAskAllPerms() {
-    if (RVPERMS.busy) return; RVPERMS.busy = true;
-    try {
-      await rvAskMic();
-      try { await rvNotifGranted(); } catch (e) { /* */ }
-      try { if (typeof Notification !== "undefined" && Notification.permission === "default" && !rvLN()) Notification.requestPermission(); } catch (e) { /* */ }
-    } finally { RVPERMS.busy = false; }
   }
   async function rvNotifGranted() {
     var LN = rvLN(); if (!LN) return false;
@@ -5545,10 +5490,11 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (RVN.pending) return RVN.pending;
     if (RVN.asked) return false;
     var today = new Date().toDateString();
+    try { if (localStorage.getItem("rv_notif_skip") === today) return false; } catch (e) { /* */ }
     RVN.asked = true;
     RVN.pending = (async function () {
       var yes = await rvConfirmNotif();
-      if (!yes) return false;
+      if (!yes) { try { localStorage.setItem("rv_notif_skip", today); } catch (e) { /* */ } return false; }
       var r = await LN.requestPermissions();
       return !!(r && r.display === "granted");
     })();
@@ -6341,8 +6287,6 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     queueEntryFx(me); /* بنر دخولي أنا (محلي، فوري) */
     syncRoomMusicPlayer(getRoom(id));
     joinVoiceChannel(id, "publisher");
-    try { rvVoicePill(voice.connectionState, ""); } catch (e) { /* */ }
-    try { rvAskAllPerms(); } catch (e) { /* */ }
   }
 
   function minimizeRoom() {
@@ -6444,7 +6388,6 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       toast("\u062a\u0645 \u0625\u0631\u0633\u0627\u0644 \u0637\u0644\u0628 \u0627\u0644\u0645\u0627\u064a\u0643 \u0644\u0644\u0645\u0634\u0631\u0641"); return;
     }
     if (seatIndexOf(r, me) >= 0) { toast("\u0623\u0646\u062a \u0639\u0644\u0649 \u0645\u0642\u0639\u062f \u0628\u0627\u0644\u0641\u0639\u0644"); return; }
-    await rvAskMic();
     UI.pendingSeatActionAt = now();
     var ref = roomRef(r.id).child("seats/" + i + "/uid");
     var res = await ref.transaction(function (c) { return c == null ? me : undefined; });

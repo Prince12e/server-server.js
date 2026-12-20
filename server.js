@@ -171,8 +171,10 @@ function buildRtc(req, res, body, forceAudience) {
     const uid = Number((body && body.uid) || 0) >>> 0;
     if (!channelName) return res.status(400).json({ ok: false, error: "channelName مطلوب" });
     const role = (forceAudience || (body && body.role) === "audience") ? RtcRole.SUBSCRIBER : RtcRole.PUBLISHER;
-    const ttl = 6 * 3600, exp = Math.floor(Date.now() / 1000) + ttl;
-    const token = RtcTokenBuilder.buildTokenWithUid(appId, cert, channelName, uid, role, exp, exp);
+    /* مهم: مكتبة agora-token v2 بتاخد المدة بالثواني من دلوقتي (مش وقت UNIX مطلق).
+       تمرير وقت مطلق كان بيطلّع توكن صلاحيته عشرات السنين → Agora بترفضه → CAN_NOT_GET_GATEWAY_SERVER */
+    const ttl = 6 * 3600;
+    const token = RtcTokenBuilder.buildTokenWithUid(appId, cert, channelName, uid, role, ttl, ttl);
     return res.json({ ok: true, token, appId, uid, channelName, expiresIn: ttl });
   } catch (e) { console.error("[rtc-token]", e); return res.status(500).json({ ok: false, error: "فشل إنشاء تصريح الصوت" }); }
 }
