@@ -1,3 +1,5 @@
+var RBG_ADM={requests:[],catalog:[]};
+var RB_LABEL={pending:"⏳ قيد المراجعة",approved:"✅ تمت الموافقة",rejected:"❌ مرفوضة"};
 /* ===== block 1 ===== */
 firebase.initializeApp({apiKey:"AIzaSyDyx4MBxvRM0L5FrrjVOfVePlKRSxGpMg4",authDomain:"real-voice-aec71.firebaseapp.com",databaseURL:"https://real-voice-aec71-default-rtdb.firebaseio.com",projectId:"real-voice-aec71",storageBucket:"real-voice-aec71.firebasestorage.app",messagingSenderId:"1051527775983",appId:"1:1051527775983:web:ae3794c162184fd56b7d1a"});
 const auth=firebase.auth(), db=firebase.database();
@@ -986,8 +988,8 @@ async function btLoad(){
 })();
 
 /* ===== 🌄 خلفيات الغرف: مراجعة + تغيير بالـ ID + معرض (مباشرة على Firebase) ===== */
-let RBG_ADM={requests:[],catalog:[]};
-const RB_LABEL={pending:"⏳ قيد المراجعة",approved:"✅ تمت الموافقة",rejected:"❌ مرفوضة"};
+
+
 function rbFileToDataUrl(file,max,q){return new Promise((ok,no)=>{
   if(!file||file.type.indexOf("image/")!==0)return no(new Error("اختار صورة صحيحة"));
   const fr=new FileReader();fr.onerror=()=>no(new Error("تعذر قراءة الصورة"));
