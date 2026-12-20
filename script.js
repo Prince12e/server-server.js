@@ -720,16 +720,6 @@
       }
     }
   }
-  /* نبض أمان: كل 3 ثواني نتأكد إن صوت كل متحدث قاعد على مقعد متشترك ومشغّل (لو حصل سباق بين وصول بيانات المقعد وبث الصوت) */
-  setInterval(function () {
-    try {
-      if (document.hidden || (!UI.roomId && !UI.floatingRoomId) || !voice.client || voice.client.connectionState !== "CONNECTED") return;
-      reconcileRemoteAudio();
-      if (Array.isArray(voice.client.remoteUsers)) voice.client.remoteUsers.forEach(function (u) {
-        if (u && u.audioTrack && u.hasAudio && u.audioTrack.isPlaying === false && isRemoteAllowedToSpeak(u)) { try { u.audioTrack.play(); } catch (e) { /* */ } }
-      });
-    } catch (e) { /* */ }
-  }, 3000);
   /* المتصفح/الـ WebView بيمنع تشغيل الصوت قبل أول لمسة — أول لمسة بتفك الحظر */
   (function () {
     function unlock() { try { resumeAllRemoteAudioTracks(); if (musicState && musicState.roomAudio && musicState.roomAudio.paused && musicState.playing) musicState.roomAudio.play().catch(function () { /* */ }); } catch (e) { /* */ } }
@@ -1544,7 +1534,7 @@
         box.innerHTML = '<div style="text-align:center;margin-bottom:10px;background:#111;border:2px solid #333;border-radius:12px;padding:10px">' + (me.bdFrame ? '<img src="' + esc(me.bdFrame.imageUrl) + '" alt="" style="width:100%;height:130px;object-fit:contain">' : '') + '<div>' + RVB.bd() + '</div><div style="font-size:11px;opacity:.65;margin-top:4px">شارة + إطار BD — ' + esc(String(me.bdDays || 15)) + ' يوم</div></div>' +
           '<div style="display:flex;gap:8px"><button id="sa-bd-on" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#f5b700;color:#222;font-weight:800;font-size:15px">تفعيل BD</button>' +
           '<button id="sa-bd-off" type="button" style="flex:1;padding:13px;border:0;border-radius:12px;background:#3a2a2a;color:#fff;font-weight:800;font-size:15px">إلغاء BD</button></div>' +
-          '<div style="margin-top:14px;font-weight:700">فريقي (' + ((me.team || []).length) + '/' + (me.maxBd || 30) + ')</div>' +
+          '<div style="margin-top:14px;font-weight:700">فريقي (' + ((me.team || []).length) + ')</div>' +
           '<div style="font-size:13px">' + ((me.team || []).map(function (m) { return '<div style="padding:7px 0;border-bottom:1px solid #333;display:flex;justify-content:space-between;gap:8px"><span>' + esc(m.name || "مستخدم") + ' — ' + esc(m.specialId || "") + '</span><b style="color:#ffe08a;white-space:nowrap">🏢 فتح ' + (m.agencies || 0) + ' وكالة</b></div>'; }).join("") || '<div style="opacity:.6;padding:6px 0">مفيش BD في فريقك لسه</div>') + '</div>';
         $("sa-bd-on").onclick = function () { setBd(true); };
         $("sa-bd-off").onclick = function () { setBd(false); };
@@ -1690,18 +1680,9 @@
       } while (micSyncAgain);
     } finally { micSyncBusy = false; rvMicNotifSync(); }
   }
-  var agoraFallbackTried = false;
-  function loadAgoraFallback() {
-    if (agoraFallbackTried || global.AgoraRTC) return; agoraFallbackTried = true;
-    try { var sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/agora-rtc-sdk-ng@4.22.0/AgoraRTC_N.js"; document.head.appendChild(sc); } catch (e) { /* */ }
-  }
   async function waitForAgora(ms) {
-    ms = Math.max(ms || 0, 9000);
     var t0 = Date.now();
-    while (!global.AgoraRTC && Date.now() - t0 < ms) {
-      if (Date.now() - t0 > 3000) loadAgoraFallback();   /* المكتبة لسه ما اتحمّلتش (شبكة بطيئة/محجوبة): نجرّب CDN تاني */
-      await new Promise(function (ok) { setTimeout(ok, 200); });
-    }
+    while (!global.AgoraRTC && Date.now() - t0 < ms) await new Promise(function (ok) { setTimeout(ok, 200); });
     return !!global.AgoraRTC;
   }
   async function joinVoiceChannel(channelName, desiredRole, attemptNo) {
@@ -5250,8 +5231,6 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("chat-sub").textContent = u.online ? "متصل" : "غير متصل";
     chatFollow();
     var box = $("chat-msgs");
-    /* لو المستخدم بيحدد/بينسخ نص من الرسائل، منعيدش رسم الشات عشان التحديد ميتلغيش */
-    try { var _sel = window.getSelection && window.getSelection(); if (_sel && !_sel.isCollapsed && _sel.anchorNode && box.contains(_sel.anchorNode)) return; } catch (e) { /* */ }
     var near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     box.innerHTML = (S.dms[id] || []).map(function (m) {
       var mine = m.from === S.me.id;
