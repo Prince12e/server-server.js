@@ -1003,12 +1003,10 @@ async function rbPickImage(urlId,fileId){
 }
 async function rbLoad(){
   try{
-    const [rq,cat]=await Promise.all([db.ref("roomBgRequests").limitToLast(100).once("value"),db.ref("roomBackgroundCatalog").once("value")]);
-    const r=rq.val()||{},c=cat.val()||{};
-    RBG_ADM.requests=Object.keys(r).map(id=>Object.assign({id},r[id])).sort((a,b)=>(a.status==="pending"?0:1)-(b.status==="pending"?0:1)||(b.createdAt||0)-(a.createdAt||0));
-    RBG_ADM.catalog=Object.keys(c).map(id=>Object.assign({id},c[id])).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
-    rbRender();
-  }catch(e){toast("تعذر تحميل خلفيات الغرف — راجع قواعد Firebase")}
+    const d=await callApi("/admin/roomBgList");
+    RBG_ADM.requests=d.requests||[];RBG_ADM.catalog=d.catalog||[];
+  }catch(e){toast("تعذر تحميل خلفيات الغرف: "+(e.message||e.code||e));return}
+  try{rbRender()}catch(e){console.error(e);toast("خطأ في عرض الخلفيات: "+(e.message||e))}
 }
 function rbRender(){
   $("rb-body").innerHTML=(RBG_ADM.requests||[]).map(t=>'<tr><td>'+esc(t.name||"مستخدم")+' <span class="mut">#'+esc(t.specialId||"")+'</span><div class="mut">'+esc(t.roomName||t.roomId)+'</div></td><td>🪙 '+num(t.price)+'<div class="mut">'+esc(t.days)+' يوم</div></td><td>'+new Date(t.createdAt||0).toLocaleString("ar-EG")+'</td><td>'+(RB_LABEL[t.status]||esc(t.status))+(t.reason?'<div class="mut">'+esc(t.reason)+'</div>':'')+'</td><td>'+
@@ -1070,43 +1068,41 @@ async function rbDecide(id,approve,reason){
 $("rb-body").onclick=async e=>{
   const v=e.target.closest("[data-rb-view]"),ok=e.target.closest("[data-rb-ok]"),no=e.target.closest("[data-rb-no]");
   try{
-    if(v){const img=(await db.ref("roomBgShots/"+v.dataset.rbView).once("value")).val();if(!img)return toast("مفيش صورة");return rbShow(img)}
+    if(v){const d=await callApi("/admin/roomBgShot",{id:v.dataset.rbView});if(!d.image)return toast("مفيش صورة");return rbShow(d.image)}
     if(ok){
       if(!await rbAsk("الموافقة على الصورة؟ هتظهر فوراً لكل اللي في الغرفة."))return;
       ok.disabled=true;toast("جاري التنفيذ...");
-      const id=ok.dataset.rbOk,rq=(RBG_ADM.requests||[]).find(x=>x.id===id)||{};
-      await rbDecide(id,true);
-      const chk=(await db.ref("roomBackgrounds/"+rq.roomId).once("value")).val();
-      toast(chk&&chk.image?"✅ تمت الموافقة والخلفية اتفعّلت في الغرفة":"⚠️ اتسجلت الموافقة لكن الخلفية ما اتكتبتش — راجع قواعد Firebase");
-      rbLoad();
+      await callApi("/admin/roomBgApprove",{id:ok.dataset.rbOk});
+      toast("✅ تمت الموافقة والخلفية اتفعّلت في الغرفة");rbLoad();
     }
     if(no){
       const r=await rbAsk("رفض الصورة؟ العملات هترجع للمستخدم.",true);if(r===null)return;
-      no.disabled=true;toast("جاري التنفيذ...");await rbDecide(no.dataset.rbNo,false,r);toast("تم الرفض ورجوع العملات");rbLoad();
+      no.disabled=true;toast("جاري التنفيذ...");await callApi("/admin/roomBgReject",{id:no.dataset.rbNo,reason:r});toast("تم الرفض ورجوع العملات");rbLoad();
     }
   }catch(err){toast("❌ تعذر التنفيذ: "+(err.message||err.code));rbLoad()}
 };
-$("rb-set").onclick=async()=>{try{
-  const room=await rbFindRoom($("rb-room").value);if(!room)return toast("مفيش غرفة بالـ ID ده");
+$("rb-set").onclick=async()=>{const btn=$("rb-set");btn.disabled=true;try{
+  const room=$("rb-room").value.trim();if(!room)return toast("اكتب ID الغرفة");
   const image=await rbPickImage("rb-url","rb-file");
-  await rbLive(room.id,image,Number($("rb-days").value)||15,{source:"admin",price:0});
-  audit({action:"setRoomBg",note:room.id}).catch(()=>{});
-  toast("تم تغيير خلفية «"+(room.name||room.id)+"» ✅");$("rb-file").value="";
-}catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}};
+  toast("جاري التطبيق...");
+  const d=await callApi("/admin/roomBgSet",{room,image,days:Number($("rb-days").value)||15});
+  toast("تم تغيير خلفية «"+(d.roomName||d.roomId)+"» ✅");$("rb-file").value="";
+}catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}finally{btn.disabled=false}};
 $("rb-clear").onclick=async()=>{try{
-  const room=await rbFindRoom($("rb-room").value);if(!room)return toast("مفيش غرفة بالـ ID ده");if(!await rbAsk("مسح خلفية الغرفة؟"))return;
-  await db.ref("roomBackgrounds/"+room.id).remove();toast("تم مسح الخلفية من «"+(room.name||"الغرفة")+"»");
+  const room=$("rb-room").value.trim();if(!room)return toast("اكتب ID الغرفة");if(!await rbAsk("مسح خلفية الغرفة؟"))return;
+  const d=await callApi("/admin/roomBgClear",{room});toast("تم مسح الخلفية من «"+(d.roomName||"الغرفة")+"»");
 }catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}};
-$("rbc-add").onclick=async()=>{try{
+$("rbc-add").onclick=async()=>{const btn=$("rbc-add");btn.disabled=true;try{
   const image=await rbPickImage("rbc-url","rbc-file");
-  await db.ref("roomBackgroundCatalog").push({name:($("rbc-name").value.trim()||"خلفية جديدة").slice(0,40),price:Math.max(0,Math.floor(Number($("rbc-price").value)||0)),days:Math.max(1,Math.floor(Number($("rbc-days").value)||15)),image,active:true,order:0,createdAt:Date.now()});
+  toast("جاري الإضافة...");
+  await callApi("/admin/roomBgCatalogAdd",{name:$("rbc-name").value.trim()||"خلفية جديدة",price:Math.max(0,Math.floor(Number($("rbc-price").value)||0)),days:Math.max(1,Math.floor(Number($("rbc-days").value)||15)),image});
   toast("تمت الإضافة للمعرض ✅");$("rbc-file").value="";$("rbc-url").value="";$("rbc-name").value="";rbLoad();
-}catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}};
+}catch(e){toast("تعذر التنفيذ: "+(e.message||e.code))}finally{btn.disabled=false}};
 $("rbc-body").onclick=async e=>{
   const tg=e.target.closest("[data-rbc-tg]"),del=e.target.closest("[data-rbc-del]");
   try{
-    if(tg){const c=(RBG_ADM.catalog||[]).find(x=>x.id===tg.dataset.rbcTg);await db.ref("roomBackgroundCatalog/"+tg.dataset.rbcTg+"/active").set(!!(c&&c.active===false));rbLoad()}
-    if(del){if(!await rbAsk("حذف الخلفية من المعرض؟"))return;await db.ref("roomBackgroundCatalog/"+del.dataset.rbcDel).remove();rbLoad()}
+    if(tg){const c=(RBG_ADM.catalog||[]).find(x=>x.id===tg.dataset.rbcTg);await callApi("/admin/roomBgCatalogUpdate",{id:tg.dataset.rbcTg,active:!!(c&&c.active===false)});rbLoad()}
+    if(del){if(!await rbAsk("حذف الخلفية من المعرض؟"))return;await callApi("/admin/roomBgCatalogDelete",{id:del.dataset.rbcDel});rbLoad()}
   }catch(err){toast("تعذر التنفيذ: "+(err.message||err.code))}
 };
 
