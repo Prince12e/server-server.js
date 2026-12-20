@@ -362,6 +362,16 @@
         <div class="row mt10"><button class="btn bad" id="lt-go" type="button">💎 صفّر ماسات التارجت</button></div>
         <div id="lt-status" class="mut mt8"></div>
       </div>
+      <div class="card"><h2>🏆 تصفير كاس الغرفة</h2>
+        <p class="mut">بيصفّر الرقم اللي فوق صورة الغرفة (كاس روم) وقائمة المساهمات. اكتب ID الغرفة أو ID صاحبها، أو سيبه فاضي لكل الغرف.</p>
+        <label class="mt8">ID غرفة أو صاحبها (اختياري — فاضي = كل الغرف)<input id="rcup-room" type="text" autocomplete="off" /></label>
+        <label class="mt8">النطاق<select id="rcup-scope"><option value="day">اليومي بس (الرقم الظاهر فوق الغرفة)</option><option value="all">كل الفترات + كاس الهدايا</option></select></label>
+        <div class="row mt10"><button class="btn" id="rcup-preview" type="button">👁️ معاينة (من غير تنفيذ)</button></div>
+        <div id="rcup-info" class="mut mt8"></div>
+        <label class="mt10">اكتب كلمة <b>تصفير</b> للتأكيد<input id="rcup-confirm" type="text" autocomplete="off" placeholder="تصفير" /></label>
+        <div class="row mt10"><button class="btn bad" id="rcup-go" type="button">🏆 صفّر الكاس</button></div>
+        <div id="rcup-status" class="mut mt8"></div>
+      </div>
     </section>
     <section data-sec="resetcoins" class="hidden">
       <div class="card"><h2>🧹 تصفير العملات</h2>

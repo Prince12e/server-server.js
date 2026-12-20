@@ -1515,6 +1515,60 @@ app.post("/admin/resetHostTargets", auth, adminOnly, async (req, res) => {
     res.json({ ok: true, dryRun: dry, scope, month, single: !!only, hosts: hosts.size, targetRows: rows, totalDiamonds });
   } catch (e) { console.error("[resetHostTargets]", e); res.status(500).json({ ok: false, error: "تعذر تصفير التارجت" + (e && e.message ? " — " + String(e.message).slice(0, 160) : "") }); }
 });
+/* 🏆 تصفير كاس الغرفة (الرقم اللي فوق صورة الغرفة + قائمة المساهمات) — أدمن بس.
+   room = ID الغرفة أو ID صاحبها (فاضي = كل الغرف). scope: "day" = اليومي بس | "all" = كل الفترات + كاس الهدايا (giftTotal/giftSenders). dryRun=true للمعاينة */
+async function allRoomIds() {
+  try {
+    const url = String((admin.app().options || {}).databaseURL || "").replace(/\/$/, "");
+    const tok = (await admin.app().options.credential.getAccessToken()).access_token;
+    const r = await fetch(url + "/rooms.json?shallow=true&access_token=" + encodeURIComponent(tok));
+    const j = await r.json();
+    if (j && typeof j === "object" && !j.error) return Object.keys(j);
+  } catch (e) { console.error("[allRoomIds shallow]", e && e.message); }
+  return Object.keys((await db.ref("rooms").once("value")).val() || {});
+}
+app.post("/admin/resetRoomCup", auth, adminOnly, async (req, res) => {
+  try {
+    const b = req.body || {}, dry = b.dryRun === true, scope = b.scope === "all" ? "all" : "day";
+    if (!dry && String(b.confirm || "") !== "تصفير") return res.status(400).json({ ok: false, error: "اكتب كلمة التأكيد: تصفير" });
+    let ids = null, ownerName = "";
+    const q = String(b.room == null ? "" : b.room).trim();
+    if (q) {
+      if (/[.#$\[\]\/]/.test(q)) return res.status(400).json({ ok: false, error: "ID غير صالح" });
+      if ((await db.ref("rooms/" + q + "/owner").once("value")).exists()) ids = [q];
+      else {
+        const u = await findUserByAny(q);
+        if (!u) return res.status(404).json({ ok: false, error: "مفيش غرفة ولا مستخدم بالـ ID ده" });
+        const rs = (await db.ref("rooms").orderByChild("owner").equalTo(u.uid).once("value")).val() || {};
+        ids = Object.keys(rs);
+        if (!ids.length) return res.status(404).json({ ok: false, error: "المستخدم ده معندوش غرفة" });
+        ownerName = (await userBrief(u.uid)).name || "";
+      }
+    }
+    const dKey = rankKeys().d, up = {};
+    let total = 0;
+    const roomIds = ids || await allRoomIds();
+    const rankRoom = (await db.ref("rankings/room").once("value")).val() || {};
+    if (scope === "all") {
+      if (ids) { for (const k of Object.keys(rankRoom)) for (const id of ids) if (rankRoom[k] && rankRoom[k][id] != null) { up["rankings/room/" + k + "/" + id] = null; total += Number(rankRoom[k][id]) || 0; } }
+      else { for (const k of Object.keys(rankRoom)) for (const id of Object.keys(rankRoom[k] || {})) total += Number(rankRoom[k][id]) || 0; up["rankings/room"] = null; }
+      for (const id of roomIds) { up["rankings/rc/" + id] = null; up["rooms/" + id + "/giftTotal"] = null; up["rooms/" + id + "/giftSenders"] = null; }
+    } else {
+      const day = rankRoom[dKey] || {};
+      if (ids) { for (const id of ids) if (day[id] != null) { up["rankings/room/" + dKey + "/" + id] = null; total += Number(day[id]) || 0; } }
+      else { for (const id of Object.keys(day)) total += Number(day[id]) || 0; up["rankings/room/" + dKey] = null; }
+      for (const id of roomIds) up["rankings/rc/" + id + "/" + dKey] = null;
+    }
+    const rooms = roomIds.length;
+    if (!dry) {
+      const keys = Object.keys(up);
+      for (let i = 0; i < keys.length; i += 300) { const part = {}; keys.slice(i, i + 300).forEach((k) => { part[k] = up[k]; }); await db.ref().update(part); }
+      rkCache.clear();
+      audit({ action: "resetRoomCup", adminUid: req.uid, note: "scope=" + scope + " rooms=" + rooms + (q ? " target=" + q : "") });
+    }
+    res.json({ ok: true, dryRun: dry, scope, rooms, total, single: !!ids, ownerName });
+  } catch (e) { console.error("[resetRoomCup]", e); res.status(500).json({ ok: false, error: "تعذر تصفير الكاس" + (e && e.message ? " — " + String(e.message).slice(0, 160) : "") }); }
+});
 app.post("/admin/agentList", auth, adminOnly, async (_req, res) => {
   try {
     const all = (await db.ref("agents").once("value")).val() || {};

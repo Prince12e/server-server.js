@@ -116,7 +116,7 @@ function coins(uid,sign){
   });
 }
 function changeId(uid){
-  const v=$("i_"+uid).value.trim();if(!/^\d{7}$/.test(v))return toast("ID يجب أن يكون 7 أرقام");
+  const v=$("i_"+uid).value.trim();if(!/^\d{7,8}$/.test(v))return toast("ID يجب أن يكون 7 أو 8 أرقام");
   if(Object.keys(P).some(u=>u!==uid&&String((P[u]||{}).specialId)===v))return toast("هذا الـ ID مستخدم");
   run(async()=>{const old=(P[uid]||{}).specialId||"";
     await db.ref().update({["publicProfiles/"+uid+"/specialId"]:v,["users/"+uid+"/specialId"]:v});
@@ -728,6 +728,16 @@ async function callApi(path,body){
     const b=$("lt-go");b.disabled=true;
     try{const d=await callApi("/admin/resetHostTargets",Object.assign({confirm:"تصفير"},ltBody()));$("lt-status").textContent="✅ تم — "+ltFmt(d);$("lt-confirm").value="";toast("تم تصفير ماسات التارجت 💎")}
     catch(e){$("lt-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
+    b.disabled=false};
+  const rcBody=()=>({room:$("rcup-room").value.trim(),scope:$("rcup-scope").value});
+  const rcFmt=d=>"غرف: "+num(d.rooms)+(d.ownerName?" ("+d.ownerName+")":"")+" — إجمالي الكاس: "+num(d.total);
+  $("rcup-preview").onclick=async()=>{try{$("rcup-info").textContent="جاري الحساب...";const d=await callApi("/admin/resetRoomCup",Object.assign({dryRun:true},rcBody()));$("rcup-info").textContent=rcFmt(d)}catch(e){$("rcup-info").textContent="خطأ: "+(e.message||"")}};
+  $("rcup-go").onclick=async()=>{
+    if($("rcup-confirm").value.trim()!=="تصفير"){toast("اكتب كلمة تصفير للتأكيد");return}
+    if(!confirm("متأكد؟ هيتم تصفير كاس الغرفة ومفيش رجوع."))return;
+    const b=$("rcup-go");b.disabled=true;
+    try{const d=await callApi("/admin/resetRoomCup",Object.assign({confirm:"تصفير"},rcBody()));$("rcup-status").textContent="✅ تم — "+rcFmt(d);$("rcup-confirm").value="";toast("تم تصفير الكاس 🏆")}
+    catch(e){$("rcup-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
     b.disabled=false};
 })();
 /* ===== 🏅 REAL VOICE badges: وكلاء الشحن + مستوى الثروة + الجاذبية (SVG/CSS بدون صور) ===== */
