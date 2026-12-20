@@ -2699,6 +2699,35 @@ app.post("/admin/fixDuplicateIds", auth, adminOnly, async (req, res) => {
     res.json({ ok: true, fixed: out.length, items: out.slice(0, 100) });
   } catch (e) { console.error("[fixDuplicateIds]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
 });
+/* 🗑️ حذف الحساب نهائياً (من الإعدادات ← الحساب). بيمسح بيانات المستخدم وبيحذف حساب الدخول.
+   بيسيب: الحظر (bans / الأجهزة) عشان محدش يهرب من حظر بحذف حسابه. */
+app.post("/deleteAccount", auth, async (req, res) => {
+  const uid = req.uid;
+  try {
+    if (String((req.body && req.body.confirm) || "").trim() !== "حذف") return res.status(400).json({ ok: false, error: "اكتب كلمة «حذف» للتأكيد" });
+    const u = (await db.ref("users/" + uid).once("value")).val() || {};
+    if (u.isAdmin === true || u.isSuperAdmin === true || u.isGM === true) return res.status(403).json({ ok: false, error: "حسابات الإدارة ما تتحذفش من هنا — تواصل مع المالك" });
+    const ag = (await db.ref("agents/" + uid).once("value")).val();
+    if (u.isAgent === true || (ag && ag.active === true)) return res.status(403).json({ ok: false, error: "حسابك وكيل شحن — اطلب من الإدارة إلغاء الوكالة الأول" });
+    const up = {};
+    /* الغرف اللي يملكها + خلفياتها */
+    const rooms = (await db.ref("rooms").orderByChild("owner").equalTo(uid).once("value")).val() || {};
+    Object.keys(rooms).forEach((rid) => { up["rooms/" + rid] = null; up["roomBackgrounds/" + rid] = null; });
+    /* طلبات خلفية معلّقة */
+    const bgs = (await db.ref("roomBgRequests").orderByChild("uid").equalTo(uid).once("value")).val() || {};
+    Object.keys(bgs).forEach((id) => { up["roomBgRequests/" + id] = null; up["roomBgShots/" + id] = null; });
+    /* بياناته */
+    ["users", "publicProfiles", "userRoomIndex", "notifications", "systemMessages", "userDms", "checkinLog", "checkinLogs", "luckyTx", "userTopups",
+      "userBadges", "userBadgeOwn", "userBadgeHide", "pushTokens", "economy/wallets"].forEach((n) => { up[n + "/" + uid] = null; });
+    /* تنضيف الإشارات المتبادلة عند الناس التانية */
+    const back = { friends: "friends", followers: "following", following: "followers", friendRequestsSent: "friendRequestsReceived", friendRequestsReceived: "friendRequestsSent", blockedUsers: "blockedBy", blockedBy: "blockedUsers" };
+    Object.keys(back).forEach((k) => { const m = u[k]; if (m && typeof m === "object") Object.keys(m).forEach((o) => { if (o && o !== uid) up["users/" + o + "/" + back[k] + "/" + uid] = null; }); });
+    await db.ref().update(up);
+    try { await admin.auth().deleteUser(uid); } catch (e) { if (!e || e.code !== "auth/user-not-found") throw e; }
+    audit({ action: "deleteAccount", adminUid: uid, targetUid: uid, note: String(u.name || "") });
+    res.json({ ok: true });
+  } catch (e) { console.error("[deleteAccount]", e); res.status(500).json({ ok: false, error: "تعذر حذف الحساب — حاول تاني" }); }
+});
 /* 🆔 تعبئة الـ IDs الناقصة: بيصلّح المستخدمين اللي ظاهرلهم «—» (ID مش موجود في publicProfiles أو مش متسجّل خالص).
    - عنده ID في users بس مش في publicProfiles → ينسخه
    - عنده ID في publicProfiles بس مش في users → ينسخه
@@ -2722,6 +2751,7 @@ app.post("/admin/fillMissingIds", auth, adminOnly, async (req, res) => {
       else if (pub) plan.push({ uid, kind: "copyToUser", id: pub, name: all[uid].name || "" });
       else plan.push({ uid, kind: "assign", id: "", name: all[uid].name || "" });
     }
+    plan.sort((a, b) => (a.kind === "assign" ? 1 : 0) - (b.kind === "assign" ? 1 : 0) || (Number((all[a.uid] || {}).createdAt) || Infinity) - (Number((all[b.uid] || {}).createdAt) || Infinity));
     const summary = { copyToPublic: 0, copyToUser: 0, assign: 0 };
     plan.forEach((p) => { summary[p.kind]++; });
     if (dry) return res.json({ ok: true, dryRun: true, total: plan.length, summary, sample: plan.slice(0, 40) });

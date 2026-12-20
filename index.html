@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="REAL VOICE" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="preload" as="script" href="./script.js?v=192" />
+  <link rel="preload" as="script" href="./script.js?v=193" />
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 
@@ -2728,56 +2728,6 @@ img.pf2-wi{width:46px;height:46px;object-fit:contain;flex:0 0 46px;filter:drop-s
 <style id="rv-avatar-tap">#pf-avatar{cursor:pointer}</style>
 <style>/* rv-perf: أخف داخل الغرفة */#room-view *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}#room-view #room-seats .seat.speak::before{filter:none!important}</style>
 
-<style id="rpx-style">
-/* ===== بروفايل المستخدم داخل الغرفة — تصميم جديد (الصورة بتطلع فوق الشيت، المستويات باينة بشارات) ===== */
-#sheet.prof-sheet.rpx-sheet{overflow:visible!important;padding:0!important;max-height:none!important;border:0!important;border-top:1px solid rgba(255,255,255,.1)!important;border-radius:26px 26px 0 0!important;background:linear-gradient(180deg,#2a2530 0%,#1c1b20 38%,#131316 100%)!important;box-shadow:0 -12px 44px rgba(0,0,0,.6),0 -1px 0 rgba(255,255,255,.06) inset!important}
-#sheet.rpx-sheet .sheet-handle{display:none}
-#sheet.prof-sheet.rpx-sheet{visibility:hidden;transition:transform .22s ease,visibility 0s linear .22s}
-#sheet.prof-sheet.rpx-sheet.open{visibility:visible;transition:transform .22s ease,visibility 0s}
-#sheet.rpx-sheet .rpx{position:relative;display:flex;flex-direction:column;padding-bottom:var(--safe-bot,0px)}
-#sheet.rpx-sheet .rpx .rpf-report{top:12px;right:14px;z-index:5}
-#sheet.rpx-sheet .rpx-av.rpf-av{display:flex;justify-content:center;margin:-56px auto 6px!important;position:relative;z-index:4;flex:none}
-#sheet.rpx-sheet .rpx-av .avatar.lg:not(#_):not(#_):not(#_){width:108px!important;height:108px!important;min-width:108px!important;min-height:108px!important;max-width:108px!important;max-height:108px!important;border-radius:50%!important;border:4px solid #fff!important;background:#26232b;box-shadow:0 8px 24px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.25)!important}
-#sheet.rpx-sheet .rpx-av .avatar.lg.has-profile-frame:not(#_):not(#_):not(#_){border:0!important;background:transparent!important;box-shadow:none!important}
-#sheet.rpx-sheet .rpx-scroll{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;max-height:calc(86vh - 238px);max-height:calc(86dvh - 238px);padding:2px 14px 10px;text-align:center;min-height:0}
-#sheet.rpx-sheet .rpx-name{font-size:25px;font-weight:900;line-height:1.25;color:#fff;margin-top:4px;word-break:break-word;text-shadow:0 2px 10px rgba(0,0,0,.45)}
-#sheet.rpx-sheet .rpx-name small{font-size:12px;font-weight:700;opacity:.55}
-#sheet.rpx-sheet .rpx-id{display:inline-flex;align-items:center;gap:7px;direction:ltr;margin:7px auto 2px;padding:4px 6px 4px 12px;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.9);font:700 15px/1 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;letter-spacing:.3px;cursor:pointer}
-#sheet.rpx-sheet .rpx-id svg{opacity:.8;flex:none}
-#sheet.rpx-sheet .rpx-id b{display:inline-block;padding:3px 6px;border-radius:6px;background:linear-gradient(180deg,#ffe27a,#f5b301);color:#3b2400;font-size:11px;font-weight:900;line-height:1;letter-spacing:.4px}
-#sheet.rpx-sheet .rpx-id:active{transform:scale(.96)}
-#sheet.rpx-sheet .rpx-badges{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin:10px auto 4px;direction:ltr}
-#sheet.rpx-sheet .rpx-badges .rvx{display:block;flex:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
-#sheet.rpx-sheet .rpx-role{display:inline-flex;align-items:center;height:26px;padding:0 12px;border-radius:999px;font-size:12px;font-weight:800;color:#fff;direction:rtl;box-shadow:0 2px 6px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.3)}
-#sheet.rpx-sheet .rpx-role.o{background:linear-gradient(135deg,#f59e0b,#b45309);color:#fff8e1}
-#sheet.rpx-sheet .rpx-role.m{background:linear-gradient(135deg,#22d3ee,#0e7490);color:#042f3a}
-#sheet.rpx-sheet .rpx-ga{display:inline-flex;align-items:center;gap:2px;height:26px;padding:0 11px;border-radius:999px;font-size:13px;font-weight:900;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.35)}
-#sheet.rpx-sheet .rpx-ga.m{background:linear-gradient(135deg,#60a5fa,#2563eb)}
-#sheet.rpx-sheet .rpx-ga.f{background:linear-gradient(135deg,#f9a8d4,#db2777)}
-#sheet.rpx-sheet .rpx-flag{display:inline-flex;align-items:center;justify-content:center;height:26px;min-width:34px;padding:0 6px;border-radius:7px;background:rgba(255,255,255,.1);font-size:17px;line-height:1}
-#sheet.rpx-sheet .rpx-lvs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 2px 8px}
-#sheet.rpx-sheet .rpx-lv{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 6px 10px;border-radius:18px;border:1px solid rgba(255,255,255,.1);overflow:hidden}
-#sheet.rpx-sheet .rpx-lv:before{content:"";position:absolute;inset:0;opacity:.9;pointer-events:none}
-#sheet.rpx-sheet .rpx-lv.w{background:linear-gradient(160deg,rgba(14,116,144,.55),rgba(15,23,42,.85))}
-#sheet.rpx-sheet .rpx-lv.c{background:linear-gradient(160deg,rgba(190,24,93,.5),rgba(30,10,30,.85))}
-#sheet.rpx-sheet .rpx-lv.w:before{background:radial-gradient(circle at 50% 0%,rgba(103,232,249,.28),transparent 65%)}
-#sheet.rpx-sheet .rpx-lv.c:before{background:radial-gradient(circle at 50% 0%,rgba(249,168,212,.3),transparent 65%)}
-#sheet.rpx-sheet .rpx-lvb{position:relative;direction:ltr;display:flex;justify-content:center;min-height:38px}
-#sheet.rpx-sheet .rpx-lvb .rvx{display:block;filter:drop-shadow(0 3px 5px rgba(0,0,0,.55))}
-#sheet.rpx-sheet .rpx-lv span{position:relative;font-size:12.5px;font-weight:800;color:rgba(255,255,255,.92)}
-#sheet.rpx-sheet .rpx-lv em{position:relative;font-style:normal;font-size:11.5px;font-weight:700;color:rgba(255,255,255,.55);direction:ltr}
-#sheet.rpx-sheet #rpf-agency:empty{display:none}
-#sheet.rpx-sheet #rpf-agency{margin-top:6px}
-#sheet.rpx-sheet .rpf-bio{margin:8px 0 6px!important}
-#sheet.rpx-sheet .rpf-sec{padding:6px 0 4px!important;justify-content:center}
-#sheet.rpx-sheet .rpf-actions{flex:none;border-top:1px solid rgba(255,255,255,.08);background:rgba(0,0,0,.28);border-radius:0}
-@media (max-height:640px){
-  #sheet.rpx-sheet .rpx-av .avatar.lg:not(#_):not(#_):not(#_){width:88px!important;height:88px!important;min-width:88px!important;min-height:88px!important;max-width:88px!important;max-height:88px!important}
-  #sheet.rpx-sheet .rpx-av.rpf-av{margin-top:-46px!important}
-  #sheet.rpx-sheet .rpx-name{font-size:21px}
-  #sheet.rpx-sheet .rpx-scroll{max-height:calc(86vh - 210px);max-height:calc(86dvh - 210px)}
-}
-</style>
 </head>
 <body>
   <div id="splash-screen">
@@ -3076,6 +3026,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
           <div><div class="set3-ttl">الحساب</div><div class="set3-grp">
             <button class="set3-row" id="ps-edit" type="button"><i class="ic" style="--a:#38bdf8;--b:#0b7bd0;--c:#064e8a">✏️</i><span class="tx">تعديل الملف الشخصي<small>الاسم والصورة والنبذة</small></span><i class="go">‹</i></button>
             <button class="set3-row" id="ps-link" type="button"><i class="ic" style="--a:#34d399;--b:#059669;--c:#065f46">🔗</i><span class="tx">ربط الحساب<small>اربط Google و Facebook بنفس الحساب</small></span><i class="go">‹</i></button>
+            <button class="set3-row" id="ps-delete" type="button"><i class="ic" style="--a:#ff7070;--b:#d62839;--c:#7a1020">🗑️</i><span class="tx">حذف الحساب<small>مسح حسابك وبياناتك نهائياً</small></span><i class="go">‹</i></button>
           </div></div>
           <div><div class="set3-ttl">الإشعارات والخصوصية</div><div class="set3-grp">
             <label class="set3-row"><i class="ic" style="--a:#fbbf24;--b:#d97706;--c:#7c3a04">🔔</i><span class="tx">الإشعارات<small>استقبال إشعارات التطبيق</small></span><input type="checkbox" class="sw3" id="ps-notif"></label>
@@ -3646,7 +3597,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 #chat-msgs .dm-bubble.me{min-height:0;padding:8px 12px;color:#fff;background:var(--brand-grad)}
 #chat-msgs .dm-bubble{max-width:74%}
 </style>
-<script src="./script.js?v=192"></script>
+<script src="./script.js?v=193"></script>
   <script src="./teenpatti.js?v=6"></script>
   <script src="./games.js?v=18"></script>
 <script src="./crash.js?v=11"></script>
