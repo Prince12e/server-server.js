@@ -66,6 +66,11 @@
     <section data-sec="users" class="hidden"><div class="card">
       <h2>👥 المستخدمون</h2>
       <input id="u-q" placeholder="ابحث بالاسم أو ID أو UID..." />
+      <div class="card" style="margin-bottom:12px"><h3>🆔 إصلاح الـ IDs الناقصة</h3>
+        <div class="mut" style="margin-bottom:8px">المستخدم اللي ظاهر عنده «—» بدل رقم الـ ID. «معاينة» بتعرض العدد بس، و«تنفيذ» بيكتب الـ IDs لكل المستخدمين الناقصين.</div>
+        <div class="row"><button class="btn ghost" id="fid-prev" type="button">🔍 معاينة</button> <button class="btn ok" id="fid-run" type="button">✅ تنفيذ الإصلاح</button></div>
+        <div class="mut" id="fid-out" style="margin-top:8px"></div>
+      </div>
       <div class="scroll"><table><thead><tr><th>المستخدم</th><th>ID</th><th>الرصيد</th><th>منح / خصم عملات</th><th>تغيير ID</th><th>حظر</th></tr></thead><tbody id="u-body"></tbody></table></div>
     </div></section>
 
@@ -763,7 +768,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
 <script src="./roomframes.js?v=4"></script>
-<script src="./admin.js?v=5"></script>
+<script src="./admin.js?v=6"></script>
 <script src="./admin-ui.js?v=1"></script>
 </body>
 </html>

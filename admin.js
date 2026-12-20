@@ -1606,3 +1606,11 @@ $("org-box").onclick=async e=>{
   }catch(err){toast(err.message||"تعذر التحميل")}
   b.disabled=false;
 };
+
+/* ===== إصلاح الـ IDs الناقصة ===== */
+(function(){
+  const out=m=>{$("fid-out").textContent=m};
+  const fmt=d=>"إجمالي: "+(d.total!=null?d.total:d.fixed)+" — نسخ لـ publicProfiles: "+d.summary.copyToPublic+" • نسخ لـ users: "+d.summary.copyToUser+" • ID جديد: "+d.summary.assign;
+  $("fid-prev").onclick=async()=>{try{out("جاري الفحص...");const d=await callApi("/admin/fillMissingIds",{dryRun:true});out(d.total?fmt(d):"✅ كل المستخدمين عندهم ID")}catch(e){out("❌ "+(e.message||e))}};
+  $("fid-run").onclick=async()=>{try{if(!await rbAsk("تنفيذ إصلاح الـ IDs الناقصة لكل المستخدمين؟"))return;out("جاري التنفيذ...");const d=await callApi("/admin/fillMissingIds",{dryRun:false});out("✅ تم — "+fmt(d));toast("تم إصلاح "+d.fixed+" ID ✅")}catch(e){out("❌ "+(e.message||e))}};
+})();

@@ -2699,6 +2699,55 @@ app.post("/admin/fixDuplicateIds", auth, adminOnly, async (req, res) => {
     res.json({ ok: true, fixed: out.length, items: out.slice(0, 100) });
   } catch (e) { console.error("[fixDuplicateIds]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
 });
+/* 🆔 تعبئة الـ IDs الناقصة: بيصلّح المستخدمين اللي ظاهرلهم «—» (ID مش موجود في publicProfiles أو مش متسجّل خالص).
+   - عنده ID في users بس مش في publicProfiles → ينسخه
+   - عنده ID في publicProfiles بس مش في users → ينسخه
+   - مفيش ID خالص → ياخد رقم جديد من العداد
+   dryRun=true (الافتراضي) للمعاينة بس */
+app.post("/admin/fillMissingIds", auth, adminOnly, async (req, res) => {
+  try {
+    const dry = !(req.body && req.body.dryRun === false);
+    const all = (await db.ref("users").once("value")).val() || {};
+    const pubs = (await db.ref("publicProfiles").once("value")).val() || {};
+    const okId = (v) => { v = String(v == null ? "" : v).trim(); return /^\d{3,10}$/.test(v) ? v : ""; };
+    const used = new Set();
+    Object.keys(all).forEach((u) => { const a = okId(all[u] && all[u].specialId), b = okId(pubs[u] && pubs[u].specialId); if (a) used.add(a); if (b) used.add(b); });
+    Object.keys(pubs).forEach((u) => { const b = okId(pubs[u] && pubs[u].specialId); if (b) used.add(b); });
+    const plan = [];
+    for (const uid of Object.keys(all)) {
+      if (!all[uid] || typeof all[uid] !== "object") continue;
+      const own = okId(all[uid].specialId), pub = okId(pubs[uid] && pubs[uid].specialId);
+      if (own && pub === own) continue;
+      if (own) plan.push({ uid, kind: "copyToPublic", id: own, name: all[uid].name || "" });
+      else if (pub) plan.push({ uid, kind: "copyToUser", id: pub, name: all[uid].name || "" });
+      else plan.push({ uid, kind: "assign", id: "", name: all[uid].name || "" });
+    }
+    const summary = { copyToPublic: 0, copyToUser: 0, assign: 0 };
+    plan.forEach((p) => { summary[p.kind]++; });
+    if (dry) return res.json({ ok: true, dryRun: true, total: plan.length, summary, sample: plan.slice(0, 40) });
+    const out = []; let batch = {}, n = 0;
+    const flush = async () => { if (n) { await db.ref().update(batch); batch = {}; n = 0; } };
+    for (const p of plan) {
+      let id = p.id;
+      if (p.kind === "assign") {
+        const r = await db.ref("system/userIdCounter/lastAssignedId").transaction((c) => {
+          let v = typeof c === "number" && isFinite(c) ? Math.floor(c) : 1000001;
+          if (v < 1000001) v = 1000001;
+          do { v++; } while (used.has(String(v).padStart(7, "0")));
+          return v;
+        });
+        id = String(r.snapshot.val()).padStart(7, "0"); used.add(id);
+      }
+      if (p.kind !== "copyToUser") batch["publicProfiles/" + p.uid + "/specialId"] = id;
+      if (p.kind !== "copyToPublic") batch["users/" + p.uid + "/specialId"] = id;
+      n++; out.push({ uid: p.uid, kind: p.kind, id });
+      if (n >= 150) await flush();
+    }
+    await flush();
+    audit({ action: "fillMissingIds", adminUid: req.uid, note: JSON.stringify(summary) });
+    res.json({ ok: true, fixed: out.length, summary, items: out.slice(0, 60) });
+  } catch (e) { console.error("[fillMissingIds]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
 /* 🏅 الأدمن يبعت / يشيل شارة (Super Admin | Agency | Host) يدوي لأي مستخدم — بتفضل حتى لو الدور الفعلي اتغيّر */
 app.post("/admin/roleBadgeSet", auth, adminOnly, async (req, res) => {
   try {
