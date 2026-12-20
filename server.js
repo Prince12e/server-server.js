@@ -325,6 +325,7 @@ app.post("/sendGift", auth, async (req, res) => {
       if (pr !== to) return res.status(403).json({ ok: false, error: "هدية CB بتتبعت لشريكك بس" });
       const pk = [from, to].sort().join("__");
       db.ref("cbDays/" + pk).transaction((v) => (Number(v) || 0) + 1).catch(() => {});
+      db.ref().update({ ["cbLive/" + from]: to, ["cbLive/" + to]: from }).catch(() => {});
     }
     const price = Math.floor(Number(g.p != null ? g.p : g.price));
     if (!Number.isFinite(price) || price <= 0) { console.error("[sendGift] سعر غير صالح للهدية " + giftId, g); return res.status(400).json({ ok: false, error: "سعر الهدية غير صالح" }); }
@@ -2646,6 +2647,48 @@ app.post("/admin/specialIdSet", auth, adminOnly, async (req, res) => {
     res.json({ ok: true, uid: u.uid, old, id: nid });
   } catch (e) { console.error("[specialIdSet]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
 });
+/* 🛠 إصلاح الـ IDs المكررة: أقدم حساب (createdAt) يحتفظ بالـ ID، والباقي ياخد IDs جديدة من العداد. dryRun=true للمعاينة بس */
+app.post("/admin/fixDuplicateIds", auth, adminOnly, async (req, res) => {
+  try {
+    const dry = !(req.body && req.body.dryRun === false);
+    const all = (await db.ref("users").once("value")).val() || {};
+    const pubs = (await db.ref("publicProfiles").once("value")).val() || {};
+    const groups = {};
+    const used = new Set();
+    for (const uid of Object.keys(all)) {
+      const sid = String((all[uid] && all[uid].specialId) || (pubs[uid] && pubs[uid].specialId) || "").trim();
+      if (!sid) continue;
+      used.add(sid);
+      (groups[sid] = groups[sid] || []).push(uid);
+    }
+    const noId = Object.keys(all).filter((uid) => !String((all[uid] && all[uid].specialId) || (pubs[uid] && pubs[uid].specialId) || "").trim());
+    const toFix = [];
+    for (const sid of Object.keys(groups)) {
+      const list = groups[sid];
+      if (list.length < 2) continue;
+      list.sort((a, b) => (Number(all[a].createdAt) || Infinity) - (Number(all[b].createdAt) || Infinity));
+      list.slice(1).forEach((uid) => toFix.push({ uid, old: sid }));
+    }
+    noId.forEach((uid) => toFix.push({ uid, old: "" }));
+    if (dry) return res.json({ ok: true, dryRun: true, duplicates: toFix.length, sample: toFix.slice(0, 50).map((x) => ({ uid: x.uid, name: (all[x.uid] || {}).name || "", old: x.old })) });
+    const out = [];
+    for (const f of toFix) {
+      let nid = null;
+      const r = await db.ref("system/userIdCounter/lastAssignedId").transaction((c) => {
+        let n = typeof c === "number" && isFinite(c) ? Math.floor(c) : 1000001;
+        if (n < 1000001) n = 1000001;
+        do { n++; } while (used.has(String(n).padStart(7, "0")));
+        return n;
+      });
+      nid = String(r.snapshot.val()).padStart(7, "0");
+      used.add(nid);
+      await db.ref().update({ ["users/" + f.uid + "/specialId"]: nid, ["publicProfiles/" + f.uid + "/specialId"]: nid });
+      audit({ action: "fixDuplicateId", adminUid: req.uid, targetUid: f.uid, oldValue: f.old, newValue: nid });
+      out.push({ uid: f.uid, old: f.old, id: nid });
+    }
+    res.json({ ok: true, fixed: out.length, items: out.slice(0, 100) });
+  } catch (e) { console.error("[fixDuplicateIds]", e); res.status(500).json({ ok: false, error: "تعذر تنفيذ العملية" }); }
+});
 /* 🏅 الأدمن يبعت / يشيل شارة (Super Admin | Agency | Host) يدوي لأي مستخدم — بتفضل حتى لو الدور الفعلي اتغيّر */
 app.post("/admin/roleBadgeSet", auth, adminOnly, async (req, res) => {
   try {
@@ -3766,6 +3809,7 @@ app.post("/cb/unlink", auth, async (req, res) => {
   try {
     const me = req.uid, p = await cbPartner(me);
     if (!p) return res.status(404).json({ ok: false, error: "مش مرتبط بحد" });
+    await db.ref("cbLive/" + me).remove(); await db.ref("cbLive/" + p).remove();
     await db.ref("cbPairs/" + me).remove();
     await db.ref("cbPairs/" + p).remove();
     await db.ref("cbStats/pairs").transaction((v) => Math.max(0, (Number(v) || 0) - 1));

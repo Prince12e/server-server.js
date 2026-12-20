@@ -196,8 +196,9 @@
     return formatSpecialId(CONFIG.initialSpecialIdNumber);
   }
   function displayUserId(u) {
-    if (!u) return formatSpecialId(CONFIG.initialSpecialIdNumber);
-    return normalizeSpecialId(u.specialId || (u.publicProfile && u.publicProfile.specialId), u.num);
+    if (!u) return "\u2014";
+    var v = String(u.specialId || (u.publicProfile && u.publicProfile.specialId) || "").trim();
+    return /^\d{3,10}$/.test(v) ? v : "\u2014";
   }
   function uidToAgoraNum(str) {
     var s = String(str || "rv"), h = 5381;
@@ -2092,7 +2093,7 @@
     if (!S.me.receivedGifts || typeof S.me.receivedGifts !== "object") S.me.receivedGifts = {};
 
     var publicProfilePayload = {
-      id: S.me.id, num: S.me.num, specialId: S.me.specialId || formatSpecialId(CONFIG.initialSpecialIdNumber),
+      id: S.me.id, num: S.me.num, specialId: S.me.specialId || "",
       name: S.me.name || "\u0645\u0633\u062a\u062e\u062f\u0645", username: S.me.name || "\u0645\u0633\u062a\u062e\u062f\u0645",
       gender: S.me.gender || "\u0630\u0643\u0631", age: S.me.age || "",
       photo: S.me.photo || "", coverPhoto: S.me.coverPhoto || "", bio: S.me.bio || "", country: S.me.country || "WW",
@@ -2110,7 +2111,8 @@
 
     if (cloud.on && cloud.db) {
       var updates = {};
-      updates["publicProfiles/" + S.me.id] = publicProfilePayload;
+      var _pp = Object.assign({}, publicProfilePayload); if (!_pp.specialId) delete _pp.specialId;
+      Object.keys(_pp).forEach(function (k) { updates["publicProfiles/" + S.me.id + "/" + k] = _pp[k]; });
       updates["users/" + S.me.id + "/name"] = publicProfilePayload.name;
       updates["users/" + S.me.id + "/photo"] = publicProfilePayload.photo;
       updates["users/" + S.me.id + "/bio"] = publicProfilePayload.bio;
@@ -2126,7 +2128,7 @@
   }
 
   function resolveLiveUser(id) {
-    if (!id) return { id: "", num: 0, specialId: formatSpecialId(CONFIG.initialSpecialIdNumber), name: "\u0645\u0633\u062a\u062e\u062f\u0645", gender: "", age: "", photo: "", coverPhoto: "", bio: "", online: false, level: 1, vip: 0, verified: false, followersCount: 0, followingCount: 0, friendsCount: 0, receivedGifts: {}, exists: false };
+    if (!id) return { id: "", num: 0, specialId: "", name: "\u0645\u0633\u062a\u062e\u062f\u0645", gender: "", age: "", photo: "", coverPhoto: "", bio: "", online: false, level: 1, vip: 0, verified: false, followersCount: 0, followingCount: 0, friendsCount: 0, receivedGifts: {}, exists: false };
     if (id === S.me.id) {
       return Object.assign({}, cloud.usersMap[id] || {}, S.me, {
         level: computeLevelFromXp(S.me.xp || 0), vip: getEffectiveVip(S.me),
@@ -2272,72 +2274,53 @@
     }
   }
 
+  var _sidBusy = {};
   async function ensureSequentialSpecialId(userId) {
-    if (!userId) return formatSpecialId(CONFIG.initialSpecialIdNumber);
-    if (S.me.specialId && /^\d{7}$/.test(S.me.specialId) && Number(S.me.specialId) >= CONFIG.initialSpecialIdNumber) {
-      return S.me.specialId;
-    }
-    if (!cloud.on || !cloud.db || UI.isGuest) {
-      if (!S.me.specialId || Number(S.me.specialId) < CONFIG.initialSpecialIdNumber) {
-        S.me.specialId = formatSpecialId(CONFIG.initialSpecialIdNumber);
-      }
-      return S.me.specialId;
-    }
-
-    try {
-      var existingSnap = await cloud.db.ref("users/" + userId + "/specialId").once("value");
-      var existingVal = existingSnap.val();
-      if (typeof existingVal === "string" && /^\d{3,10}$/.test(existingVal.trim())) { /* يقبل الـ IDs المميزة اللي الأدمن بيحددها */
-        S.me.specialId = existingVal.trim();
-        await cloud.db.ref("publicProfiles/" + userId + "/specialId").set(S.me.specialId);
-        return S.me.specialId;
-      }
-
-      var profilesSnap = await cloud.db.ref("publicProfiles").orderByChild("specialId").limitToLast(30).once("value");
-      var allProfiles = profilesSnap.val() || {};
-      var maxExistingNum = CONFIG.initialSpecialIdNumber - 1;
-      var usedIdsSet = {};
-      Object.keys(allProfiles).forEach(function (k) {
-        var sid = String((allProfiles[k] && allProfiles[k].specialId) || "").trim();
-        if (/^\d{7}$/.test(sid)) {
-          usedIdsSet[sid] = true;
-          var numVal = Number(sid);
-          if (numVal > maxExistingNum) maxExistingNum = numVal;
+    if (!userId) return "";
+    if (!cloud.on || !cloud.db || UI.isGuest) return S.me.specialId || "";
+    if (_sidBusy[userId]) return _sidBusy[userId];
+    _sidBusy[userId] = (async function () {
+      try {
+        var mine = String((await cloud.db.ref("users/" + userId + "/specialId").once("value")).val() || "").trim();
+        var seq = /^\d{7}$/.test(mine);
+        var special = /^\d{3,10}$/.test(mine) && !seq; /* IDs مميزة من الأدمن */
+        var dup = false;
+        if (seq || special) {
+          /* تأكد إن مفيش حد تاني بنفس الـ ID */
+          var hit = (await cloud.db.ref("publicProfiles").orderByChild("specialId").equalTo(mine).limitToFirst(3).once("value")).val() || {};
+          Object.keys(hit).forEach(function (k) { if (k !== userId) dup = true; });
+          if (!dup) {
+            S.me.specialId = mine;
+            await cloud.db.ref("publicProfiles/" + userId + "/specialId").set(mine);
+            return mine;
+          }
         }
-      });
-
-      var limitReached = false;
-      var assigned = null;
-      await cloud.db.ref("system/userIdCounter/lastAssignedId").transaction(function (curr) {
-        var baseNum = typeof curr === "number" && isFinite(curr) ? Math.floor(curr) : (CONFIG.initialSpecialIdNumber - 1);
-        if (maxExistingNum > baseNum) baseNum = maxExistingNum;
-        if (baseNum >= CONFIG.maxSpecialIdNumber) { limitReached = true; return baseNum; }
-        var candidateNum = Math.max(CONFIG.initialSpecialIdNumber, baseNum + 1);
-        var candidateStr = formatSpecialId(candidateNum);
-        while (usedIdsSet[candidateStr] && candidateNum < CONFIG.maxSpecialIdNumber) {
-          candidateNum++;
-          candidateStr = formatSpecialId(candidateNum);
+        /* ID جديد من العداد — بالـ transaction وبدون أي قيمة احتياطية */
+        var assigned = null, tries = 0;
+        while (!assigned && tries++ < 20) {
+          var cand = null;
+          await cloud.db.ref("system/userIdCounter/lastAssignedId").transaction(function (curr) {
+            var base = (typeof curr === "number" && isFinite(curr)) ? Math.floor(curr) : (CONFIG.initialSpecialIdNumber - 1);
+            if (base < CONFIG.initialSpecialIdNumber) base = CONFIG.initialSpecialIdNumber; /* 1000001 محجوز للأونر */
+            if (base >= CONFIG.maxSpecialIdNumber) return;
+            cand = base + 1; return cand;
+          }, function () {}, false);
+          if (!cand) break;
+          var cs = formatSpecialId(cand);
+          var taken = (await cloud.db.ref("publicProfiles").orderByChild("specialId").equalTo(cs).limitToFirst(2).once("value")).val() || {};
+          var other = Object.keys(taken).some(function (k) { return k !== userId; });
+          if (!other) assigned = cs;
         }
-        if (candidateNum > CONFIG.maxSpecialIdNumber || usedIdsSet[candidateStr]) {
-          limitReached = true;
-          return baseNum;
+        if (assigned) {
+          S.me.specialId = assigned;
+          await cloud.db.ref().update({ ["users/" + userId + "/specialId"]: assigned, ["publicProfiles/" + userId + "/specialId"]: assigned });
+          return assigned;
         }
-        assigned = candidateStr;
-        return candidateNum;
-      });
-
-      if (!limitReached && assigned) {
-        S.me.specialId = assigned;
-        await cloud.db.ref("users/" + userId + "/specialId").set(assigned);
-        await cloud.db.ref("publicProfiles/" + userId + "/specialId").set(assigned);
-      }
-      return S.me.specialId || formatSpecialId(CONFIG.initialSpecialIdNumber);
-    } catch (e) {
-      if (!S.me.specialId || Number(S.me.specialId) < CONFIG.initialSpecialIdNumber) {
-        S.me.specialId = formatSpecialId(CONFIG.initialSpecialIdNumber);
-      }
-      return S.me.specialId;
-    }
+      } catch (e) { /* هنحاول تاني في المرة الجاية، بدون كتابة ID احتياطي */ }
+      finally { delete _sidBusy[userId]; }
+      return S.me.specialId || "";
+    })();
+    return _sidBusy[userId];
   }
 
   /* \u0625\u0646\u0634\u0627\u0621 \u063a\u0631\u0641\u0629 \u062a\u0644\u0642\u0627\u0626\u064a\u0629 \u0644\u0643\u0644 \u0645\u0633\u062a\u062e\u062f\u0645 \u062c\u062f\u064a\u062f \u0648\u062a\u0638\u0647\u0631 \u0644\u062c\u0645\u064a\u0639 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645\u064a\u0646 */
