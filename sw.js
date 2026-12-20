@@ -1,7 +1,7 @@
 // Service worker: تحديثات تلقائية بدون ما تغيّر رقم النسخة كل مرة.
 // - الصفحات وملفات الكود (js/css): الشبكة أولاً (مع تحقق سريع من التغيير) ولو النت بطيء/مقطوع نرجع للكاش.
 // - الصور/الخطوط/الأصوات: من الكاش فوراً + تحديث في الخلفية.
-const CACHE = "rv-static-v7";
+const CACHE = "rv-static-v8";
 self.addEventListener("install", e => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("rv-static-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
