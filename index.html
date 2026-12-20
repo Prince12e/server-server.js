@@ -10,7 +10,11 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="REAL VOICE" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="preload" as="script" href="./script.js?v=192" />
+  <!-- خطوط احتياطية: بتغطي رموز الزخرفة (𔘓 وغيرها) اللي خط الموبايل مبيعرفهاش -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Anatolian+Hieroglyphs&family=Noto+Sans+Symbols&family=Noto+Sans+Symbols+2&family=Noto+Sans+Math&family=Noto+Sans+Egyptian+Hieroglyphs&family=Noto+Sans+Cuneiform&family=Noto+Sans+Runic&family=Noto+Sans+Old+Italic&family=Noto+Sans+Phoenician&family=Noto+Sans+Linear+B&family=Noto+Sans+Ogham&family=Noto+Sans+Cypriot&family=Noto+Music&display=swap" />
+  <link rel="preload" as="script" href="./script.js?v=193" />
   <link rel="icon" type="image/png" href="./favicon.png" />
   <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
 
@@ -53,7 +57,7 @@
       min-height: 100%;
       background-color: var(--bg);
       color: var(--ink);
-      font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+      font-family: "Segoe UI", Tahoma, Arial, sans-serif, "Noto Sans Anatolian Hieroglyphs","Noto Sans Symbols","Noto Sans Symbols 2","Noto Sans Math","Noto Sans Egyptian Hieroglyphs","Noto Sans Cuneiform","Noto Sans Runic","Noto Sans Old Italic","Noto Sans Phoenician","Noto Sans Linear B","Noto Sans Ogham","Noto Sans Cypriot","Noto Music";
       overflow-x: hidden;
     }
 
@@ -1779,7 +1783,9 @@
 /* ===== RV FINAL DESIGN SYSTEM v38 (آخر قواعد = الأعلى أولوية) ===== */
 :root{--frame-scale:1.1;--r-sm:10px;--r-md:16px;--r-lg:22px;--shadow-1:0 6px 20px rgba(0,0,0,.28);--shadow-2:0 14px 40px rgba(0,0,0,.38);--brand-grad:linear-gradient(135deg,var(--brand),var(--brand-2))}
 html,body{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-body{font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Cairo",system-ui,sans-serif;line-height:1.5}
+body{font-family:"Segoe UI",Tahoma,"Noto Sans Arabic","Cairo",system-ui,sans-serif,"Noto Sans Anatolian Hieroglyphs","Noto Sans Symbols","Noto Sans Symbols 2","Noto Sans Math","Noto Sans Egyptian Hieroglyphs","Noto Sans Cuneiform","Noto Sans Runic","Noto Sans Old Italic","Noto Sans Phoenician","Noto Sans Linear B","Noto Sans Ogham","Noto Sans Cypriot","Noto Music";line-height:1.5}
+/* أي عنصر بيعرض اسم/نص يوزر يرث نفس الاحتياطي */
+input,textarea,button,select{font-family:inherit}
 button,input,select,textarea{font-family:inherit}
 .meta{font-size:12px;color:var(--muted)}
 /* الإطار: 110% من الصورة، متمركز، من الخارج فقط */
@@ -2602,7 +2608,7 @@ html,body{overscroll-behavior-y:auto}
 <style id="rv-native-feel">
 /* شكل تطبيق حقيقي (مش متصفح): منع تحديد النص وقايمة النسخ/البحث، ومنع السحب والتكبير والتمرير الزايد */
 *,*::before,*::after{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-input,textarea,[contenteditable="true"],.selectable,.selectable *,#pf-id,.pf2-id,.pf2-id *,#room-id-chip,#room-id-chip *,#room-right-id,.rt-id,.pv-id,.idf-tx,.ri-b.id,.pr-info small{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+input,textarea,[contenteditable="true"],.selectable,.selectable *,#pf-id,.pf2-id,.pf2-id *,#room-id-chip,#room-id-chip *,#room-right-id,.rt-id,.pv-id,.idf-tx,.ri-b.id,.pr-info small,#chat-msgs .dm-bubble,#chat-msgs .dm-bubble *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 *:not(input):not(textarea):not([contenteditable="true"])::selection{background:transparent;color:inherit}
 img,svg,video,canvas,a{-webkit-user-drag:none;user-drag:none}
 html,body{touch-action:manipulation;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -3596,7 +3602,7 @@ button.set3-row:active,label.set3-row:active{background:rgba(255,255,255,.07);tr
 #chat-msgs .dm-bubble.me{min-height:0;padding:8px 12px;color:#fff;background:var(--brand-grad)}
 #chat-msgs .dm-bubble{max-width:74%}
 </style>
-<script src="./script.js?v=192"></script>
+<script src="./script.js?v=193"></script>
   <script src="./teenpatti.js?v=6"></script>
   <script src="./games.js?v=18"></script>
 <script src="./crash.js?v=11"></script>

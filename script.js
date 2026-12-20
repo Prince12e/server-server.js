@@ -5231,6 +5231,8 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     $("chat-sub").textContent = u.online ? "متصل" : "غير متصل";
     chatFollow();
     var box = $("chat-msgs");
+    /* لو المستخدم بيحدد/بينسخ نص من الرسائل، منعيدش رسم الشات عشان التحديد ميتلغيش */
+    try { var _sel = window.getSelection && window.getSelection(); if (_sel && !_sel.isCollapsed && _sel.anchorNode && box.contains(_sel.anchorNode)) return; } catch (e) { /* */ }
     var near = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     box.innerHTML = (S.dms[id] || []).map(function (m) {
       var mine = m.from === S.me.id;
