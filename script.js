@@ -550,8 +550,41 @@
   };
   var musicState = { roomAudio: null, currentUrl: "", currentTitle: "", playing: false };
 
+  /* ===== 🔊 مؤشر حالة الصوت ظاهر دايماً في الغرفة (الشريط القديم كان مخفي بالـ CSS فمكانش حد شايف الخطأ) ===== */
+  var rvPillTimer = null;
+  function rvVoicePill(st, label) {
+    try {
+      var inRoomNow = !!(typeof UI !== "undefined" && UI && (UI.roomId || UI.floatingRoomId));
+      var el = document.getElementById("rv-voice-pill");
+      if (!el) {
+        if (!document.body) return;
+        el = document.createElement("div"); el.id = "rv-voice-pill";
+        el.style.cssText = "position:fixed;top:calc(env(safe-area-inset-top,0px) + 6px);left:8px;z-index:2147482000;font:700 11px/1.4 sans-serif;padding:5px 10px;border-radius:14px;color:#fff;max-width:72vw;direction:rtl;box-shadow:0 2px 8px rgba(0,0,0,.5);transition:opacity .4s";
+        el.addEventListener("click", function () {
+          var id = UI.roomId || UI.floatingRoomId; if (!id) return;
+          if (voice.connectionState === VOICE_STATES.CONNECTED) { resumeAllRemoteAudioTracks(); return; }
+          voice.joining = false; RTC_CACHE = {}; joinVoiceChannel(id, "publisher");
+        });
+        document.body.appendChild(el);
+      }
+      if (rvPillTimer) { clearTimeout(rvPillTimer); rvPillTimer = null; }
+      if (!inRoomNow) { el.style.display = "none"; return; }
+      el.style.display = "block"; el.style.opacity = "1";
+      if (st === VOICE_STATES.CONNECTED) {
+        el.style.background = "rgba(22,140,70,.92)"; el.textContent = "🔊 الصوت متصل";
+        rvPillTimer = setTimeout(function () { el.style.opacity = "0"; setTimeout(function () { if (voice.connectionState === VOICE_STATES.CONNECTED) el.style.display = "none"; }, 450); }, 4000);
+      } else if (st === VOICE_STATES.CONNECTING || st === VOICE_STATES.RECONNECTING) {
+        el.style.background = "rgba(190,130,10,.92)"; el.textContent = "⏳ " + (label || "جاري الاتصال بالصوت...");
+      } else if (st === VOICE_STATES.FAILED) {
+        el.style.background = "rgba(190,40,40,.95)"; el.textContent = "⚠️ " + (label || "فشل الاتصال بالصوت") + " — اضغط لإعادة المحاولة";
+      } else {
+        el.style.background = "rgba(90,90,100,.92)"; el.textContent = "🔇 غير متصل بالصوت — اضغط للاتصال";
+      }
+    } catch (e) { /* */ }
+  }
   function setVoiceConnectionState(stateVal, customLabel) {
     voice.connectionState = stateVal;
+    rvVoicePill(stateVal, customLabel);
     var dot = $("voice-status-dot"), txt = $("voice-status-text");
     if (!dot || !txt) return;
     dot.classList.remove("live", "warn", "bad");
@@ -6308,6 +6341,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     queueEntryFx(me); /* بنر دخولي أنا (محلي، فوري) */
     syncRoomMusicPlayer(getRoom(id));
     joinVoiceChannel(id, "publisher");
+    try { rvVoicePill(voice.connectionState, ""); } catch (e) { /* */ }
     try { rvAskAllPerms(); } catch (e) { /* */ }
   }
 
