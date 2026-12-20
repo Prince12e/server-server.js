@@ -234,8 +234,72 @@ app.post("/claimWelcome", auth, async (req, res) => {
   } catch (e) { console.error("[claimWelcome]", e); res.status(500).json({ ok: false, error: "تعذر إضافة هدية الترحيب" }); }
 });
 
+
+/* ================= 🆔 ID المستخدم: بيبدأ من 15899806 وبيزيد 1 لكل مستخدم جديد (بيتعيّن من السيرفر بس) ================= */
+const USER_ID_START = 15899806;
+const USER_ID_MAX = 99999999;
+const okSid = (v) => { v = String(v == null ? "" : v).trim(); return /^\d{3,10}$/.test(v) ? v : ""; };
+async function sidTaken(id, uid) {
+  for (const node of ["publicProfiles", "users"]) for (const v of [id, Number(id)]) {
+    const hit = (await db.ref(node).orderByChild("specialId").equalTo(v).limitToFirst(3).once("value")).val() || {};
+    if (Object.keys(hit).some((k) => k !== uid)) return true;
+  }
+  return false;
+}
+/* بيحجز رقم جديد من العداد (transaction ذرّي) وبيتخطى أي رقم مستخدم قبل كده */
+async function allocNewId(uid, usedSet) {
+  for (let tries = 0; tries < 50; tries++) {
+    const r = await db.ref("system/userIdCounterV2/lastAssignedId").transaction((c) => {
+      let n = typeof c === "number" && isFinite(c) ? Math.floor(c) : USER_ID_START - 1;
+      if (n < USER_ID_START - 1) n = USER_ID_START - 1;
+      if (n >= USER_ID_MAX) return;
+      return n + 1;
+    });
+    if (!r.committed) throw new Error("ID counter exhausted");
+    const id = String(r.snapshot.val());
+    if (usedSet) { if (usedSet.has(id)) continue; usedSet.add(id); return id; }
+    if (!(await sidTaken(id, uid))) return id;
+  }
+  throw new Error("could not allocate id");
+}
+const _idBusy = new Map();
+/* يضمن إن المستخدم عنده ID (في users و publicProfiles)، ولو مفيش بيدّيه رقم جديد. آمن للاستدعاء أكتر من مرة. */
+function ensureUserId(uid) {
+  if (_idBusy.has(uid)) return _idBusy.get(uid);
+  const p = (async () => {
+    const [a, b] = await Promise.all([db.ref("users/" + uid + "/specialId").once("value"), db.ref("publicProfiles/" + uid + "/specialId").once("value")]);
+    const own = okSid(a.val()), pub = okSid(b.val());
+    let id = own || pub;
+    if (id && await sidTaken(id, uid)) {
+      /* مكرر عند حد تاني: الأقدم يحتفظ بيه (نفس منطق fixDuplicateIds) — هنا بنقارن بالـ createdAt */
+      const ca = Number((await db.ref("users/" + uid + "/createdAt").once("value")).val()) || Infinity;
+      let older = false;
+      for (const v of [id, Number(id)]) {
+        const hit = (await db.ref("publicProfiles").orderByChild("specialId").equalTo(v).limitToFirst(3).once("value")).val() || {};
+        for (const k of Object.keys(hit)) if (k !== uid) {
+          const co = Number((await db.ref("users/" + k + "/createdAt").once("value")).val()) || Infinity;
+          if (co <= ca) older = true;
+        }
+      }
+      if (older) id = "";
+    }
+    if (!id) id = await allocNewId(uid);
+    if (own !== id || pub !== id) await db.ref().update({ ["users/" + uid + "/specialId"]: id, ["publicProfiles/" + uid + "/specialId"]: id });
+    return id;
+  })();
+  _idBusy.set(uid, p);
+  const clear = () => { if (_idBusy.get(uid) === p) _idBusy.delete(uid); };
+  p.then(clear, clear);
+  return p;
+}
+app.post("/ensureId", auth, async (req, res) => {
+  try { res.json({ ok: true, id: await ensureUserId(req.uid) }); }
+  catch (e) { console.error("[ensureId]", e); res.status(500).json({ ok: false, error: "تعذر تعيين الـ ID — حاول تاني" }); }
+});
+
 app.post("/initWallet", auth, async (req, res) => {
   try {
+    ensureUserId(req.uid).catch((e) => console.error("[initWallet/ensureId]", e && e.message));
     const ref = db.ref("economy/wallets/" + req.uid);
     const r = await ref.transaction((w) => (w == null ? { balance: INITIAL_COINS, senderBonusBalance: 0, recipientRewardBalance: 0, diamonds: 0 } : w));
     const w = readWallet(r.snapshot.val());
@@ -1434,12 +1498,22 @@ app.post("/admin/resetHostTargets", auth, adminOnly, async (req, res) => {
       if (hit) hosts.add(h);
     }
     if (!dry) {
-      const keys = Object.keys(up);
-      for (let i = 0; i < keys.length; i += 400) { const part = {}; keys.slice(i, i + 400).forEach((k) => { part[k] = up[k]; }); await db.ref().update(part); }
+      /* مفاتيح فيها رموز ممنوعة في Firebase (. $ # [ ]) أو فاضية بتكسر الـ update كله — بنتخطاها بدل ما العملية تفشل */
+      const keys = Object.keys(up).filter((k) => !k.split("/").some((seg) => !seg || /[.$#\[\]]/.test(seg)));
+      const failed = [];
+      for (let i = 0; i < keys.length; i += 200) {
+        const part = {}; keys.slice(i, i + 200).forEach((k) => { part[k] = up[k]; });
+        try { await db.ref().update(part); }
+        catch (e1) {
+          console.error("[resetHostTargets] chunk failed, retrying one by one:", e1 && e1.message);
+          for (const k of Object.keys(part)) { try { await db.ref(k).set(part[k]); } catch (e2) { failed.push(k + " → " + (e2 && e2.message)); } }
+        }
+      }
+      if (failed.length) { console.error("[resetHostTargets] failed paths:", failed.slice(0, 10)); if (failed.length >= keys.length) throw new Error(failed[0]); }
       audit({ action: "resetHostTargets", adminUid: req.uid, targetUid: only ? String(b.user) : undefined, note: "scope=" + scope + " hosts=" + hosts.size + " includePaid=" + incPaid });
     }
     res.json({ ok: true, dryRun: dry, scope, month, single: !!only, hosts: hosts.size, targetRows: rows, totalDiamonds });
-  } catch (e) { console.error("[resetHostTargets]", e); res.status(500).json({ ok: false, error: "تعذر تصفير التارجت" }); }
+  } catch (e) { console.error("[resetHostTargets]", e); res.status(500).json({ ok: false, error: "تعذر تصفير التارجت" + (e && e.message ? " — " + String(e.message).slice(0, 160) : "") }); }
 });
 app.post("/admin/agentList", auth, adminOnly, async (_req, res) => {
   try {
@@ -2780,15 +2854,7 @@ app.post("/admin/fixDuplicateIds", auth, adminOnly, async (req, res) => {
     if (dry) return res.json({ ok: true, dryRun: true, duplicates: toFix.length, sample: toFix.slice(0, 50).map((x) => ({ uid: x.uid, name: (all[x.uid] || {}).name || "", old: x.old })) });
     const out = [];
     for (const f of toFix) {
-      let nid = null;
-      const r = await db.ref("system/userIdCounter/lastAssignedId").transaction((c) => {
-        let n = typeof c === "number" && isFinite(c) ? Math.floor(c) : 1000001;
-        if (n < 1000001) n = 1000001;
-        do { n++; } while (used.has(String(n).padStart(7, "0")));
-        return n;
-      });
-      nid = String(r.snapshot.val()).padStart(7, "0");
-      used.add(nid);
+      const nid = await allocNewId(f.uid, used);
       await db.ref().update({ ["users/" + f.uid + "/specialId"]: nid, ["publicProfiles/" + f.uid + "/specialId"]: nid });
       audit({ action: "fixDuplicateId", adminUid: req.uid, targetUid: f.uid, oldValue: f.old, newValue: nid });
       out.push({ uid: f.uid, old: f.old, id: nid });
@@ -2857,13 +2923,7 @@ app.post("/admin/fillMissingIds", auth, adminOnly, async (req, res) => {
     for (const p of plan) {
       let id = p.id;
       if (p.kind === "assign") {
-        const r = await db.ref("system/userIdCounter/lastAssignedId").transaction((c) => {
-          let v = typeof c === "number" && isFinite(c) ? Math.floor(c) : 1000001;
-          if (v < 1000001) v = 1000001;
-          do { v++; } while (used.has(String(v).padStart(7, "0")));
-          return v;
-        });
-        id = String(r.snapshot.val()).padStart(7, "0"); used.add(id);
+        id = await allocNewId(p.uid, used);
       }
       if (p.kind !== "copyToUser") batch["publicProfiles/" + p.uid + "/specialId"] = id;
       if (p.kind !== "copyToPublic") batch["users/" + p.uid + "/specialId"] = id;
