@@ -1750,7 +1750,7 @@
     if (good) cands.sort(function (a, b) { return (b.appId === good ? 1 : 0) - (a.appId === good ? 1 : 0); });
     var tries = cands.slice();
     var seen = {}; cands.forEach(function (c) { if (c.appId && !seen[c.appId]) { seen[c.appId] = 1; tries.push({ appId: c.appId, token: null }); } });
-    var lastErr = null;
+    var lastErr = null; voice.joinErrs = [];
     for (var i = 0; i < tries.length; i++) {
       try {
         await voice.client.join(tries[i].appId, channelName, tries[i].token, uid);
@@ -1758,6 +1758,7 @@
         return;
       } catch (e) {
         lastErr = e;
+        try { voice.joinErrs.push(String(tries[i].appId).slice(0, 4) + (tries[i].token ? "+tk" : "+null") + ": " + String((e && (e.message || e.code)) || e).replace(/^AgoraRTCError\s*/, "").replace(/CAN_NOT_GET_GATEWAY_SERVER:?\s*/, "GW:").slice(0, 110)); } catch (x) { /* */ }
         try { console.error("[voice] join try " + i + " فشل:", e); } catch (x) { /* */ }
         try { if (voice.client.connectionState !== "DISCONNECTED") await voice.client.leave(); } catch (x) { /* */ }
       }
@@ -1799,6 +1800,7 @@
       failed = true; RTC_CACHE = {}; /* لو فشل نمسح التصريح المحفوظ ونجيب واحد جديد في المحاولة الجاية */
       try { console.error("[voice] join فشل:", e); } catch (x) { /* */ }
       var why = voice.lastError || (e && (e.code || e.message)) || ""; why = String(why).slice(0, 90);
+      if (voice.joinErrs && voice.joinErrs.length) { var seenE = {}; why = voice.joinErrs.filter(function (m) { var k = m.split(": ").slice(1).join(": "); if (seenE[k]) return false; seenE[k] = 1; return true; }).join(" | ").slice(0, 330); try { localStorage.setItem("rv_last_voice_err", why); } catch (x) { /* */ } }
       setVoiceConnectionState(VOICE_STATES.FAILED, "فشل الاتصال الصوتي" + (why ? " (" + why + ")" : "") + " — بنعيد المحاولة");
       return false;
     } finally {
