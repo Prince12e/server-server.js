@@ -550,7 +550,30 @@
   };
   var musicState = { roomAudio: null, currentUrl: "", currentTitle: "", playing: false };
 
+  /* شريط حالة الصوت الأصلي مخفي في تصميم الغرفة الجديد، فبنعرض شارة صغيرة فوق الأزرار تبيّن الحالة (اتصال / فشل + السبب) */
+  var rvBadgeT = null;
+  function rvVoiceBadge(st) {
+    try {
+      if (typeof UI === "undefined" || !UI || (!UI.roomId && !UI.floatingRoomId)) return;
+      var b = document.getElementById("rv-voice-badge");
+      if (!b) {
+        b = document.createElement("div"); b.id = "rv-voice-badge";
+        b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(170px + env(safe-area-inset-bottom));z-index:9990;padding:6px 14px;border-radius:999px;font:700 12px system-ui,sans-serif;color:#fff;background:rgba(15,15,30,.92);border:1px solid #f59e0b;pointer-events:none;max-width:88vw;text-align:center;direction:rtl";
+        document.body.appendChild(b);
+      }
+      var t = document.getElementById("voice-status-text");
+      var ok = st === VOICE_STATES.CONNECTED, bad = st === VOICE_STATES.FAILED;
+      b.style.borderColor = ok ? "#22c55e" : (bad ? "#ef4444" : "#f59e0b");
+      b.textContent = (ok ? "\ud83d\udfe2 " : (bad ? "\ud83d\udd34 " : "\ud83d\udfe1 ")) + (t ? t.textContent : "");
+      b.style.display = "block"; clearTimeout(rvBadgeT);
+      if (ok || st === VOICE_STATES.DISCONNECTED) rvBadgeT = setTimeout(function () { b.style.display = "none"; }, 3500);
+    } catch (e) { /* */ }
+  }
   function setVoiceConnectionState(stateVal, customLabel) {
+    setVoiceConnectionStateCore(stateVal, customLabel);
+    rvVoiceBadge(stateVal);
+  }
+  function setVoiceConnectionStateCore(stateVal, customLabel) {
     voice.connectionState = stateVal;
     var dot = $("voice-status-dot"), txt = $("voice-status-text");
     if (!dot || !txt) return;
