@@ -146,7 +146,7 @@ function superAdminOnly(req, res, next) {
 }
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
-app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert }));
+app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert, agoraCandidates: agoraCreds().pairs.length }));
 app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-13-push-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send", "/admin/superAdmin*", "/admin/bd*", "/superadmin/*"] }));
 
 /* ---------- Agora token ---------- */
@@ -155,27 +155,38 @@ app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version:
 const DEFAULT_AGORA_APP_ID = "fdfa1443d6c64326bfe61199d1e9c2d4";
 function agoraCreds() {
   const clean = (v) => String(v || "").trim().replace(/^["']|["']$/g, "");
+  const isKey = (v) => /^[0-9a-fA-F]{32}$/.test(v);
   const a = clean(process.env.AGORA_APP_ID), c = clean(process.env.AGORA_APP_CERTIFICATE);
   const known = clean(process.env.AGORA_REAL_APP_ID) || DEFAULT_AGORA_APP_ID;
-  const appId = known;
-  /* الـ Certificate هو أي قيمة من الاتنين مش بتساوي الـ App ID */
-  const cert = [c, a].find((v) => v && v.toLowerCase() !== appId.toLowerCase()) || "";
-  return { appId, cert, swapped: !!a && a.toLowerCase() !== appId.toLowerCase() };
+  const eq = (x, y) => String(x).toLowerCase() === String(y).toLowerCase();
+  /* App ID و Certificate الاتنين 32 حرف hex ومينفعش نفرّق بينهم بالشكل، فبنجهّز كل الاحتمالات المنطقية
+     والتطبيق بيجرّبهم بالترتيب لحد ما Agora تقبل واحد (بدل ما كل الصوت يقع بسبب لصق متغير مكان التاني). */
+  const pairs = [];
+  const add = (appId, cert) => { if (isKey(appId) && isKey(cert) && !eq(appId, cert) && !pairs.some((p) => eq(p.appId, appId) && eq(p.cert, cert))) pairs.push({ appId, cert }); };
+  if (a && c) {
+    if (eq(a, known)) add(a, c);
+    else if (eq(c, known)) add(c, a);
+    else { add(a, c); add(c, a); add(known, c); add(known, a); }   /* مشروع Agora جديد: نثق في أسماء المتغيرات أولاً */
+  } else if (a || c) {
+    const x = a || c;
+    add(known, x);
+  }
+  const first = pairs[0] || { appId: known, cert: "" };
+  return { appId: first.appId, cert: first.cert, pairs, swapped: !!a && !eq(a, first.appId) };
 }
 function buildRtc(req, res, body, forceAudience) {
   try {
-    const { appId, cert, swapped } = agoraCreds();
-    if (swapped) console.warn("[rtc-token] تحذير: AGORA_APP_ID في متغيرات Vercel مش هو الـ App ID الصحيح (غالباً الـ Certificate) — اتصلّح تلقائياً، صحّح المتغير.");
-    if (!appId || !cert) { console.error("[rtc-token] AGORA_APP_CERTIFICATE ناقص في متغيرات Vercel"); return res.status(500).json({ ok: false, error: "إعدادات Agora ناقصة في السيرفر" }); }
+    const { pairs, swapped } = agoraCreds();
+    if (swapped) console.warn("[rtc-token] تحذير: AGORA_APP_ID/AGORA_APP_CERTIFICATE متبدّلين أو مختلفين عن الـ App ID المعروف — السيرفر هيجرّب كل الاحتمالات تلقائياً، صحّح المتغيرات.");
+    if (!pairs.length) { console.error("[rtc-token] AGORA_APP_CERTIFICATE ناقص أو مش 32 حرف في متغيرات السيرفر"); return res.status(500).json({ ok: false, error: "إعدادات Agora ناقصة في السيرفر (AGORA_APP_CERTIFICATE)" }); }
     const channelName = String((body && body.channelName) || "").trim();
     const uid = Number((body && body.uid) || 0) >>> 0;
     if (!channelName) return res.status(400).json({ ok: false, error: "channelName مطلوب" });
     const role = (forceAudience || (body && body.role) === "audience") ? RtcRole.SUBSCRIBER : RtcRole.PUBLISHER;
-    /* مهم: مكتبة agora-token v2 بتاخد المدة بالثواني من دلوقتي (مش وقت UNIX مطلق).
-       تمرير وقت مطلق كان بيطلّع توكن صلاحيته عشرات السنين → Agora بترفضه → CAN_NOT_GET_GATEWAY_SERVER */
+    /* مهم: مكتبة agora-token v2 بتاخد المدة بالثواني من دلوقتي (مش وقت UNIX مطلق). */
     const ttl = 6 * 3600;
-    const token = RtcTokenBuilder.buildTokenWithUid(appId, cert, channelName, uid, role, ttl, ttl);
-    return res.json({ ok: true, token, appId, uid, channelName, expiresIn: ttl });
+    const list = pairs.slice(0, 4).map((p) => ({ appId: p.appId, token: RtcTokenBuilder.buildTokenWithUid(p.appId, p.cert, channelName, uid, role, ttl, ttl) }));
+    return res.json({ ok: true, token: list[0].token, appId: list[0].appId, uid, channelName, expiresIn: ttl, alts: list.slice(1) });
   } catch (e) { console.error("[rtc-token]", e); return res.status(500).json({ ok: false, error: "فشل إنشاء تصريح الصوت" }); }
 }
 /* GET: للضيوف أو لو فشل الـ POST — بدون تسجيل دخول يُعطى دور مستمع فقط */

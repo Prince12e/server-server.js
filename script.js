@@ -1620,6 +1620,35 @@
       voice.localTrack = null;
     }
   }
+  /* إذن المايك: بيطلب صلاحية الميكروفون من أندرويد/المتصفح (وبيقفل المايك فوراً) قبل الجلوس على المقعد */
+  var micPermOk = false;
+  async function ensureMicPermission(silent) {
+    if (micPermOk) return true;
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
+      var st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      try { st.getTracks().forEach(function (t) { t.stop(); }); } catch (e) { /* */ }
+      micPermOk = true;
+      try { localStorage.setItem("rv_mic_asked", "1"); } catch (e) { /* */ }
+      return true;
+    } catch (e) {
+      try { localStorage.setItem("rv_mic_asked", "1"); } catch (x) { /* */ }
+      if (!silent) toast("لازم تسمح باستخدام المايك: افتح إعدادات الموبايل ← التطبيقات ← REAL VOICE ← الأذونات ← الميكروفون ← سماح");
+      return false;
+    }
+  }
+  /* أول فتح للتطبيق: نطلب إذن المايك ثم الإشعارات (قبل ما أي مستخدم ينزل على المايك) */
+  async function rvAskStartupPermissions() {
+    try {
+      var C = window.Capacitor, native = !!(C && C.isNativePlatform && C.isNativePlatform());
+      var asked = ""; try { asked = localStorage.getItem("rv_mic_asked") || ""; } catch (e) { /* */ }
+      if (!asked) {
+        var yes = await rvmAsk("السماح باستخدام المايك", "اسمح للتطبيق باستخدام الميكروفون عشان تتكلم وتسمع الناس في الغرف الصوتية 🎙️");
+        if (yes) await ensureMicPermission(true); else { try { localStorage.setItem("rv_mic_asked", "1"); } catch (e) { /* */ } }
+      }
+      if (native) await rvNotifGranted();
+    } catch (e) { /* */ }
+  }
   /* مايك واحد بس: لو طلبين جم مع بعض ياخدوا نفس التراك */
   var micCreating = null;
   function createMicOnce() {
@@ -1660,6 +1689,7 @@
     if (mySeatIdx < 0) { await stopLocalMic(); return false; }
     if (isMyMicMutedNow(room, mySeatIdx)) { await muteLocalMic(); return false; }
     try {
+      if (!voice.localTrack && !(await ensureMicPermission(false))) return false;
       if (!voice.localTrack) voice.localTrack = await createMicOnce();
       try { await voice.localTrack.setEnabled(true); } catch (e) { /* */ }
       try { await voice.localTrack.setMuted(false); } catch (e) { /* */ }
@@ -1712,6 +1742,28 @@
     while (!global.AgoraRTC && Date.now() - t0 < ms) await new Promise(function (ok) { setTimeout(ok, 200); });
     return !!global.AgoraRTC;
   }
+  /* يجرّب كل احتمالات (App ID + توكن) اللي السيرفر رجّعها، وبعدها دخول من غير توكن (لو مشروع Agora في وضع الاختبار) */
+  async function rvJoinWithFallbacks(tokenData, channelName, targetUid) {
+    var uid = tokenData.uid || targetUid;
+    var cands = [{ appId: tokenData.appId || AGORA_APP_ID, token: tokenData.token }].concat(Array.isArray(tokenData.alts) ? tokenData.alts : []);
+    var good = ""; try { good = localStorage.getItem("rv_agora_ok") || ""; } catch (e) { /* */ }
+    if (good) cands.sort(function (a, b) { return (b.appId === good ? 1 : 0) - (a.appId === good ? 1 : 0); });
+    var tries = cands.slice();
+    var seen = {}; cands.forEach(function (c) { if (c.appId && !seen[c.appId]) { seen[c.appId] = 1; tries.push({ appId: c.appId, token: null }); } });
+    var lastErr = null;
+    for (var i = 0; i < tries.length; i++) {
+      try {
+        await voice.client.join(tries[i].appId, channelName, tries[i].token, uid);
+        try { localStorage.setItem("rv_agora_ok", tries[i].appId); } catch (e) { /* */ }
+        return;
+      } catch (e) {
+        lastErr = e;
+        try { console.error("[voice] join try " + i + " فشل:", e); } catch (x) { /* */ }
+        try { if (voice.client.connectionState !== "DISCONNECTED") await voice.client.leave(); } catch (x) { /* */ }
+      }
+    }
+    throw lastErr || new Error("join_failed");
+  }
   async function joinVoiceChannel(channelName, desiredRole, attemptNo) {
     attemptNo = attemptNo || 0;
     if (voice.joining) return false;
@@ -1729,7 +1781,7 @@
       if (voice.client.connectionState !== "DISCONNECTED") await leaveVoiceChannel(true);
       if (!UI.roomId && !UI.floatingRoomId) { voice.joining = false; return false; }
       var tokenData = await fetchRtcToken(channelName, targetUid, "publisher");
-      await voice.client.join(tokenData.appId || AGORA_APP_ID, channelName, tokenData.token, tokenData.uid || targetUid);
+      await rvJoinWithFallbacks(tokenData, channelName, targetUid);
       voice.channel = channelName;
       voice.role = desiredRole || "publisher";
       if (Array.isArray(voice.client.remoteUsers)) {
@@ -1746,7 +1798,7 @@
     } catch (e) {
       failed = true; RTC_CACHE = {}; /* لو فشل نمسح التصريح المحفوظ ونجيب واحد جديد في المحاولة الجاية */
       try { console.error("[voice] join فشل:", e); } catch (x) { /* */ }
-      var why = voice.lastError || (e && (e.code || e.message)) || "";
+      var why = voice.lastError || (e && (e.code || e.message)) || ""; why = String(why).slice(0, 90);
       setVoiceConnectionState(VOICE_STATES.FAILED, "فشل الاتصال الصوتي" + (why ? " (" + why + ")" : "") + " — بنعيد المحاولة");
       return false;
     } finally {
@@ -6090,7 +6142,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     initPwaInstall(); initSwUpdate();
     var cloudOk = initCloud();
     /* 🔔 أول ما أي مستخدم (جديد أو قديم) يفتح التطبيق نطلب منه إذن الإشعارات */
-    setTimeout(function () { try { rvNotifGranted().catch(function () { /* */ }); } catch (e) { /* */ } }, 2500);
+    setTimeout(function () { try { rvAskStartupPermissions().catch(function () { /* */ }); } catch (e) { /* */ } }, 2500);
     if (isGuestSession()) setGuestSession(false);
     if (cloudOk && cloud.auth) {
       cloud.auth.getRedirectResult().catch(function () {});
@@ -6411,6 +6463,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       toast("\u062a\u0645 \u0625\u0631\u0633\u0627\u0644 \u0637\u0644\u0628 \u0627\u0644\u0645\u0627\u064a\u0643 \u0644\u0644\u0645\u0634\u0631\u0641"); return;
     }
     if (seatIndexOf(r, me) >= 0) { toast("\u0623\u0646\u062a \u0639\u0644\u0649 \u0645\u0642\u0639\u062f \u0628\u0627\u0644\u0641\u0639\u0644"); return; }
+    if (!(await ensureMicPermission(false))) return; /* إذن المايك قبل الجلوس */
     UI.pendingSeatActionAt = now();
     var ref = roomRef(r.id).child("seats/" + i + "/uid");
     var res = await ref.transaction(function (c) { return c == null ? me : undefined; });
