@@ -11,7 +11,7 @@ function toast(m){const t=$("toast");t.textContent=m;t.style.display="block";cle
 const audit=e=>db.ref("adminAuditLogs").push(Object.assign({adminUid:auth.currentUser.uid,createdAt:Date.now()},e));
 async function run(fn){try{await fn()}catch(e){toast("تعذر التنفيذ — تحقق من قواعد Firebase")}}
 
-const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["gm","🏛️ المدير العام"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["badges","🏅 الشارات"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"],["hostagency","🏢 وكالات المضيفين"],["resetcoins","🧹 تصفير العملات"]];
+const SECS=[["dash","📊 نظرة عامة"],["users","👥 المستخدمون"],["bans","🚫 المحظورون"],["rooms","🎙️ الغرف"],["gifts","🎁 الهدايا"],["sounds","🔊 الأصوات"],["frames","👑 الإطارات"],["entrances","🚗 الدخوليات"],["emotions","🎭 الموشن"],["store","🛍️ إدارة المتجر"],["topup","💳 الشحن"],["agents","🧑‍💼 وكلاء الشحن"],["grant","🎁 منح إطار / دخولية"],["superadmins","🛡️ السوبر أدمن"],["gm","🏛️ المدير العام"],["bd","👥 فريق BD"],["games","🎮 الألعاب"],["checkin","📅 تسجيل الحضور"],["roombg","🌄 خلفيات الغرف"],["notif","🔔 إشعارات النظام"],["badges","🏅 الشارات"],["cup","🏆 الكاس"],["lucky","🎲 هدايا الحظ"],["banners","🖼️ البنرات"],["theme","🎨 الألوان"],["settings","⚙️ الإعدادات"],["reports","🚩 البلاغات"],["audit","📜 السجل"],["hostagency","🏢 وكالات المضيفين"],["levels","🏅 المستويات والتارجت"],["resetcoins","🧹 تصفير العملات"]];
 $("nav").innerHTML=SECS.map(s=>`<button data-go="${s[0]}">${s[1]}</button>`).join("");
 function go(k){document.querySelectorAll("[data-sec]").forEach(e=>e.classList.toggle("hidden",e.dataset.sec!==k));document.querySelectorAll("[data-go]").forEach(b=>b.classList.toggle("on",b.dataset.go===k));if(k==="cup")loadCup();if(k==="roombg"&&typeof rbLoad==="function"&&auth.currentUser)rbLoad();if(k==="notif"&&typeof nfLoad==="function"&&auth.currentUser)nfLoad();if(k==="agents"&&typeof agLoad==="function"&&auth.currentUser)agLoad();if(k==="hostagency"&&typeof haLoad==="function"&&auth.currentUser)haLoad();if(k==="superadmins"&&typeof saLoad==="function"&&auth.currentUser)saLoad();if(k==="gm"&&typeof mgLoad==="function"&&auth.currentUser)mgLoad();if(k==="grant"&&typeof grFill==="function")grFill();if(k==="bd"&&typeof btLoad==="function"&&auth.currentUser)btLoad();if(k==="games"&&typeof gmLoad==="function"&&auth.currentUser)gmLoad();if(k==="badges"&&auth.currentUser)bdLoad()}
 $("nav").onclick=e=>{const b=e.target.closest("[data-go]");if(b)go(b.dataset.go)};go("dash");
@@ -685,6 +685,50 @@ async function callApi(path,body){
     catch(e){$("rc-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
     b.disabled=false;
   };
+})();
+/* ===== 🏅 المستويات + تصفير تارجت الوكالات ===== */
+(function(){
+  const lvLook=async()=>{const u=$("lv-user").value.trim();if(!u){toast("اكتب ID المستخدم");return null}
+    try{$("lv-cur").textContent="جاري التحميل...";const d=await callApi("/admin/levelLookup",{user:u});
+      $("lv-cur").textContent=(d.user&&d.user.name||"مستخدم")+" — الثروة: LV."+d.wealthLevel+" ("+num(d.xp)+") — الجاذبية: LV."+d.charmLevel+" ("+num(d.charm)+")";return d}
+    catch(e){$("lv-cur").textContent="خطأ: "+(e.message||"");return null}};
+  $("lv-look").onclick=lvLook;
+  $("lv-set").onclick=async()=>{
+    const u=$("lv-user").value.trim(),w=$("lv-w").value.trim(),c=$("lv-c").value.trim();
+    if(!u){toast("اكتب ID المستخدم");return}
+    if(!w&&!c){toast("اكتب مستوى الثروة أو الجاذبية");return}
+    if(!confirm("تأكيد تعديل المستوى؟"))return;
+    const b=$("lv-set");b.disabled=true;
+    try{const d=await callApi("/admin/levelSet",{user:u,wealth:w||null,charm:c||null});
+      $("lv-status").textContent="✅ تم"+(d.wealthLevel?" — الثروة LV."+d.wealthLevel:"")+(d.charmLevel?" — الجاذبية LV."+d.charmLevel:"");toast("تم تعديل المستوى ✅");$("lv-w").value="";$("lv-c").value="";lvLook()}
+    catch(e){$("lv-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
+    b.disabled=false};
+  const lrBody=()=>({kind:$("lr-kind").value});
+  const lrFmt=d=>"مستخدمين هيتأثروا: "+num(d.users)+" — ثروة: "+num(d.wealthUsers)+" — جاذبية: "+num(d.charmUsers);
+  $("lr-preview").onclick=async()=>{try{$("lr-info").textContent="جاري الحساب...";const d=await callApi("/admin/levelsResetAll",Object.assign({dryRun:true},lrBody()));$("lr-info").textContent=lrFmt(d)}catch(e){$("lr-info").textContent="خطأ: "+(e.message||"")}};
+  $("lr-go").onclick=async()=>{
+    if($("lr-confirm").value.trim()!=="تصفير"){toast("اكتب كلمة تصفير للتأكيد");return}
+    if(!confirm("متأكد؟ هيتم تصفير المستويات لكل المستخدمين ومفيش رجوع."))return;
+    const b=$("lr-go");b.disabled=true;
+    try{const d=await callApi("/admin/levelsResetAll",Object.assign({confirm:"تصفير"},lrBody()));$("lr-status").textContent="✅ تم — "+lrFmt(d);$("lr-confirm").value="";toast("تم تصفير المستويات 🧹")}
+    catch(e){$("lr-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
+    b.disabled=false};
+  const ltBody=()=>({scope:$("lt-scope").value,includePaid:$("lt-paid").checked,user:$("lt-user").value.trim()});
+  const ltFmt=d=>"مضيفين/وكالات: "+num(d.hosts)+" — سجلات تارجت: "+num(d.targetRows)+" — ماسات متبقية: "+num(d.totalDiamonds);
+  $("ta-all").onclick=async()=>{
+    if(!confirm("⚡ هيتصفّر كل التارجت (ماسات + مبالغ محوّلة) لكل المضيفين والوكالات ومفيش رجوع. متأكد؟"))return;
+    const b=$("ta-all");b.disabled=true;
+    try{const d=await callApi("/admin/resetHostTargets",{confirm:"تصفير",scope:"all",includePaid:true});$("ta-status").textContent="✅ تم — "+ltFmt(d);toast("تم تصفير كل التارجت ⚡")}
+    catch(e){$("ta-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
+    b.disabled=false};
+  $("lt-preview").onclick=async()=>{try{$("lt-info").textContent="جاري الحساب...";const d=await callApi("/admin/resetHostTargets",Object.assign({dryRun:true},ltBody()));$("lt-info").textContent=ltFmt(d)}catch(e){$("lt-info").textContent="خطأ: "+(e.message||"")}};
+  $("lt-go").onclick=async()=>{
+    if($("lt-confirm").value.trim()!=="تصفير"){toast("اكتب كلمة تصفير للتأكيد");return}
+    if(!confirm("متأكد؟ هيتم تصفير ماسات التارجت لكل المضيفين ومفيش رجوع."))return;
+    const b=$("lt-go");b.disabled=true;
+    try{const d=await callApi("/admin/resetHostTargets",Object.assign({confirm:"تصفير"},ltBody()));$("lt-status").textContent="✅ تم — "+ltFmt(d);$("lt-confirm").value="";toast("تم تصفير ماسات التارجت 💎")}
+    catch(e){$("lt-status").textContent="❌ "+(e.message||"تعذر التنفيذ")}
+    b.disabled=false};
 })();
 /* ===== 🏅 REAL VOICE badges: وكلاء الشحن + مستوى الثروة + الجاذبية (SVG/CSS بدون صور) ===== */
 var RVB = (function () {

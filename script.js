@@ -1702,17 +1702,18 @@
   /* يُنفَّذ بالتسلسل (قفل) كي لا تتداخل ضغطات الكتم/فك الكتم السريعة */
   var micSyncBusy = false, micSyncAgain = false;
   /* ===== 🎙️ إشعار "أنت على المايك" (خدمة أندرويد دايمة) — بيظهر طول ما انت قاعد على مقعد ويختفي لما تنزل أو تخرج ===== */
-  var RVMN = { on: false, rid: "" };
+  var RVMN = { on: false, rid: "", st: 0 };
   function rvMicNotifSync() {
     try {
       var C = window.Capacitor; if (!C || !C.isNativePlatform || !C.isNativePlatform()) return;
       var P = C.Plugins && C.Plugins.MicService; if (!P) return;
       var room = (S && S.me) ? getRoom(UI.roomId || UI.floatingRoomId) : null;
-      var on = !!(room && seatIndexOf(room, S.me.id) >= 0);
+      /* الخدمة شغالة طول ما انت جوه أي غرفة (مستمع أو على مقعد) عشان الأندرويد ميوقفش التطبيق/الصوت لما تطلع بره */
+      var on = !!room, seated = !!(room && seatIndexOf(room, S.me.id) >= 0), st = seated ? 1 : 0;
       var rid = on ? room.id : "";
-      if (on === RVMN.on && rid === RVMN.rid) return;
-      RVMN.on = on; RVMN.rid = rid;
-      if (on) P.start({ title: "\ud83c\udf99\ufe0f \u0623\u0646\u062a \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u064a\u0643", text: "\u063a\u0631\u0641\u0629 \u00ab" + String(room.name || "").slice(0, 40) + "\u00bb \u2014 \u0627\u0636\u063a\u0637 \u0644\u0644\u0631\u062c\u0648\u0639 \u0644\u0644\u063a\u0631\u0641\u0629" }).catch(function () { RVMN.on = false; RVMN.rid = ""; });
+      if (on === RVMN.on && rid === RVMN.rid && st === RVMN.st) return;
+      RVMN.on = on; RVMN.rid = rid; RVMN.st = st;
+      if (on) P.start({ title: seated ? "\ud83c\udf99\ufe0f \u0623\u0646\u062a \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u064a\u0643" : "\ud83c\udfa7 \u0623\u0646\u062a \u0641\u064a \u063a\u0631\u0641\u0629 \u0635\u0648\u062a\u064a\u0629", text: "\u063a\u0631\u0641\u0629 \u00ab" + String(room.name || "").slice(0, 40) + "\u00bb \u2014 \u0627\u0636\u063a\u0637 \u0644\u0644\u0631\u062c\u0648\u0639 \u0644\u0644\u063a\u0631\u0641\u0629" }).catch(function () { RVMN.on = false; RVMN.rid = ""; RVMN.st = 0; });
       else P.stop().catch(function () { /* */ });
     } catch (e) { /* */ }
   }
@@ -2652,8 +2653,14 @@
       var priv = us.val() || {};
       if (typeof priv.vip === "number") S.me.vip = priv.vip;
       if (typeof priv.vipExpiresAt === "number") S.me.vipExpiresAt = priv.vipExpiresAt;
-      if (typeof priv.charm === "number") S.me.charm = Math.max(Number(S.me.charm || 0), priv.charm);
-      if (typeof priv.xp === "number") S.me.xp = Math.max(Number(S.me.xp || 0), priv.xp);
+      if (Number(priv.levelAdj) > 0 && Number(priv.levelAdj) !== Number(S.me.levelAdj || 0)) {
+        /* الإدارة عدّلت/صفّرت المستوى: نقبل قيمة السيرفر حتى لو أقل من المحفوظ على الجهاز */
+        S.me.levelAdj = Number(priv.levelAdj); S.me.xp = Number(priv.xp) || 0; S.me.charm = Number(priv.charm) || 0;
+        S.me.level = computeLevelFromXp(S.me.xp); S.me.charmLevel = getCharmLevel(S.me.charm);
+      } else {
+        if (typeof priv.charm === "number") S.me.charm = Math.max(Number(S.me.charm || 0), priv.charm);
+        if (typeof priv.xp === "number") S.me.xp = Math.max(Number(S.me.xp || 0), priv.xp);
+      }
       if (typeof priv.isAdmin === "boolean") S.me.isAdmin = priv.isAdmin;
       S.me.isAgent = priv.isAgent === true;
       S.me.hostRole = typeof priv.hostRole === "string" ? priv.hostRole : "";
@@ -9978,6 +9985,21 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       if (!bootTried) tryAutoRejoin();
       if (inRoomId()) { save(); keepAwake(); }
     }, 4000);
+  })();
+
+  /* ===== ⚡ أداء الرجوع للتطبيق: مفيش رسم ثقيل وانت بره التطبيق، ورسمة واحدة بس لما ترجع (بدل عشرات الرسمات المتراكمة اللي كانت بتهنّج) ===== */
+  (function () {
+    var dirty = false;
+    function guard(fn) { return function () { if (document.hidden) { dirty = true; return; } return fn.apply(this, arguments); }; }
+    renderRoom = guard(renderRoom); renderRooms = guard(renderRooms); renderHome = guard(renderHome);
+    renderDM = guard(renderDM); renderProfile = guard(renderProfile); renderCurrentPage = guard(renderCurrentPage); renderAll = guard(renderAll);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden || !dirty) return;
+      dirty = false;
+      setTimeout(function () { try { renderAll(); } catch (e) { /* */ } }, 350);   /* بعد ما resume() يخلص شغله الأساسي */
+    });
+    /* الخدمة لازم تتأكد لما ندخل/نخرج من أي غرفة */
+    setInterval(function () { try { rvMicNotifSync(); } catch (e) { /* */ } }, 5000);
   })();
 
   /* الشاشة لا تبدأ إلا بعد تعريف كل المتغيرات والدوال أعلاه */

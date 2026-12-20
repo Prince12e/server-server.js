@@ -1344,6 +1344,103 @@ app.post("/admin/resetAllCoins", auth, adminOnly, async (req, res) => {
     res.json({ ok: true, dryRun: dry, accounts, totalCoins, totalBonus, totalDiamonds: totalDia });
   } catch (e) { console.error("[resetAllCoins]", e); res.status(500).json({ ok: false, error: "تعذر تصفير العملات" }); }
 });
+/* ---------- 🏅 مستويات الثروة والجاذبية + تصفير تارجت الوكالات (أدمن فقط) ----------
+   نفس معادلة التطبيق: الثروة 50,000 × level² والجاذبية 40,000 × level² (مستوى 1 = 0، الحد الأقصى 100).
+   بنكتب users/{uid}/levelAdj (ختم وقت) عشان التطبيق يقبل القيمة الجديدة من السيرفر حتى لو أقل من القيمة المحفوظة على الجهاز. */
+const LV_STEP = { wealth: 50000, charm: 40000 };
+const lvThreshold = (kind, lvl) => (lvl <= 1 ? 0 : LV_STEP[kind] * lvl * lvl);
+const lvFrom = (kind, v) => { v = Math.max(0, Number(v) || 0); let lo = 1, hi = 100; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (lvThreshold(kind, mid) <= v) lo = mid; else hi = mid - 1; } return lo; };
+app.post("/admin/levelLookup", auth, adminOnly, async (req, res) => {
+  try {
+    const u = await findUserByAny(req.body && req.body.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const [pu, pp] = await Promise.all([db.ref("users/" + u.uid).once("value"), db.ref("publicProfiles/" + u.uid).once("value")]);
+    const a = pu.val() || {}, b = pp.val() || {};
+    const xp = Math.max(Number(a.xp) || 0, Number(b.xp) || 0), charm = Math.max(Number(a.charm) || 0, Number(b.charm) || 0);
+    res.json({ ok: true, uid: u.uid, user: await userBrief(u.uid), xp, charm, wealthLevel: lvFrom("wealth", xp), charmLevel: lvFrom("charm", charm) });
+  } catch (e) { console.error("[levelLookup]", e); res.status(500).json({ ok: false, error: "تعذر التحميل" }); }
+});
+app.post("/admin/levelSet", auth, adminOnly, async (req, res) => {
+  try {
+    const b = req.body || {};
+    const u = await findUserByAny(b.user);
+    if (!u) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+    const pick = (v) => { if (v === undefined || v === null || v === "") return null; const n = Math.floor(Number(v)); return Number.isFinite(n) && n >= 1 && n <= 100 ? n : NaN; };
+    const w = pick(b.wealth), c = pick(b.charm);
+    if (Number.isNaN(w) || Number.isNaN(c)) return res.status(400).json({ ok: false, error: "المستوى لازم يكون رقم من 1 إلى 100" });
+    if (w === null && c === null) return res.status(400).json({ ok: false, error: "حدد مستوى الثروة أو الجاذبية" });
+    const up = {}, uid = u.uid, now = Date.now(), out = {};
+    if (w !== null) { const x = lvThreshold("wealth", w); up["users/" + uid + "/xp"] = x; up["publicProfiles/" + uid + "/xp"] = x; up["publicProfiles/" + uid + "/level"] = w; out.wealthLevel = w; out.xp = x; }
+    if (c !== null) { const x = lvThreshold("charm", c); up["users/" + uid + "/charm"] = x; up["publicProfiles/" + uid + "/charm"] = x; up["publicProfiles/" + uid + "/charmLevel"] = c; out.charmLevel = c; out.charm = x; }
+    up["users/" + uid + "/levelAdj"] = now;
+    await db.ref().update(up);
+    audit({ action: "levelSet", adminUid: req.uid, targetUid: uid, note: (w !== null ? "wealth=" + w + " " : "") + (c !== null ? "charm=" + c : "") });
+    res.json(Object.assign({ ok: true, uid }, out));
+  } catch (e) { console.error("[levelSet]", e); res.status(500).json({ ok: false, error: "تعذر تعديل المستوى" }); }
+});
+/* body: { dryRun?: bool, confirm: "تصفير", kind?: "both"|"wealth"|"charm" } */
+app.post("/admin/levelsResetAll", auth, adminOnly, async (req, res) => {
+  try {
+    const b = req.body || {}, dry = b.dryRun === true, kind = ["wealth", "charm"].includes(b.kind) ? b.kind : "both";
+    if (!dry && String(b.confirm || "") !== "تصفير") return res.status(400).json({ ok: false, error: "اكتب كلمة التأكيد: تصفير" });
+    const all = (await db.ref("publicProfiles").once("value")).val() || {};
+    const now = Date.now(), up = {};
+    let users = 0, wealthUsers = 0, charmUsers = 0;
+    for (const uid of Object.keys(all)) {
+      const p = all[uid] || {}; let hit = false;
+      if (kind !== "charm" && ((Number(p.xp) || 0) > 0 || (Number(p.level) || 1) > 1)) { up["users/" + uid + "/xp"] = 0; up["publicProfiles/" + uid + "/xp"] = 0; up["publicProfiles/" + uid + "/level"] = 1; wealthUsers++; hit = true; }
+      if (kind !== "wealth" && ((Number(p.charm) || 0) > 0 || (Number(p.charmLevel) || 1) > 1)) { up["users/" + uid + "/charm"] = 0; up["publicProfiles/" + uid + "/charm"] = 0; up["publicProfiles/" + uid + "/charmLevel"] = 1; charmUsers++; hit = true; }
+      if (hit) { up["users/" + uid + "/levelAdj"] = now; users++; }
+    }
+    if (!dry) {
+      const keys = Object.keys(up);
+      for (let i = 0; i < keys.length; i += 400) { const part = {}; keys.slice(i, i + 400).forEach((k) => { part[k] = up[k]; }); await db.ref().update(part); }
+      audit({ action: "levelsResetAll", adminUid: req.uid, note: "kind=" + kind + " users=" + users });
+    }
+    res.json({ ok: true, dryRun: dry, kind, users, wealthUsers, charmUsers });
+  } catch (e) { console.error("[levelsResetAll]", e); res.status(500).json({ ok: false, error: "تعذر تصفير المستويات" }); }
+});
+/* تصفير الماسات اللي داخل تارجت الوكالات (hostTarget + عدّاد المضيف في hostAgencyHosts).
+   body: { dryRun?: bool, confirm: "تصفير", scope?: "month"|"all" (افتراضي month = الشهر الحالي بس), includePaid?: bool (افتراضي false) } */
+app.post("/admin/resetHostTargets", auth, adminOnly, async (req, res) => {
+  try {
+    const b = req.body || {}, dry = b.dryRun === true, scope = b.scope === "all" ? "all" : "month", incPaid = b.includePaid === true;
+    if (!dry && String(b.confirm || "") !== "تصفير") return res.status(400).json({ ok: false, error: "اكتب كلمة التأكيد: تصفير" });
+    const month = haMonth();
+    const [tg, hh] = await Promise.all([db.ref("hostTarget").once("value"), db.ref("hostAgencyHosts").once("value")]);
+    const tv = tg.val() || {}, hv = hh.val() || {}, up = {}, hosts = new Set();
+    /* اختياري: user = ID مضيف أو وكالة → يتصفّر تارجته هو بس (ولو وكالة: كل مضيفيها كمان) */
+    let only = null;
+    if (b.user !== undefined && b.user !== null && String(b.user).trim() !== "") {
+      const t = await findUserByAny(b.user);
+      if (!t) return res.status(404).json({ ok: false, error: "مفيش مستخدم بالـ ID ده" });
+      only = new Set([t.uid].concat(Object.keys(hv[t.uid] || {})));
+      for (const k of Object.keys(tv)) if (!only.has(k)) delete tv[k];
+      for (const ag of Object.keys(hv)) { if (ag === t.uid) continue; const keep = {}; if (hv[ag] && hv[ag][t.uid]) keep[t.uid] = hv[ag][t.uid]; hv[ag] = keep; }
+    }
+    let rows = 0, totalDiamonds = 0;
+    for (const uid of Object.keys(tv)) for (const m of Object.keys(tv[uid] || {})) {
+      if (scope === "month" && m !== month) continue;
+      const v = tv[uid][m] || {}, d = Number(v.d) || 0, used = Number(v.used) || 0, paid = Number(v.paid) || 0;
+      if (!(d > 0 || used > 0 || (incPaid && paid > 0))) continue;
+      up["hostTarget/" + uid + "/" + m + "/d"] = 0; up["hostTarget/" + uid + "/" + m + "/used"] = 0;
+      if (incPaid) up["hostTarget/" + uid + "/" + m + "/paid"] = 0;
+      rows++; totalDiamonds += Math.max(0, d - used); hosts.add(uid);
+    }
+    for (const ag of Object.keys(hv)) for (const h of Object.keys(hv[ag] || {})) {
+      const o = hv[ag][h]; if (!o || typeof o !== "object") continue; let hit = false;
+      if ((Number(o.diamonds) || 0) > 0) { up["hostAgencyHosts/" + ag + "/" + h + "/diamonds"] = 0; hit = true; }
+      for (const k of Object.keys(o)) if (/^m_\d{4}-\d{2}$/.test(k) && (Number(o[k]) || 0) > 0 && (scope === "all" || k === "m_" + month)) { up["hostAgencyHosts/" + ag + "/" + h + "/" + k] = 0; hit = true; }
+      if (hit) hosts.add(h);
+    }
+    if (!dry) {
+      const keys = Object.keys(up);
+      for (let i = 0; i < keys.length; i += 400) { const part = {}; keys.slice(i, i + 400).forEach((k) => { part[k] = up[k]; }); await db.ref().update(part); }
+      audit({ action: "resetHostTargets", adminUid: req.uid, targetUid: only ? String(b.user) : undefined, note: "scope=" + scope + " hosts=" + hosts.size + " includePaid=" + incPaid });
+    }
+    res.json({ ok: true, dryRun: dry, scope, month, single: !!only, hosts: hosts.size, targetRows: rows, totalDiamonds });
+  } catch (e) { console.error("[resetHostTargets]", e); res.status(500).json({ ok: false, error: "تعذر تصفير التارجت" }); }
+});
 app.post("/admin/agentList", auth, adminOnly, async (_req, res) => {
   try {
     const all = (await db.ref("agents").once("value")).val() || {};

@@ -70,6 +70,7 @@
     topup: ["طلبات الشحن", "card", "شحن تحويل موافقة رفض باقات"],
     agents: ["وكلاء الشحن", "briefcase", "وكيل"],
     hostagency: ["وكالات المضيفين", "building", "وكالة مضيف"],
+    levels: ["المستويات والتارجت", "trophy", "مستوى ثروة جاذبية تصفير تارجت ماس"],
     resetcoins: ["تصفير العملات", "reset", "تصفير"],
     games: ["الألعاب", "gamepad", "لعبة teen patti كراش"],
     lucky: ["هدايا الحظ", "dice", "حظ"],
@@ -86,7 +87,7 @@
   };
   var GROUPS = [
     { id: "home", t: "الرئيسية", i: "home", h: "#a78bfa", s: ["dash"] },
-    { id: "people", t: "المجتمع", i: "users", h: "#60a5fa", s: ["users", "bans", "rooms", "reports"] },
+    { id: "people", t: "المجتمع", i: "users", h: "#60a5fa", s: ["users", "levels", "bans", "rooms", "reports"] },
     { id: "store", t: "المتجر والمحتوى", i: "store", h: "#fbbf24", s: ["store", "gifts", "frames", "entrances", "emotions", "badges", "sounds", "roombg", "grant"] },
     { id: "money", t: "المالية", i: "coins", h: "#34d399", s: ["topup", "agents", "hostagency", "resetcoins"] },
     { id: "play", t: "الألعاب والفعاليات", i: "gamepad", h: "#f472b6", s: ["games", "lucky", "cup", "checkin"] },
