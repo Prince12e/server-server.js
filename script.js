@@ -28,7 +28,7 @@
     maxLevel: 100,
     xpPerLevel: 100,
     initialSpecialIdNumber: 1000001,
-    maxSpecialIdNumber: 9999999,
+    maxSpecialIdNumber: 99999999,
     dmInitialLimit: 25,
     dmPageStep: 20,
     socialPageSize: 15,
@@ -185,7 +185,7 @@
     return String(n).padStart(7, "0");
   }
   function normalizeSpecialId(val, fallbackNum) {
-    if (typeof val === "string" && /^\d{7}$/.test(val.trim())) {
+    if (typeof val === "string" && /^\d{7,8}$/.test(val.trim())) {
       var parsed = Number(val.trim());
       if (parsed < CONFIG.initialSpecialIdNumber) return formatSpecialId(CONFIG.initialSpecialIdNumber);
       return val.trim();
@@ -2278,7 +2278,7 @@
     _sidBusy[userId] = (async function () {
       try {
         var mine = String((await cloud.db.ref("users/" + userId + "/specialId").once("value")).val() || "").trim();
-        var seq = /^\d{7}$/.test(mine);
+        var seq = /^\d{7,8}$/.test(mine);
         var special = /^\d{3,10}$/.test(mine) && !seq; /* IDs مميزة من الأدمن */
         var dup = false;
         if (seq || special) {
@@ -2291,25 +2291,16 @@
             return mine;
           }
         }
-        /* ID جديد من العداد — بالـ transaction وبدون أي قيمة احتياطية */
-        var assigned = null, tries = 0;
-        while (!assigned && tries++ < 20) {
-          var cand = null;
-          await cloud.db.ref("system/userIdCounter/lastAssignedId").transaction(function (curr) {
-            var base = (typeof curr === "number" && isFinite(curr)) ? Math.floor(curr) : (CONFIG.initialSpecialIdNumber - 1);
-            if (base < CONFIG.initialSpecialIdNumber) base = CONFIG.initialSpecialIdNumber; /* 1000001 محجوز للأونر */
-            if (base >= CONFIG.maxSpecialIdNumber) return;
-            cand = base + 1; return cand;
-          }, function () {}, false);
-          if (!cand) break;
-          var cs = formatSpecialId(cand);
-          var taken = (await cloud.db.ref("publicProfiles").orderByChild("specialId").equalTo(cs).limitToFirst(2).once("value")).val() || {};
-          var other = Object.keys(taken).some(function (k) { return k !== userId; });
-          if (!other) assigned = cs;
+        /* ID جديد: السيرفر هو اللي بيعيّنه (من 15899806 وبيزيد) — بنحاول كذا مرة عشان يظهر لكل مستخدم جديد */
+        var assigned = null;
+        for (var tries = 0; tries < 4 && !assigned; tries++) {
+          var r = await callEconomyApi("ensureId", {});
+          if (r && r.ok && /^\d{3,10}$/.test(String(r.id || ""))) assigned = String(r.id);
+          else await new Promise(function (ok) { setTimeout(ok, 800 * (tries + 1)); });
         }
         if (assigned) {
           S.me.specialId = assigned;
-          await cloud.db.ref().update({ ["users/" + userId + "/specialId"]: assigned, ["publicProfiles/" + userId + "/specialId"]: assigned });
+          try { await cloud.db.ref("publicProfiles/" + userId + "/specialId").set(assigned); } catch (e) { /* السيرفر كتبه خلاص */ }
           return assigned;
         }
       } catch (e) { /* هنحاول تاني في المرة الجاية، بدون كتابة ID احتياطي */ }
@@ -6716,7 +6707,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
   var giftFxNext = 0;
   /* الهدية العادية: بتملى الروم كله وشفافة بنسبة بسيطة. غيّر القيم دي لو عايز تظبطها */
   var GIFT_FULL_OPACITY = 0.85;   /* 1 = معتمة تماماً — كل ما قلّ الرقم زادت الشفافية */
-  var GIFT_FULL_FIT = "contain";  /* contain = الهدية كاملة بدون قص، cover = تملى الشاشة بالقص */
+  var GIFT_FULL_FIT = "cover";  /* cover = الهدية تملى فريم الغرفة كله من غير شرايط فاضية (قص بسيط من الجنب) — contain = كاملة بدون قص مع شرايط */
   function ensureGiftFxStyle() {
     if ($("rv-gfx-style")) return;
     var st = document.createElement("style"); st.id = "rv-gfx-style";
