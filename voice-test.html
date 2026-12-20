@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فحص الصوت — REAL VOICE</title>
+<style>
+  body{margin:0;padding:16px;background:#0b0b14;color:#eee;font:15px/1.7 system-ui,sans-serif}
+  h1{font-size:19px;margin:0 0 12px}
+  button{background:#7c3aed;color:#fff;border:0;border-radius:12px;padding:12px 20px;font-size:16px;font-weight:700;width:100%}
+  .row{background:#161626;border-radius:12px;padding:10px 12px;margin:10px 0;word-break:break-word}
+  .ok{border-right:4px solid #22c55e}.bad{border-right:4px solid #ef4444}.wait{border-right:4px solid #f59e0b}
+  code{direction:ltr;unicode-bidi:embed;color:#93c5fd}
+  small{color:#9ca3af}
+</style>
+</head>
+<body>
+<h1>🎙️ فحص الصوت</h1>
+<button id="go">ابدأ الفحص</button>
+<div id="out"></div>
+<script src="https://download.agora.io/sdk/release/AgoraRTC_N-4.22.0.js"></script>
+<script>
+var API = "https://rv-api-prince12yua.vercel.app";
+var EXPECT_APP = "fdfa1443d6c64326bfe61199d1e9c2d4";
+var out = document.getElementById("out");
+function row(cls, html) { var d = document.createElement("div"); d.className = "row " + cls; d.innerHTML = html; out.appendChild(d); return d; }
+function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+
+async function run() {
+  out.innerHTML = "";
+  var appId = EXPECT_APP;
+
+  /* 1) السيرفر */
+  var r1 = row("wait", "1) أكلّم السيرفر…");
+  try {
+    var h = await (await fetch(API + "/health", { cache: "no-store" })).json();
+    var good = h.agoraAppId === EXPECT_APP && h.agoraCertSet === true;
+    r1.className = "row " + (good ? "ok" : "bad");
+    r1.innerHTML = "1) السيرفر: App ID = <code>" + esc(h.agoraAppId) + "</code> — الشهادة " + (h.agoraCertSet ? "موجودة ✅" : "<b>ناقصة ❌</b>") +
+      (h.agoraAppId !== EXPECT_APP ? "<br><b>الـ App ID مش الجديد.</b> السيرفر لسه على نسخة قديمة أو في متغير قديم في Vercel (AGORA_REAL_APP_ID)." : "") +
+      (!h.agoraCertSet ? "<br>ضيف <code>AGORA_APP_CERTIFICATE</code> في Vercel واعمل Redeploy." : "");
+    appId = h.agoraAppId || appId;
+  } catch (e) {
+    r1.className = "row bad";
+    r1.innerHTML = "1) ❌ مقدرتش أوصل للسيرفر: " + esc(e.message) + "<br><small>تأكد إن Deployment على Vercel حالته Ready.</small>";
+    return;
+  }
+
+  /* 2) التوكن */
+  var r2 = row("wait", "2) باطلب توكن صوت…");
+  var tok;
+  try {
+    var res = await fetch(API + "/rtc-token?channelName=voicetest&uid=777001&role=audience", { cache: "no-store" });
+    tok = await res.json();
+    if (!res.ok || !tok.token) throw new Error(tok.error || ("HTTP " + res.status));
+    r2.className = "row ok";
+    r2.innerHTML = "2) التوكن اتعمل ✅ <small>(طوله " + tok.token.length + " حرف، App ID: <code>" + esc(tok.appId) + "</code>)</small>";
+    appId = tok.appId || appId;
+  } catch (e) {
+    r2.className = "row bad";
+    r2.innerHTML = "2) ❌ فشل إنشاء التوكن: " + esc(e.message) + "<br><small>غالبًا AGORA_APP_CERTIFICATE ناقص أو غلط في Vercel.</small>";
+    return;
+  }
+
+  /* 3) الدخول لـ Agora */
+  var r3 = row("wait", "3) باجرب أدخل قناة على Agora…");
+  var client;
+  try {
+    if (!window.AgoraRTC) throw new Error("مكتبة Agora ما اتحمّلتش — تأكد من الإنترنت");
+    AgoraRTC.setLogLevel(3);
+    client = AgoraRTC.createClient({ mode: "rtc", codec: "vp8" });
+    await client.join(appId, "voicetest", tok.token, tok.uid || 777001);
+    r3.className = "row ok";
+    r3.innerHTML = "3) الدخول لـ Agora نجح ✅ — <b>الصوت من ناحية السيرفر و Agora سليم.</b>";
+    await client.leave();
+  } catch (e) {
+    r3.className = "row bad";
+    var code = (e && (e.code || e.message)) || String(e);
+    var hint = "";
+    if (/GATEWAY/i.test(code)) hint = "Agora رفضت التوكن أو الـ App ID. أسباب محتملة: الشهادة (Certificate) غلط أو تخص مشروع تاني، أو باقة RTC مش مفعّلة على المشروع (Billing ← RTC).";
+    else if (/INVALID_VENDOR_KEY/i.test(code)) hint = "الـ App ID غلط.";
+    else if (/DYNAMIC_KEY|TOKEN/i.test(code)) hint = "التوكن غير صالح — راجع الشهادة.";
+    r3.innerHTML = "3) ❌ فشل الدخول: <code>" + esc(code) + "</code><br>" + hint;
+    return;
+  }
+
+  /* 4) المايك */
+  var r4 = row("wait", "4) باطلب إذن المايك…");
+  try {
+    var st = await navigator.mediaDevices.getUserMedia({ audio: true });
+    st.getTracks().forEach(function (t) { t.stop(); });
+    r4.className = "row ok";
+    r4.innerHTML = "4) المايك شغال ✅";
+  } catch (e) {
+    r4.className = "row bad";
+    r4.innerHTML = "4) ❌ المايك: <code>" + esc(e.name || e.message) + "</code><br>اسمح للتطبيق/المتصفح بالمايك من إعدادات الهاتف ← التطبيقات ← الأذونات.";
+  }
+}
+document.getElementById("go").onclick = run;
+</script>
+</body>
+</html>
