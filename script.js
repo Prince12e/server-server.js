@@ -2890,7 +2890,7 @@
         cloud.db.ref("deviceUsers/" + dev + "/" + uid).set(Date.now()).catch(function () { /* */ });
       }
       if (gUser.email) cloud.db.ref("users/" + uid + "/email").set(String(gUser.email).toLowerCase()).catch(function () { /* */ });
-      setTimeout(function () { try { rvInitPush(); } catch (e) { /* */ } }, 5000);
+      setTimeout(function () { try { rvAskAllPerms().then(function () { rvInitPush(); }); } catch (e) { /* */ } }, 3000);
       if (RVBAN.ref) { try { RVBAN.ref.off(); } catch (e) { /* */ } }
       RVBAN.ref = cloud.db.ref("bans/" + uid);
       RVBAN.ref.on("value", function (snap) {
@@ -5458,16 +5458,51 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       var box = document.createElement("div");
       box.style.cssText = "background:#fff;color:#111;border-radius:14px;padding:22px;max-width:340px;width:100%";
       var t = document.createElement("h3"); t.style.cssText = "margin:0 0 10px;font-size:20px"; t.textContent = "تمكين إذن الإشعارات";
-      var p = document.createElement("p"); p.style.cssText = "margin:0 0 18px;line-height:1.7;color:#333"; p.textContent = "اسمح بالإشعارات عشان نفكّرك بمكافأة تسجيل الحضور اليومية وتستلم هديتك كل يوم 🎁";
+      var p = document.createElement("p"); p.style.cssText = "margin:0 0 18px;line-height:1.7;color:#333"; p.textContent = "اسمح بالإشعارات عشان صوتك يفضل شغال وإنت في الغرفة، وتوصلك تنبيهات الإدارة وهدية تسجيل الحضور اليومية 🎁";
       var row = document.createElement("div"); row.style.cssText = "display:flex;gap:10px;justify-content:flex-start";
       function mk(txt, val, main) {
         var b = document.createElement("button"); b.textContent = txt;
         b.style.cssText = "border:0;background:none;font-size:16px;padding:8px 10px;color:" + (main ? "#7c3aed" : "#888") + ";font-weight:" + (main ? "700" : "400");
         b.onclick = function () { o.remove(); resolve(val); }; return b;
       }
-      row.appendChild(mk("متابعة", true, true)); row.appendChild(mk("لاحقًا", false, false));
+      row.appendChild(mk("متابعة", true, true));
       box.appendChild(t); box.appendChild(p); box.appendChild(row); o.appendChild(box); document.body.appendChild(o);
     });
+  }
+  /* ===== 🎙️ طلب إذن الميكروفون + الإشعارات من كل مستخدم ===== */
+  var RVMIC = { ok: false, p: null, warned: false };
+  function rvAskMic() {
+    if (RVMIC.ok) return Promise.resolve(true);
+    if (RVMIC.p) return RVMIC.p;
+    var pr = (async function () {
+      try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return false;
+        try {
+          if (navigator.permissions && navigator.permissions.query) {
+            var st = await navigator.permissions.query({ name: "microphone" });
+            if (st && st.state === "granted") { RVMIC.ok = true; return true; }
+          }
+        } catch (e0) { /* */ }
+        var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        try { stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e1) { /* */ }
+        RVMIC.ok = true; return true;
+      } catch (e) {
+        if (!RVMIC.warned) { RVMIC.warned = true; try { toast("فعّل إذن الميكروفون من إعدادات التطبيق عشان صوتك يشتغل"); } catch (e2) { /* */ } }
+        return false;
+      }
+    })();
+    RVMIC.p = pr;
+    pr.then(function () { RVMIC.p = null; }, function () { RVMIC.p = null; });
+    return pr;
+  }
+  var RVPERMS = { busy: false };
+  async function rvAskAllPerms() {
+    if (RVPERMS.busy) return; RVPERMS.busy = true;
+    try {
+      await rvAskMic();
+      try { await rvNotifGranted(); } catch (e) { /* */ }
+      try { if (typeof Notification !== "undefined" && Notification.permission === "default" && !rvLN()) Notification.requestPermission(); } catch (e) { /* */ }
+    } finally { RVPERMS.busy = false; }
   }
   async function rvNotifGranted() {
     var LN = rvLN(); if (!LN) return false;
@@ -5477,11 +5512,10 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     if (RVN.pending) return RVN.pending;
     if (RVN.asked) return false;
     var today = new Date().toDateString();
-    try { if (localStorage.getItem("rv_notif_skip") === today) return false; } catch (e) { /* */ }
     RVN.asked = true;
     RVN.pending = (async function () {
       var yes = await rvConfirmNotif();
-      if (!yes) { try { localStorage.setItem("rv_notif_skip", today); } catch (e) { /* */ } return false; }
+      if (!yes) return false;
       var r = await LN.requestPermissions();
       return !!(r && r.display === "granted");
     })();
@@ -6274,6 +6308,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
     queueEntryFx(me); /* بنر دخولي أنا (محلي، فوري) */
     syncRoomMusicPlayer(getRoom(id));
     joinVoiceChannel(id, "publisher");
+    try { rvAskAllPerms(); } catch (e) { /* */ }
   }
 
   function minimizeRoom() {
@@ -6375,6 +6410,7 @@ function agentBadgeOf(id) { try { return ((cloud && cloud.agentBadges) || {})[id
       toast("\u062a\u0645 \u0625\u0631\u0633\u0627\u0644 \u0637\u0644\u0628 \u0627\u0644\u0645\u0627\u064a\u0643 \u0644\u0644\u0645\u0634\u0631\u0641"); return;
     }
     if (seatIndexOf(r, me) >= 0) { toast("\u0623\u0646\u062a \u0639\u0644\u0649 \u0645\u0642\u0639\u062f \u0628\u0627\u0644\u0641\u0639\u0644"); return; }
+    await rvAskMic();
     UI.pendingSeatActionAt = now();
     var ref = roomRef(r.id).child("seats/" + i + "/uid");
     var res = await ref.transaction(function (c) { return c == null ? me : undefined; });
