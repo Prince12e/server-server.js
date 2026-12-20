@@ -146,13 +146,17 @@ function superAdminOnly(req, res, next) {
 }
 const audit = (e) => db.ref("adminAuditLogs").push(Object.assign({ createdAt: Date.now() }, e)).catch(() => {});
 
-app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert, agoraCandidates: agoraCreds().pairs.length }));
+app.get("/health", (_req, res) => res.json({ ok: true, agoraAppId: agoraCreds().appId, agoraCertSet: !!agoraCreds().cert, agoraCandidates: agoraCreds().pairs.length, build: SERVER_BUILD }));
 app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version: "2026-12-13-push-fix", routes: ["/rtc-token (GET/POST)", "/initWallet", "/sendGift", "/luckySend", "/rankings", "/roomRank", "/convertDiamonds", "/buyFrame", "/buyEntrance", "/dailyCheckinStatus", "/dailyCheckin", "/buyRoomBackground", "/roomBackgroundGallery", "/buyRoomBackgroundCatalog", "/removeRoomBackground", "/admin/roomBg*", "/topupRequest", "/admin/approveTopup", "/admin/rejectTopup", "/admin/agentSet", "/admin/agentFund", "/greedylion/state", "/greedylion/bet", "/greedylion/myHistory", "/admin/greedylionStats", "/admin/agentList", "/agent/me", "/agent/lookup", "/agent/send", "/admin/superAdmin*", "/admin/bd*", "/superadmin/*"] }));
 
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
    ده بيصلّح الغلطة الشائعة على Vercel: لصق الـ Certificate في AGORA_APP_ID أو العكس. */
 const DEFAULT_AGORA_APP_ID = "fdfa1443d6c64326bfe61199d1e9c2d4";
+/* شهادة مشروع Agora الحالي (Default Project) — مثبّتة كأول احتمال عشان الصوت ما يقعش لو متغيرات Vercel قديمة أو في مشروع غلط.
+   المتغيرات (لو متظبطة صح) بتتجرّب بعدها كاحتياطي. */
+const DEFAULT_AGORA_CERT = "ca0d32eaa04f4672885fa3688ead1fe2";
+const SERVER_BUILD = "agora-pinned-1";
 function agoraCreds() {
   const clean = (v) => String(v || "").trim().replace(/^["']|["']$/g, "");
   const isKey = (v) => /^[0-9a-fA-F]{32}$/.test(v);
@@ -163,6 +167,7 @@ function agoraCreds() {
      والتطبيق بيجرّبهم بالترتيب لحد ما Agora تقبل واحد (بدل ما كل الصوت يقع بسبب لصق متغير مكان التاني). */
   const pairs = [];
   const add = (appId, cert) => { if (isKey(appId) && isKey(cert) && !eq(appId, cert) && !pairs.some((p) => eq(p.appId, appId) && eq(p.cert, cert))) pairs.push({ appId, cert }); };
+  add(known, DEFAULT_AGORA_CERT);   /* الأول دايماً: المشروع الحالي المثبّت */
   if (a && c) {
     if (eq(a, known)) add(a, c);
     else if (eq(c, known)) add(c, a);
