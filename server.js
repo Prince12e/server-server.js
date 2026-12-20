@@ -152,7 +152,7 @@ app.get("/", (_req, res) => res.json({ ok: true, service: "real-voice", version:
 /* ---------- Agora token ---------- */
 /* App ID في Agora مش سر (بيظهر في الكلاينت أصلاً) فبنثبّته كقيمة افتراضية.
    ده بيصلّح الغلطة الشائعة على Vercel: لصق الـ Certificate في AGORA_APP_ID أو العكس. */
-const DEFAULT_AGORA_APP_ID = "582dadd9dbff40f7bddb64b66d9a1e8b";
+const DEFAULT_AGORA_APP_ID = "fdfa1443d6c64326bfe61199d1e9c2d4";
 function agoraCreds() {
   const clean = (v) => String(v || "").trim().replace(/^["']|["']$/g, "");
   const a = clean(process.env.AGORA_APP_ID), c = clean(process.env.AGORA_APP_CERTIFICATE);
